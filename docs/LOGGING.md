@@ -432,12 +432,14 @@ täglich, nach geänderten Annahmen oder Börsenpreisen sofort und beim Öffnen 
 älter als ein Tag ist. Was fehlt, erscheint einmal als `EOS issue active` mit dem Code
 `recorder_missing`, `recorder_failed`, `timeout` oder `market_prices_unavailable`, eine
 abgebrochene Rechnung als `what_if_failed`; danach folgt `EOS issue resolved`. Einzelne Fehler
-erscheinen als WARNING `what_if <Schritt>_failed: <Ausnahmetyp>` (Schritte `schedule`, `read`,
-`dashboard`, `storage`, `market`, `store`) und beeinflussen nie die Regelung; lässt sich EOS nicht
-nach den eingetragenen Anlagen oder dem Speicher fragen, steht das nur als DEBUG
+erscheinen als WARNING `what_if <Schritt>_failed: <Ausnahmetyp>` (Schritte `schedule`, `load`,
+`read`, `dashboard`, `storage`, `market`, `store`) und beeinflussen nie die Regelung; lässt sich EOS
+nicht nach den eingetragenen Anlagen oder dem Speicher fragen, steht das nur als DEBUG
 `what_if eos_failed`. Gespeichert werden die gesetzten Annahmen, die Zustimmung zu den Börsenpreisen
 und das letzte Ergebnis (`what_if.json`), dazu die geladenen Börsenpreise (`market_prices.json`);
-die Diagnose nennt Zustände, keine Beträge und Verbräuche.
+die Diagnose nennt Zustände, keine Beträge und Verbräuche. `load_failed` heißt, dass `what_if.json`
+da, aber nicht lesbar ist: Dann gilt nichts davon. Eine einzelne Annahme, die nicht mehr passt,
+entfällt allein und ohne Meldung.
 
 Der [Netzmonitor](de/panel.md) liest die Statistik auf Anfrage. Scheitert der Abruf oder
 die Berechnung, erscheint `grid_observation unavailable (<Ausnahmetyp>)` als WARNING.
@@ -825,11 +827,13 @@ daily, at once after changed assumptions or exchange prices, and when the page i
 result is older than a day. What is missing appears once as `EOS issue active` with the code
 `recorder_missing`, `recorder_failed`, `timeout` or `market_prices_unavailable`, a calculation that
 ended early as `what_if_failed`; `EOS issue resolved` follows. Single failures appear as the WARNING
-`what_if <step>_failed: <exception type>` (steps `schedule`, `read`, `dashboard`, `storage`,
-`market`, `store`) and never affect control; if EOS cannot be asked for the entered systems or the
-storage, only the DEBUG message `what_if eos_failed` appears. Stored are the assumptions set, the
-consent for the exchange prices and the last result (`what_if.json`) and the loaded exchange prices
-(`market_prices.json`); the diagnostics name states, no amounts or consumption.
+`what_if <step>_failed: <exception type>` (steps `schedule`, `load`, `read`, `dashboard`,
+`storage`, `market`, `store`) and never affect control; if EOS cannot be asked for the entered
+systems or the storage, only the DEBUG message `what_if eos_failed` appears. Stored are the
+assumptions set, the consent for the exchange prices and the last result (`what_if.json`) and the
+loaded exchange prices (`market_prices.json`); the diagnostics name states, no amounts or
+consumption. `load_failed` means that `what_if.json` is there but cannot be read: then nothing of it
+counts. A single assumption that no longer fits is left out on its own, without a message.
 
 The [Grid monitor](en/panel.md) reads statistics on demand. A failed read or calculation
 logs `grid_observation unavailable (<exception type>)` at WARNING level. The same

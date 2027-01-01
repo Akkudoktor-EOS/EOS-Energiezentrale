@@ -8,6 +8,7 @@ others the time between the rows of its tables and stops there when the integrat
 so that the page shows something right after a restart.
 """
 import asyncio
+from contextlib import suppress
 from dataclasses import replace
 from datetime import datetime, timezone
 import json
@@ -198,11 +199,21 @@ class WhatIf:
         return self.market
 
     def read(self):
+        """``(assumptions, consent, last result)`` as stored. An assumption that no longer fits is left out alone; a
+        file that is there but cannot be read is logged and gives nothing."""
         try:
             value = json.loads(self.path().read_text(encoding='utf-8'))
-            chosen = inputs.checked_assumptions(value.get('assumptions', {}))
-        except (OSError, ValueError, AttributeError, TypeError):
+            if not isinstance(value, dict):
+                raise ValueError('Not an object')
+        except FileNotFoundError:
             return {}, False, None
+        except (OSError, ValueError) as error:
+            _LOGGER.warning('what_if load_failed: %s', type(error).__name__)
+            return {}, False, None
+        stored, chosen = value.get('assumptions'), {}
+        for name, given in stored.items() if isinstance(stored, dict) else ():
+            with suppress(ValueError):
+                chosen.update(inputs.checked_assumptions({name: given}))
         last = value.get('last') if value.get('version') == VERSION else None
         return chosen, value.get('market') is True, last if isinstance(last, dict) else None
 

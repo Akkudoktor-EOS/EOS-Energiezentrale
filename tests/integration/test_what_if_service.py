@@ -261,6 +261,43 @@ class WhatIfTests(HomeAssistantCase):
         self.assertEqual((answer['status'], answer['assumptions']['solar_cost_eur']['value']), ('collecting', 1000.))
         await self.settle()
 
+    async def test_a_stored_value_that_no_longer_fits_is_left_out_alone(self):
+        self.start()
+        first = await self.ready()
+        kept = {'storage_cost_eur': 400., 'storage_mode': 'solar'}
+        stored = self.stored()
+        # A value outside today's limits and a name that this version does not know.
+        stored.update(market=True, assumptions={**kept, 'solar_cost_eur': 1., 'a_name_of_another_version': 1.})
+        (self.directory / 'what_if.json').write_text(json.dumps(stored), encoding='utf-8')
+        coordinator = self.start()
+        with self.assertNoLogs(what_if.__name__, 'WARNING'):
+            answer = await self.ask()
+        self.assertEqual((coordinator.what_if.chosen, coordinator.what_if.consent), (kept, True))
+        self.assertEqual((answer['checking'], answer['computed_at']), (False, first['computed_at']))
+        self.assertEqual(answer['assumptions']['solar_cost_eur']['value'], 1000.)
+
+    async def read_stored(self):
+        coordinator = self.start()
+        await coordinator.what_if.load()
+        return coordinator.what_if.chosen, coordinator.what_if.consent, coordinator.what_if.last
+
+    async def test_a_file_that_cannot_be_read_is_logged_and_gives_nothing(self):
+        for content, error in ((b'{"version": 5,', 'JSONDecodeError'), (b'\xff', 'UnicodeDecodeError'),
+                               (b'[]', 'ValueError')):
+            (self.directory / 'what_if.json').write_bytes(content)
+            with self.assertLogs(what_if.__name__, 'WARNING') as logs:
+                self.assertEqual(await self.read_stored(), ({}, False, None))
+            self.assertEqual([record.getMessage() for record in logs.records], [f'what_if load_failed: {error}'])
+
+    async def test_no_file_and_a_sound_one_are_read_without_a_warning(self):
+        last = {'computed_at': '2026-05-01T00:00:00+00:00', 'missing': {'code': 'no_grid'}, 'curtailed': None}
+        with self.assertNoLogs(what_if.__name__, 'WARNING'):
+            self.assertEqual(await self.read_stored(), ({}, False, None))
+            (self.directory / 'what_if.json').write_text(json.dumps(
+                {'version': what_if.VERSION, 'assumptions': {'storage_cost_eur': 400.}, 'market': True,
+                 'last': last}), encoding='utf-8')
+            self.assertEqual(await self.read_stored(), ({'storage_cost_eur': 400.}, True, last))
+
     async def test_the_poll_calculates_once_a_day_after_the_first_minutes(self):
         coordinator = self.start()
         await self.poll(coordinator)

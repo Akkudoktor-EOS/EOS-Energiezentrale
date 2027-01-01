@@ -86,6 +86,14 @@ def test_the_calculation_is_close_when_little_is_off_the_money_that_went_over_th
     assert proof(calculated, real, moved) == {'calculated': round(calculated), 'metered': round(real), 'close': close}
 
 
+def test_a_storage_up_to_one_kwh_is_still_compared_with_none():
+    # 0.96 kWh as sold: not even 0 is a whole kWh below it, and the column without storage has to stay.
+    for table in answer(battery=Battery(.96 * .94, 1., 1.))['tables'].values():
+        assert table['sizes'] == [0, 1., 6., 11., 16.] and table['now'] == 1
+        # The first column costs the house more than today's storage: what that one brings is above 0 EUR.
+        assert table['year'][0][0] < -1
+
+
 def test_without_battery_solar_or_market_prices():
     bare = answer(battery=None, solar=False, market=False)
     assert list(bare['tables']) == ['fixed'] and bare['tables']['fixed']['sizes'] == [0, 5, 10, 15]

@@ -350,8 +350,10 @@ def with_solar(year, kwp, new):
 
 
 def battery_sizes(now):
-    """The sizes on the page in kWh as sold: the usual ones below today's, today's, and the steps above it."""
-    return sorted({size for size in SIZES if size < now - 1} | {round(now + step, 1) for step in STORAGE_STEPS})
+    """The sizes on the page in kWh as sold: 0, the usual ones below today's, today's, and the steps above it.
+
+    0 is always there: the page says of every storage what it brings against none, also of one up to 1 kWh."""
+    return sorted({0} | {size for size in SIZES if size < now - 1} | {round(now + step, 1) for step in STORAGE_STEPS})
 
 
 def market(year, offer, kwp=0, new=None, own=0., locked=False):
