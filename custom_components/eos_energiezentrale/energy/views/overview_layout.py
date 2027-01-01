@@ -1,8 +1,9 @@
 """Configurable start page: which tiles and blocks it shows, in which order, and their values.
 
-The layout is one ordered list for the installation. Blocks (energy flow, EOS plan) keep their
-full width; tiles have one fixed size and flow in the key-figure grid between them. Live tiles
-present the snapshot; period tiles present the same accounting reports as the usage pages.
+The layout is one ordered list for the installation. Blocks (plant check, energy flow, EOS plan)
+keep their full width; tiles have one fixed size and flow in the key-figure grid between them. Live
+tiles present the snapshot; period tiles present the same accounting reports as the usage pages.
+The stored file names its version, so that a block added later reaches older layouts once.
 """
 from datetime import date, datetime, timedelta
 import json
@@ -13,7 +14,9 @@ from ..sdk.failures import BackendError
 from ..adapters.storage import save_json
 from .charge import charging_now
 
-BLOCKS = ('flow', 'plan')
+BLOCKS = ('flow', 'plan', 'check')
+# Version 1 was the bare list, without the card of the plant check.
+LAYOUT_VERSION = 2
 # Live tiles without parameters. Most show the snapshot as it is; cheapest window, PV tomorrow and
 # battery outlook get their values here from forecast and plan.
 LIVE_TILES = ('pv_today', 'grid', 'battery', 'price_now', 'house_power', 'heat_power',
@@ -42,7 +45,7 @@ MIN_PROJECTION_SHARE = 1 / 31
 
 DEFAULT_LAYOUT = ({'id': 'pv_today'}, {'id': 'grid'}, {'id': 'battery'},
                   {'id': 'savings', 'period': 'day', 'consumer': 'total'},
-                  {'id': 'flow'}, {'id': 'plan'})
+                  {'id': 'check'}, {'id': 'flow'}, {'id': 'plan'})
 
 
 def default_layout():
@@ -95,18 +98,32 @@ def tile_key(item):
     return ':'.join((item['id'], item.get('period', ''), item.get('consumer', '')))
 
 
+def _with_check(layout):
+    """A layout of version 1 gets the card of the plant check before its first block, at the end without any, as long
+    as there is room for one more."""
+    if len(layout) >= MAX_ITEMS or any(item['id'] == 'check' for item in layout):
+        return layout
+    at = next((index for index, item in enumerate(layout) if item['id'] in BLOCKS), len(layout))
+    return [*layout[:at], {'id': 'check'}, *layout[at:]]
+
+
 def load_layout(path):
-    """Stored layout, or the default with the reason why the stored one was not used."""
+    """Stored layout, or the default with the reason why the stored one was not used. Reading writes nothing."""
     if not path.exists():
         return default_layout(), None
     try:
-        return validate_layout(json.loads(path.read_text(encoding='utf-8'))), None
+        stored = json.loads(path.read_text(encoding='utf-8'))
+        if isinstance(stored, list):
+            return _with_check(validate_layout(stored)), None
+        if not isinstance(stored, dict) or stored.keys() != {'version', 'items'} or stored['version'] != LAYOUT_VERSION:
+            _invalid()
+        return validate_layout(stored['items']), None
     except (OSError, ValueError) as error:
         return default_layout(), error
 
 
 def save_layout(path, layout):
-    save_json(path, layout)
+    save_json(path, {'version': LAYOUT_VERSION, 'items': layout})
 
 
 def periods(layout):
