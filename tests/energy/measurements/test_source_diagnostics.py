@@ -112,3 +112,11 @@ def test_vehicle_soc_row_shows_the_sensor_reading_even_when_the_shared_live_data
     data['source_configuration']['sources']['car_soc'].update(available=False, value=None)
     rows = {row['key']: row for row in source_diagnostics(data, NOW)['sources']}
     assert rows['car_soc']['value'] is None
+
+
+def test_only_known_reasons_of_a_failed_device_read_are_named():
+    data = snapshot()
+    device = data['battery_group']['devices'][0]
+    for reason, shown in (('protocol_unsupported', 'protocol_unsupported'), ('something_else', None), (None, None)):
+        device.update(available=False, read_error='ModbusError', read_reason=reason)
+        assert source_diagnostics(data, NOW)['devices'][0]['read_reason'] == shown

@@ -166,7 +166,16 @@ Netzladen bis zu dieser Grenze und deckt Bezug darüber in jedem Modus aus dem S
 Ladestand und `battery_discharge_w` es zulassen. Gerade gestartete, am Zähler noch nicht sichtbare
 Fahrzeuge und Haushaltsgeräte zählen dabei mit. Entlädt der Speicher schon für das Haus
 (`SELF_CONSUMPTION`) und plant EOS dafür nur einen Anteil der Leistung, bleibt dieser Anteil die
-Obergrenze; nur Bezug über `grid_limit_w` deckt der Speicher darüber hinaus. `grid_limit_w` gilt unabhängig davon weiter.
+Obergrenze; nur Bezug über `grid_limit_w` deckt der Speicher darüber hinaus. Mehr Bezug wird sofort
+gedeckt, die erlaubte Entladeleistung dabei auf volle 100 W aufgerundet; verringert oder beendet wird
+die Kappung erst 300 s nach der letzten Änderung, damit eine um die Grenze schwankende Hauslast nicht
+in jedem Zyklus einen Gerätebefehl auslöst. So lange deckt der Speicher auch Bezug unterhalb der
+Grenze, und geplantes Netzladen wartet; PV-Überschuss lädt er weiter. Wechselt die Anweisung (Modus oder
+Anteil) oder die Grenze, verfällt der gehaltene Wert sofort. Bei einer geplanten Einspeisung
+aus dem Speicher endet die Kappung sofort, wenn das Haus die Leistung nicht mehr braucht. Netzzähler und
+Speicher melden zu verschiedenen Zeiten: Erhöht wird deshalb nur, was die Messwerte sicher belegen, und
+verringert nur, was nach keinem von ihnen mehr nötig ist. Hat der Speicher seine Leistung gerade geändert,
+kann das bis zu 10 s länger dauern. `grid_limit_w` gilt unabhängig davon weiter.
 
 Anonymisierte Antworten eines echten Laufs mit zwei Speichern und zwei Fahrzeugen liegen
 in `tests/fixtures/eos/` (`solution_OHMRAKEL42.json`, `solution.json`,
@@ -417,6 +426,13 @@ empty `grid_export_rates` for the storage in EOS the plan has none either. If EO
 (`adapter_supports_peak_shaving`), grid charging stays below it and import above it is covered from
 the storage in every mode, within its SoC and `battery_discharge_w`. A planned share of the discharge
 power (`SELF_CONSUMPTION`) stays the upper bound; only import above `grid_limit_w` is covered beyond it.
+More import is covered at once, rounded up to 100 W; less discharge follows 300 s after the last change,
+so that a load around the threshold is no command in every cycle. Planned grid charging waits that
+long, PV surplus is still stored. Another instruction (mode or share) or threshold ends the held
+discharge at once. With a planned export from the storage, peak shaving ends at once when
+the house no longer needs the power. Grid meter and storage report at different times:
+the discharge only rises by what the readings prove, and only falls by what none of them needs any more.
+Just after the storage has changed its power this can take up to 10 s longer.
 
 ### Chart forecast from the GENETIC solution
 

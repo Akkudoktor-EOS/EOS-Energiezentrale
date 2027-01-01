@@ -56,7 +56,8 @@ def wallbox_reading(value, now=None):
     return replace(value,watts=watts,status=status,phases=value.phases if type(value.phases) is int and value.phases in (1,3) else None,
                    amps=amps,step=step,maximum=maximum,sample=sample,
                    max_phases=value.max_phases if type(value.max_phases) is int and value.max_phases in (1,3) else None,
-                   nominal_voltage=bounded(value.nominal_voltage,100,260))
+                   nominal_voltage=bounded(value.nominal_voltage,100,260),
+                   switched_off=value.switched_off is True)
 
 
 def battery_command(value):

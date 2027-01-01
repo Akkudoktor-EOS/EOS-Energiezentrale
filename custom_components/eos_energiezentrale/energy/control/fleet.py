@@ -399,7 +399,10 @@ class FleetController(Controller):
         self.vehicle_snapshots=snapshots
         self.live=dict(self.live)
         self.live["grid"]=grid
-        self.live["car"]=sum(actual.values()) if complete else None
+        # A socket that is switched off counts as 0 W here; control above needs a real reading.
+        drawn={key:box.consumption_w for key,box in boxes.items()}
+        drawn_known=all(value is not None for value in drawn.values())
+        self.live["car"]=sum(drawn.values()) if drawn_known else None
         self.live["car_soc"]=None
         self.live.update(car_range=None,car_range_source=None,car_range_per_soc=None)
         # The primary tick saw a reserved grid value; balance the fleet on the real meter.
@@ -409,11 +412,11 @@ class FleetController(Controller):
             commanded_car_w=sum(commanded) if self.real_domains() and all(value is not None for value in commanded) else None,
             island=supply_view(self.power_supply,now)['state']=='backup')
         balance["consumers"].update({"car/"+identity:value for identity,value in
-            split_vehicles(balance["consumers"]["car"],actual,self.targets).items()})
+            split_vehicles(balance["consumers"]["car"],drawn,self.targets).items()})
         apply_balance(self.live,balance,True,bool(opts["heat_entity"]))
         self.display.pop("car",None)
         self.display.pop("house",None)
-        if complete:
+        if drawn_known:
             stamps=[instant(rows[proxy.ids["power"]]["last_reported"])
                     for _,_,proxy in self.controllers if rows.get(proxy.ids["power"],{}).get("last_reported")]
             self.fleet_display_values.remember("car",self.live["car"],min(stamp for stamp in stamps if stamp is not None) if any(stamps) else now,now)
@@ -488,7 +491,8 @@ class FleetController(Controller):
             "battery_max_soc":maximum_soc},self.config.daily["battery_pv_support"] and
             any(app.pv_session and app.read_control_input(app.config.wallbox,rows,now,'wallbox_read').charging
                 for _,app,_ in self.controllers),
-            grid,*self.metered_storage(battery.discharge,battery.charge,grid))
+            grid,*self.metered_storage(battery.discharge,battery.charge,grid),
+            **self.shaving(order,battery,clock))
         planned_command=command
         if grid is None or not (complete or portable_only or unreported_allowed):
             # Without a usable common grid reading nothing is charged from the grid.
@@ -522,6 +526,7 @@ class FleetController(Controller):
     def release_battery(self,states):
         self.battery_driver.release(states)
         self.storage_power.confirmed(None,self.release_time())
+        self.peak_shaving.reset()
         self.storage_log.released()
 
     def pause_vehicles(self,states,now):
