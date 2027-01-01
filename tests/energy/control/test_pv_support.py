@@ -885,12 +885,28 @@ def test_the_wait_is_only_logged_once_and_only_where_the_support_applies(caplog,
     assert len(lines)==logged and all('880 s' in line for line in lines)
 
 
-def test_a_single_phase_charge_of_a_three_phase_wallbox_goes_on_with_one_phase(control):
+def test_a_three_phase_wallbox_stays_on_one_phase_through_a_short_doubt(control):
+    control.box.features=WallboxFeatures(phase_switching=True)
+    control.config.daily={**control.config.daily,'phase_auto':True}
     plant=Plant(control,11000,phases=1)
     plant.run(10,500)
     assert plant.amps==6
     control.box.pause.reset_mock()
+    control.box.charge.reset_mock()
     control.config.options['grid_limit_w']=50
     plant.run(SETTLE_S//10,500)
     control.box.pause.assert_not_called()
+    control.box.phase.assert_not_called()
     assert plant.amps==6 and control.app.commanded_car_w==1380
+
+
+def test_a_support_left_from_before_ends_while_the_next_start_has_to_wait():
+    support=PVSupport()
+    values=dict(enabled=True,eligible=True,soc=60,floor=50,wait=60,surplus=500,minimum=1380,required=880,
+                capacity=5000,grid=0,threshold=150,pv_balance=500)
+    for clock in range(0,61,10):
+        active=support.update(clock=clock,running=False,charging=False,**values)
+    assert active and support.active
+    # The vehicle started and stopped between two updates.
+    assert not support.update(clock=70,running=False,charging=False,started=65,**values)
+    assert not support.active and not support.session and support.required_w==0
