@@ -314,6 +314,24 @@ def test_pv_surplus_while_charging_from_the_grid_counts_from_90_percent_and_for_
         assert limits==[0,500,500,500,0]
 
 
+@pytest.mark.parametrize('before',[command('limits',400,0),command('limits',0,0)],ids=['small charge','no charge'])
+def test_pv_that_covered_a_smaller_charge_does_not_cover_a_larger_one(before):
+    with gx() as (driver,server,_):
+        server.registers[850]=500
+        driver.apply(before,{})
+        driver.apply(command('grid_charge',5000,0,grid_target_w=17250),{})
+        assert (server.registers[2704],target(server))==(0,17250)
+
+
+def test_a_slightly_larger_charge_stays_covered_during_a_cloud():
+    with gx() as (driver,server,_):
+        server.registers[850]=2000
+        driver.apply(command('grid_charge',2000,0,grid_target_w=17250),{})
+        server.registers[850]=0
+        driver.apply(command('grid_charge',2150,0,grid_target_w=17250),{})
+        assert server.registers[2704]==500
+
+
 def test_a_small_grid_charge_never_discharges_the_battery():
     with gx() as (driver,server,_):
         server.registers[850]=60

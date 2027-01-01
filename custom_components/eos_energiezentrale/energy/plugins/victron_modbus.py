@@ -105,7 +105,7 @@ class VictronModbus(BatteryDriver):
         self._firmware=None;self._legacy_warning=False;self._legacy_guard_warning=False
         self._identity_at=None;self._guard_at=None;self._system_block=True;self._source=None
         self._identity_connection=self._guard_connection=self._ess_service_connection=None
-        self._dc_pv=0;self._pv_seen={}
+        self._dc_pv=self._pv_cover=0;self._pv_seen={}
         self._configured_firmware=configured_firmware(v['firmware_version'])
         self._firmware_notice=None
         self.read_diagnostics={'phases':self.phases,
@@ -455,7 +455,11 @@ class VictronModbus(BatteryDriver):
             if self._firmware<0x0350: target=min(target,32767)  # Signed 16-bit register 2700.
         limit=outgoing
         pv=self._pv_recently('pv',self._dc_pv>=DC_PV_MIN_W)
-        surplus=self._pv_recently('surplus',amps>0 and self._dc_pv>=PV_COVERS_CHARGE*amps*voltage)
+        # PV that covered a smaller charge before says nothing about this one.
+        needed=PV_COVERS_CHARGE*amps*voltage
+        covered=self._dc_pv>=needed
+        if covered: self._pv_cover=self._dc_pv
+        surplus=self._pv_recently('surplus',covered) and self._pv_cover>=needed
         if self._firmware>=0x0350:  # Before that the setpoint is persistent and must not follow the load.
             hold=None
             if command.mode=='grid_charge' and amps:

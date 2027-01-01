@@ -239,8 +239,9 @@ PV beim Netzladen mehr, als der Akku laden darf, könnte der GX die Solarladereg
 bezöge Strom aus dem Netz. Deckt die DC-PV mindestens 90 % der erlaubten Ladeleistung, gilt ab Venus OS
 3.50 deshalb nicht der feste, sondern der berechnete Sollwert minus 100 W (höchstens die erlaubte
 Ladeleistung), mindestens 0 W und höchstens der erlaubte Netzbezug. Die Entladegrenze steht dabei auf der
-erlaubten Wechselrichterleistung. Das bleibt so, bis die PV 10 Minuten lang darunter liegt. In einer
-Speichergruppe ändert sich nichts. Ist am GX die Einspeisung von DC-PV-Überschuss eingeschaltet, begrenzt
+erlaubten Wechselrichterleistung. Das bleibt so, bis die PV 10 Minuten lang darunter liegt oder
+die erlaubte Ladeleistung über die zuletzt dafür ausreichende PV-Leistung steigt. In einer Speichergruppe ändert
+sich nichts. Ist am GX die Einspeisung von DC-PV-Überschuss eingeschaltet, begrenzt
 DVCC die Solarladeregler nach dem Quelltext von Venus OS nicht. Dieser Fall ist an einer Anlage
 mit DC-PV noch nicht gemessen.
 
@@ -495,7 +496,8 @@ the PV delivers more than the battery may charge while charging from the grid, t
 the solar chargers and the house would import from the grid. When DC PV covers at least 90 % of the
 permitted charge, the calculated setpoint minus 100 W (at most the permitted charge) therefore replaces
 the fixed one from Venus OS 3.50 on, at least 0 W and at most the permitted import, and the discharge
-limit is the permitted inverter power. This lasts until the PV has been below that for 10 minutes.
+limit is the permitted inverter power. This lasts until the PV has been below that for 10 minutes
+or the permitted charge rises above the PV power that last covered it.
 Storage groups are unchanged. With feed-in of DC PV excess enabled on the GX, DVCC does not limit the solar chargers
 according to the Venus OS source. This case has not been measured on an installation with DC PV yet.
 
