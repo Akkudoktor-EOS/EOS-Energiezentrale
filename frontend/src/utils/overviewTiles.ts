@@ -8,7 +8,7 @@ import { storageAbsent, type Card } from '@/utils/devicePage'
 import { isNumber, type Format } from '@/utils/format'
 import type { PlanOverview } from '@/utils/planOverview'
 
-export const BLOCKS: readonly ItemKind[] = ['flow', 'plan']
+export const BLOCKS: readonly ItemKind[] = ['flow', 'plan', 'check']
 /** Tiles of the current state, without period. */
 export const LIVE_TILES: readonly ItemKind[] = ['pv_today', 'grid', 'battery', 'price_now', 'house_power', 'heat_power',
   'cheapest_window', 'pv_tomorrow', 'next_event', 'battery_outlook']
@@ -31,7 +31,8 @@ export const tileHidden = (item: OverviewItem, snapshot: OverviewSnapshot) => ST
 
 /** The previous start page; shown when the snapshot carries no layout. */
 export const DEFAULT_LAYOUT: readonly OverviewItem[] = [
-  { id: 'pv_today' }, { id: 'grid' }, { id: 'battery' }, { id: 'savings', period: 'day', consumer: 'total' }, { id: 'flow' }, { id: 'plan' },
+  { id: 'pv_today' }, { id: 'grid' }, { id: 'battery' }, { id: 'savings', period: 'day', consumer: 'total' },
+  { id: 'check' }, { id: 'flow' }, { id: 'plan' },
 ]
 
 /** Identity of an item; the backend keys the tile values the same way. */

@@ -129,7 +129,7 @@ a controllable device under §14a EnWG:
 | Choice | Effect in EOS |
 |---|---|
 | No / don't know | none |
-| Module 1 (flat-rate credit) | none: the price per kWh stays the same. |
+| Module 1 (flat-rate credit) | none: the price per kWh stays the same. The system check then deducts the credit at every tariff. |
 | Module 2 (own meter, reduced grid fee) | none. EOS currently knows one electricity price for the whole house and uses it for this device too; the choice is stored and the page says so. |
 | Module 3 (time-dependent grid fee) | Standard, high and low tariff (ST, HT, NT, net from the grid operator's price sheet) in the sections **Standard tariff (ST)**, **Low tariff** and **High tariff**, NT and HT each with times as text as for the time-of-use tariff (e.g. high tariff `17-21`, low tariff `10-14`, otherwise standard). An empty section is not used; an error (format, overlap of NT and HT) is shown at the section with an example. The electricity price you entered already contains the ST grid fee; EOS only adds the difference (HT − ST or NT − ST). Fixed and time-of-use price: included in the price windows of `elecpricefixed` with 19 % VAT. Dynamic price: added to the surcharge as time windows in `elecfee.elecfeefixed.consumption_amt_kwh`, and EOS adds the VAT. Tibber: Tibber's price applies unchanged and the page says so. EOS accepts no values below 0; if a price would fall below, the page says so. **Set up later** changes nothing and reminds you in the summary. |
 
@@ -192,11 +192,11 @@ detected by the name of the integration and untested.
 
 | Type | Integration (domain) | Plugin | Status |
 |---|---|---|---|
-| Battery | `victron_gx`, `fronius`, `solaredge`, `sma`, `solarman`, `growatt_server`, `goodwe` | Victron GX, Fronius Modbus, SMA Modbus (not preselected), otherwise battery through Home Assistant | HA core |
+| Battery | `victron_gx`, `fronius`, `solaredge`, `sma`, `solarman`, `growatt_server`, `goodwe` | Victron GX, Fronius Modbus, SMA Modbus (preselected only if the battery is in the Energy dashboard), otherwise battery through Home Assistant | HA core |
 | Battery | `solaredge_modbus` (also the HACS integration of the same name) | SolarEdge through Home Assistant, `solaredge_ha`: state of charge and battery power; the settings for control are chosen on the control page | HA core |
 | Battery | any integration (usually `mqtt`) with entities whose `unique_id` ends in `_inverter_<number>_<setting>` (SolarAssistant: Deye, Sunsynk, Sol-Ark) | SolarAssistant through Home Assistant, `solarassistant`; names missing or disabled control entities. Detected by the identifier, not the name | Identifier from one Deye system, not publicly documented |
 | Battery | `victron` (HACS, Victron over Modbus TCP) | Victron GX (Modbus), `victron_modbus`; only asks for the address of the GX. Never preselected | real registry |
-| Battery | `huawei_solar`, `victron_mqtt`, `fronius_modbus`, `sungrow`, `sungrow_modbus`, `deye` | Huawei Modbus, Victron through HA, Fronius, Sungrow Modbus (not preselected), otherwise battery through Home Assistant | name only (HACS) |
+| Battery | `huawei_solar`, `victron_mqtt`, `fronius_modbus`, `sungrow`, `sungrow_modbus`, `deye` | Huawei Modbus, Victron through HA, Fronius, Sungrow Modbus (preselected only if the battery is in the Energy dashboard), otherwise battery through Home Assistant | name only (HACS) |
 | Battery | `openems`, `fenecon` | FENECON Modbus (only preselected if its state of charge is on the energy dashboard) | name only (HACS) |
 | Battery pack | `bms_ble` | – (measurements only) | real registry (HACS) |
 | Battery pack | `jk_bms`, `batmon`, `daly_bms` | – (measurements only) | name only |
@@ -230,7 +230,14 @@ For a battery the rule is "better empty than wrong": a measurement is only sugge
 unit fit and the name mentions it. The state of charge must mention a battery (battery, storage, SoC …);
 the charge of a car, a phone or the battery of a wireless sensor (a diagnostic value) does not count. The
 power of the solar system, a wallbox, a car or a heating system is never suggested as battery power, and a
-limit, target or setpoint never as a measurement.
+limit, target, setpoint or rated power never as a measurement. For the PV and inverter power of a hybrid
+device, the grid meter, the house consumption, the backup output, single phases and the DC power of the
+battery do not count; if there is a sum ("Total"), it is suggested. What the name of the device itself says
+("PV inverter") does not count for this.
+
+The **Sign of the power** is preselected: for the sensor of the energy dashboard by the rule of the
+dashboard, otherwise by whether the state of charge rose or fell with positive power in the last 7 days.
+If that is not clear, "Positive = the storage is charging" is selected; please check it then.
 
 In the first setup a device is on **one** page (see [Guided first setup](#guided-first-setup)); the table
 shows the pages on the page of the integration and under **Reconfigure**.

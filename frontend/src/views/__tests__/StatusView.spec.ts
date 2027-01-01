@@ -235,8 +235,10 @@ describe('notices', () => {
     { id: 'system/backup', code: 'backup_power_active', severity: 'info', message: 'notice.backup_power_active' },
   ]
 
+  const warnings = [{ check: 'S5', code: 'yield_drop', subject: 'Carport' }]
+
   it('show the two most important as compact cards, the pill and the count in the navigation', async () => {
-    const { $, text, messages } = open({ control_status: 'active', armed: true, settings, notices })
+    const { $, text, messages } = open({ control_status: 'active', armed: true, settings, notices, plant_check: { warnings } })
     await flush()
     const cards = [...document.querySelectorAll('#status-view .notices .notice-card')]
     expect(cards).toHaveLength(2)
@@ -245,8 +247,28 @@ describe('notices', () => {
     expect(cards[0]?.querySelector('small')).toBeNull()
     expect($('.notice-pill')?.className).toContain('tone-crit')
     expect(text('.notice-pill .txt')).toContain(messages['notice_card.more']!.replace('{count}', '2'))
+    // Two notices from a warning up and one warning of the plant check; the note does not count.
     expect(text('#nav-badge .badge')).toBe('3')
     expect($('#nav-badge .badge')?.className).toContain('tone-crit')
+  })
+
+  it('leave the top of the check page to the check, which lists them at its end', async () => {
+    const { $, text } = open({ control_status: 'active', armed: true, settings, notices }, { route: 'check' })
+    await flush()
+    expect($('#status-view .notices')).toBeNull()
+    expect($('.notice-pill')).toBeNull()
+    expect(text('#nav-badge .badge')).toBe('2')
+  })
+
+  it.each([
+    ['warnings of the check alone', [notices[2]!], { warnings }, '1', 'tone-warn'],
+    ['notes alone', [notices[2]!], { warnings: [] }, '', ''],
+    ['no result of the check yet', [notices[0]!], null, '1', 'tone-warn'],
+  ])('count on the tab of the check: %s', async (_, list, plant_check, count, tone) => {
+    const { $, text } = open({ control_status: 'active', armed: true, settings, notices: list, plant_check })
+    await flush()
+    expect(text('#nav-badge .badge')).toBe(count)
+    if (tone) expect($('#nav-badge .badge')?.className).toContain(tone)
   })
 
   it('list every notice with id, age and the page that helps on the notices page', async () => {
