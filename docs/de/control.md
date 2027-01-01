@@ -60,7 +60,7 @@ an Mindest- und Maximal-SoC, wenn der Mindestwert nicht kleiner ist). Die
 | Speichersteuerung | Freigabe nur für den Speicher. Nur vorhanden, wenn das Speicher-Plugin Lade- und Entladegrenzen setzen kann (z. B. nicht bei Victron ohne aktivierte ESS-Steuerung). |
 | E-Auto-Ladesteuerung | Freigabe nur für die Wallbox(en). Nur vorhanden, wenn eine Wallbox konfiguriert ist. |
 | Speicher Mindest-SoC | 0–99 %; kleiner als der Maximal-SoC. Startwert 20 %. Wird an EOS übergeben und lokal beachtet. |
-| Speicher Maximal-SoC | 1–100 %; größer als der Mindest-SoC. Startwert 100 %. Wird an EOS übergeben und lokal beachtet. |
+| Speicher Maximal-SoC | 1–100 %; größer als der Mindest-SoC. Startwert 100 %. Wird an EOS übergeben und lokal beachtet; nur eine [periodische Vollladung](#periodische-vollladung) darf darüber laden. |
 | Ziel-SoC | 1–100 %; Fahrzeug-Ziel für Terminplanung und Schnellladen. |
 | PV-Ziel-SoC | 1–100 %; eigenständiges Ziel für PV-Überschussladen, auch ohne Termin. |
 | PV-Überschussladen | Aktiviert die lokale PV-Regelung bis zum PV-Ziel. |
@@ -201,13 +201,31 @@ werden bestehende EOS-Grenzen beim ersten Einrichten nicht automatisch überschr
 Nach der ersten Übergabe bleiben die gewünschten Grenzen über Neustarts erhalten.
 Bei einem Fehler wird die Übertragung nach 30 Sekunden erneut versucht, der Status
 zeigt die fehlende Bestätigung an. Bestätigte Vorgaben werden alle 60 Sekunden
-abgeglichen; abweichende spätere Änderungen direkt in EOS werden dabei auf die in
+abgeglichen, während einer EOS-Berechnung erst nach deren Ende; abweichende spätere Änderungen direkt in EOS werden dabei auf die in
 der Energiezentrale gespeicherten Grenzen zurückgesetzt. Änderungen deshalb über
 die Energiezentrale vornehmen. Die gespeicherte Steuerfreigabe wird nach Neustarts wiederhergestellt.
 
 Bestehende Inbetriebnahme-Grenzen aus älteren Integrationsständen werden als
 Startwerte übernommen, wenn noch keine alltäglichen Speichergrenzen gespeichert sind.
 Sie werden jetzt im Panel und über die Zahlenentitäten gepflegt.
+
+### Periodische Vollladung
+
+EOS kann den Speicher in festen Abständen voll laden, damit das Batteriemanagement die Zellen
+ausgleicht. Abstand und Ziel stehen in EOS (`full_charge_interval_days`, `full_charge_soc_percentage`).
+Ist die Vollladung fällig, lädt der Speicher über den Maximal-SoC hinaus bis zum geplanten Wert, zum
+Beispiel auf 100 % statt 90 %. An allen anderen Tagen gilt der Maximal-SoC unverändert.
+
+Voraussetzung ist, dass EOS die Speichergrenzen bestätigt und erst danach geplant hat:
+
+- Nach einer Änderung des Maximal-SoC gilt sofort der neue Wert, nach einem Neustart von Home
+  Assistant der eingestellte Wert bis zum nächsten EOS-Plan.
+- Meldet EOS einen Fehler oder andere Grenzen, gilt wieder der Maximal-SoC. Antwortet EOS nur nicht,
+  etwa während einer Berechnung, läuft die Vollladung bis zu 15 Minuten weiter.
+- Wird EOS von außen geplant, bleibt es beim Maximal-SoC.
+- Eigene Obergrenzen des Geräts oder Plugins gelten weiterhin.
+
+Einzelheiten: [docs/EOS_COMPATIBILITY.md](../EOS_COMPATIBILITY.md).
 
 ## Speicher und E-Auto getrennt steuern
 
