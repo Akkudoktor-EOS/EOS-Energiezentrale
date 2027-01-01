@@ -2387,7 +2387,7 @@ class Controller:
         # A wallbox may report its release for a while after the stop: that is no charge to go on with. One that
         # still gives power later was started by somebody else, or the stop had no effect: it is regulated at once.
         stopping = (self.commanded_car_w == 0 and self.car_reduced_at is not None
-                    and (now - self.car_reduced_at).total_seconds() < SETTLE_S)
+                    and ((box.sample or now) - self.car_reduced_at).total_seconds() < SETTLE_S)
         running = box.enabled and (self.commanded_car_w != 0 or not stopping and box.watts > STOPPED_IDLE_W)
         relative = solar_only and box.charging
         surplus = (pv_budget(max(0, live["solar"]), grid, box.watts if box.enabled else 0,

@@ -1123,3 +1123,14 @@ def test_the_power_reserved_for_an_appliance_counts_for_a_late_reading_too(contr
     plant.run(1,-3900)
     assert plant.seen[-1][2]<1500
     control.box.pause.assert_called()
+
+
+@pytest.mark.parametrize('late',[20,35,40])
+def test_an_old_reading_after_the_stop_is_no_charge_that_somebody_else_started(control,late):
+    plant=solar(control,1500)
+    plant.run(20,6500)
+    assert plant.amps
+    plant.box_late=plant.state_late=late
+    assert len(switched(plant,4,-9000))==1
+    assert not plant.amps
+    assert switched(plant,15,-500)==[] and plant.starts==1
