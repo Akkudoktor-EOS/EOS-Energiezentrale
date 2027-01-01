@@ -458,7 +458,6 @@ class VartaModbus(BatteryDriver):
 
         From here on it may be in effect, even if the answer gets lost.
         """
-        now=monotonic()
         if watts and self.unclear: self.connection.missing('storage_state',STATE,'The storage does not tell its state')
         first=self.limits_held is False
         if self.limits_held is not True:
