@@ -528,7 +528,7 @@ discharging, through registers that VARTA has not published; charging from the g
 [Requirements, measurements and control](../PLUGINS.md#varta-element-pulse-und-one-über-modbus-tcp) (German).
 
 For **Sungrow** hybrid inverters (SH, MG) there is a local connection over Modbus TCP. It can optionally limit charging and discharging and, with
-separate permission, charge from the grid (so far only checked with a device emulator).
+separate permission, charge from the grid (briefly checked on an SH10RT-20).
 [Requirements, measurements and control](../PLUGINS.md#sungrow-hybridwechselrichter-über-modbus-tcp) (German).
 
 Batteries, inverters and wallboxes are connected through versioned interfaces and local plugins that are detected dynamically. Fronius and NRGkick

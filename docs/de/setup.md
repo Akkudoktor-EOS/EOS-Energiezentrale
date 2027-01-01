@@ -138,7 +138,7 @@ Für eine Wärmepumpe, Wallbox oder einen Speicher, der beim Netzbetreiber als s
 | Auswahl | Wirkung in EOS |
 |---|---|
 | Nein / weiß nicht | keine |
-| Modul 1 (pauschale Gutschrift) | keine: der Preis pro kWh bleibt gleich. |
+| Modul 1 (pauschale Gutschrift) | keine: der Preis pro kWh bleibt gleich. Der Anlagen-Check zieht die Gutschrift dann bei jedem Tarif ab. |
 | Modul 2 (eigener Zähler, reduziertes Netzentgelt) | keine. EOS kennt bisher einen Strompreis für das ganze Haus und rechnet auch für dieses Gerät mit ihm; die Wahl wird gespeichert und die Seite sagt das. |
 | Modul 3 (zeitvariables Netzentgelt) | Standard-, Hoch- und Niedertarif (ST, HT, NT, netto aus dem Preisblatt des Netzbetreibers) in den Abschnitten **Normaltarif (Standardtarif)**, **Niedertarif** und **Hochtarif**, NT und HT je mit Zeiten als Text wie beim zeitvariablen Tarif (z. B. Hochtarif `17-21`, Niedertarif `10-14`, sonst Normaltarif). Ein leerer Abschnitt wird nicht genutzt; ein Fehler (Format, Überschneidung von NT und HT) steht am Abschnitt mit einem Beispiel. Der eingegebene Strompreis enthält schon das ST-Netzentgelt; EOS rechnet nur den Unterschied (HT − ST bzw. NT − ST) dazu. Fester und zeitvariabler Preis: mit 19 % Mehrwertsteuer in die Preisfenster von `elecpricefixed` eingerechnet. Dynamischer Preis: als Zeitfenster in `elecfee.elecfeefixed.consumption_amt_kwh` auf den Aufschlag, EOS rechnet die Mehrwertsteuer dazu. Tibber: Tibbers Preis gilt unverändert, die Seite sagt das. EOS nimmt keine Werte unter 0; fiele ein Preis darunter, nennt die Seite das. **Später einrichten** ändert nichts und erinnert in der Zusammenfassung. |
 
@@ -208,12 +208,12 @@ kein Test am Gerät. **nur Name** heißt nach dem Namen der Integration erkannt 
 
 | Art | Integration (Domain) | Plugin | Stand |
 |---|---|---|---|
-| Speicher | `victron_gx`, `fronius`, `solaredge`, `sma`, `solarman`, `growatt_server`, `goodwe` | Victron GX, Fronius Modbus, SMA Modbus (nicht vorausgewählt), sonst Speicher über Home Assistant | HA core |
+| Speicher | `victron_gx`, `fronius`, `solaredge`, `sma`, `solarman`, `growatt_server`, `goodwe` | Victron GX, Fronius Modbus, SMA Modbus (vorausgewählt nur, wenn der Akku im Energie-Dashboard steht), sonst Speicher über Home Assistant | HA core |
 | Speicher | `solaredge_modbus` (auch die gleichnamige HACS-Integration) | SolarEdge über Home Assistant, `solaredge_ha`: Ladestand und Akkuleistung; die Einstellungen zum Steuern werden auf der Steuerungsseite gewählt | HA core |
 | Speicher | beliebige Integration (meist `mqtt`) mit Entitäten, deren `unique_id` auf `_inverter_<Nummer>_<Einstellung>` endet (SolarAssistant: Deye, Sunsynk, Sol-Ark) | SolarAssistant über Home Assistant, `solarassistant`; nennt fehlende oder ausgeschaltete Steuer-Entitäten. Erkannt an der Kennung, nicht am Namen | Kennung aus einer Deye-Anlage, nicht öffentlich belegt |
 | Speicher | `victron` (HACS, Victron über Modbus TCP) | Victron GX (Modbus), `victron_modbus`; fragt nur die Adresse des GX. Nie vorgewählt | echtes Register |
 | Speicher | `varta_modbus`, `varta_pulse` | VARTA Modbus, `varta_modbus` | nur Name (HACS) |
-| Speicher | `huawei_solar`, `victron_mqtt`, `fronius_modbus`, `sungrow`, `sungrow_modbus`, `deye` | Huawei Modbus, Victron über HA, Fronius, Sungrow Modbus (nicht vorausgewählt), sonst Speicher über Home Assistant | nur Name (HACS) |
+| Speicher | `huawei_solar`, `victron_mqtt`, `fronius_modbus`, `sungrow`, `sungrow_modbus`, `deye` | Huawei Modbus, Victron über HA, Fronius, Sungrow Modbus (vorausgewählt nur, wenn der Akku im Energie-Dashboard steht), sonst Speicher über Home Assistant | nur Name (HACS) |
 | Akkupack | `bms_ble` | – (nur Messwerte) | echtes Register (HACS) |
 | Akkupack | `jk_bms`, `batmon`, `daly_bms` | – (nur Messwerte) | nur Name |
 | E-Auto | `tesla_fleet`, `teslemetry`, `tessie`, `bmw_connected_drive`, `renault`, `nissan_leaf`, `volvo` | – | HA core |
@@ -250,7 +250,14 @@ Geräteklasse oder Einheit passen und der Name ihn nennt. Der Ladestand muss ein
 nennen (Akku, Batterie, Speicher, SoC …); der Ladestand eines Autos, eines Telefons oder die
 Batterie eines Funksensors (Diagnosewert) ist keiner. Leistung der Solaranlage, einer Wallbox,
 eines Autos oder einer Heizung wird nie als Leistung des Speichers vorgeschlagen, eine Grenze,
-ein Ziel- oder Sollwert nie als Messwert.
+ein Ziel- oder Sollwert und eine Nennleistung nie als Messwert. Für die PV- und die
+Wechselrichterleistung eines Hybridgeräts zählen weder Netzzähler, Hausverbrauch und Notstromausgang
+noch einzelne Phasen oder die Gleichstromleistung des Akkus; gibt es eine Summe („Total“, „Gesamt“),
+wird sie vorgeschlagen. Was im Namen des Geräts selbst steht („PV-Wechselrichter“), zählt dafür nicht.
+
+Das **Vorzeichen der Leistung** ist vorgewählt: beim Sensor des Energie-Dashboards nach dessen
+Regel, sonst danach, ob der Ladestand in den letzten 7 Tagen bei positiver Leistung gestiegen oder
+gefallen ist. Ist das nicht eindeutig, steht „Positiv = der Speicher lädt“; dann bitte prüfen.
 
 In der Ersteinrichtung steht ein Gerät auf **einer** Seite (siehe
 [Geführte Ersteinrichtung](#geführte-ersteinrichtung)); die Tabelle zeigt die Seiten auf der
