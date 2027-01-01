@@ -326,7 +326,7 @@
       },
       "storage_address": {
         "title": "Storage: address",
-        "description": "Where is the storage in your home network? If a matching device was found, its address is already filled in; otherwise enter it here. EOS then asks the device for its size and power.\n\nIf the device is not found or does not answer, \"Modbus TCP\" is usually still switched off there.",
+        "description": "Where is the storage in your home network? If a matching device was found, its address is already filled in; otherwise enter it here. EOS then asks the device for its size and power, as far as it names them.\n\nIf the device is not found or does not answer, \"Modbus TCP\" is usually still switched off there.",
         "data": {
           "host": "Address of the device in your home network"
         },
@@ -2395,7 +2395,7 @@
       },
       "storage_mode_map": {
         "title": "Battery: what means what?",
-        "description": "Your battery has the selection {entity}. Which entry means what? EOS does not use what you leave empty.",
+        "description": "Your storage has the selection {entity}. Which entry means what? \"Normal\" and \"EOS sets limits\" are needed; EOS does not use what else you leave empty.",
         "data": {
           "auto": "Normal (the battery controls itself)",
           "limits": "EOS sets limits",
@@ -2404,7 +2404,7 @@
           "grid_discharge": "Discharge into the grid"
         },
         "data_description": {
-          "auto": "Without \"Normal\" and \"limits\" EOS cannot control the battery and only shows it."
+          "auto": "\"Normal\" and \"EOS sets limits\" are needed for control; both may be the same entry if the limits also apply in normal operation. EOS then sets them to the highest value of the controls when it is switched off."
         }
       },
       "storage_topology": {
@@ -3162,6 +3162,8 @@
       "reason_inverter": "A device has no inverter in EOS.",
       "reason_weather": "The weather forecast is missing.",
       "reason_load": "The consumption forecast is missing. Please enter the yearly consumption.",
+      "reason_planning": "The planning times in EOS do not fit. Please shorten the planning horizon (horizon_hours) or its tail (tail_horizon_hours) in EOS.",
+      "reason_fields": "Settings concerned: {fields}",
       "advanced_invalid": "A value under \"Advanced\" does not fit. Please check it there; empty fields and the defaults work.",
       "enter_number": "Please enter a number.",
       "enter_text": "Please enter 1 to 200 characters.",
@@ -3209,7 +3211,10 @@
       "device_configured": "The device found is already set up. You find it on the integration page. To add another one, enter its address.",
       "wallbox_shared": "This wallbox is already set up for “{other}”. A wallbox belongs to one electric car only. Change the fields or choose below how to continue.",
       "wallbox_shared_advanced": "A value under \"Advanced\" already belongs to the wallbox of “{other}”. A wallbox belongs to one electric car only. Change it there or choose below how to continue.",
-      "phases_or_no_switching": "Without a phase entity, please turn off \"Use phase switching\". The wallbox then charges on three phases, or on one for a single-phase vehicle."
+      "phases_or_no_switching": "Without a phase entity, please turn off \"Use phase switching\". The wallbox then charges on three phases, or on one for a single-phase vehicle.",
+      "limit_unit_missing": "This entity has no unit W or kW. Enter the unit (unit_of_measurement) at the entity or helper in Home Assistant.",
+      "limit_range_unsuitable": "This entity does not fit as a limit: its lowest value may be at most 100 W and its highest must be above that.",
+      "mode_needed": "EOS cannot control the storage without this entry. If your storage has only one option for it, pick the same one for \"Normal\" and \"EOS sets limits\". If EOS should not control it, choose \"Show only\" for the control."
     },
     "abort": {
       "already_configured": "Already configured",
@@ -3639,6 +3644,8 @@
       "reason_inverter": "A device has no inverter in EOS.",
       "reason_weather": "The weather forecast is missing.",
       "reason_load": "The consumption forecast is missing. Please enter the yearly consumption.",
+      "reason_planning": "The planning times in EOS do not fit. Please shorten the planning horizon (horizon_hours) or its tail (tail_horizon_hours) in EOS.",
+      "reason_fields": "Settings concerned: {fields}",
       "tibber_token_invalid": "This does not look like a Tibber token. Copy it without spaces.",
       "tibber_token_missing": "Please enter your Tibber token.",
       "tibber_home_invalid": "The home ID consists of letters, digits and hyphens only.",
@@ -4518,7 +4525,9 @@
         "no_wallbox": "{name}: is not controlled, only shown (no wallbox entered)",
         "on_request": "{name}: EOS looks for the best start time once the Energiezentrale runs",
         "no_devices": "No devices set up: EOS plans the electricity for your home.",
-        "price_forecast": "About the price forecast: on a freshly set up EOS it first loads weather data and learns. This can take more than half an hour. Until then EOS uses the usual extrapolation of the prices. You do not need to do anything."
+        "price_forecast": "About the price forecast: on a freshly set up EOS it first loads weather data and learns. This can take more than half an hour. Until then EOS uses the usual extrapolation of the prices. You do not need to do anything.",
+        "planning_limited": "EOS had planning times outside the permitted range. The setup changed them there: {changes}.",
+        "planning_change": "{name} from {before} to {after}"
       }
     },
     "storage_maker": {
@@ -4635,7 +4644,7 @@
         },
         "address": {
           "title": "Storage: address",
-          "description": "Where is the storage in your home network? If a matching device was found, its address is already filled in; otherwise enter it here. EOS then asks the device for its size and power.\n\nIf the device is not found or does not answer, \"Modbus TCP\" is usually still switched off there.",
+          "description": "Where is the storage in your home network? If a matching device was found, its address is already filled in; otherwise enter it here. EOS then asks the device for its size and power, as far as it names them.\n\nIf the device is not found or does not answer, \"Modbus TCP\" is usually still switched off there.",
           "data": {
             "host": "Address of the device in your home network"
           },
@@ -6713,7 +6722,7 @@
         },
         "mode_map": {
           "title": "Battery: what means what?",
-          "description": "Your battery has the selection {entity}. Which entry means what? EOS does not use what you leave empty.",
+          "description": "Your storage has the selection {entity}. Which entry means what? \"Normal\" and \"EOS sets limits\" are needed; EOS does not use what else you leave empty.",
           "data": {
             "auto": "Normal (the battery controls itself)",
             "limits": "EOS sets limits",
@@ -6722,7 +6731,7 @@
             "grid_discharge": "Discharge into the grid"
           },
           "data_description": {
-            "auto": "Without \"Normal\" and \"limits\" EOS cannot control the battery and only shows it."
+            "auto": "\"Normal\" and \"EOS sets limits\" are needed for control; both may be the same entry if the limits also apply in normal operation. EOS then sets them to the highest value of the controls when it is switched off."
           }
         },
         "topology": {
@@ -7137,7 +7146,10 @@
         "device_unreachable": "The device does not answer at this address. Is the address right, and is Modbus TCP switched on at the device? If it is just off right now, submit the page again.",
         "address_in_use": "This device is already set up. If there really are two devices at this address, submit the page again and give them different ports or Modbus addresses later.",
         "address_duplicate": "Another device is already set up with this address, port and Modbus address. Change one of them.",
-        "device_configured": "The device found is already set up. You find it on the integration page. To add another one, enter its address."
+        "device_configured": "The device found is already set up. You find it on the integration page. To add another one, enter its address.",
+        "limit_unit_missing": "This entity has no unit W or kW. Enter the unit (unit_of_measurement) at the entity or helper in Home Assistant.",
+        "limit_range_unsuitable": "This entity does not fit as a limit: its lowest value may be at most 100 W and its highest must be above that.",
+        "mode_needed": "EOS cannot control the storage without this entry. If your storage has only one option for it, pick the same one for \"Normal\" and \"EOS sets limits\". If EOS should not control it, choose \"Show only\" for the control."
       },
       "abort": {
         "invalid_plugin": "This plugin does not exist.",
