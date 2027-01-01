@@ -263,7 +263,7 @@ tests/
 ├── helpers/      Testdaten, Emulatoren und Vertrags-Mixins; enthält selbst keine Tests
 ├── fixtures/     statische Testdaten
 ├── energy/       Regelungskern, gespiegelt zum Quellbaum: sdk, model, control, vehicles,
-│                 measurements, eos, accounting, views, adapters, plugins
+│                 measurements, eos, accounting, checks, whatif, views, adapters, plugins
 ├── integration/  Home-Assistant-Schnittstellen (Config-Flow, Entitäten, Frontend)
 ├── tooling/      Release-, Sicherheits- und Repository-Werkzeuge, Architekturregeln
 └── js/           node --test für Panel-Brücke und Loader (backend.cjs ruft das Backend)
