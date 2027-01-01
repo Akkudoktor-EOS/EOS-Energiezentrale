@@ -258,7 +258,8 @@ Sie hält den Ladestand (Entladesperre, PV-Laden bleibt möglich), und die Warnu
 wieder angenommen wird oder nicht mehr geplant ist; Beginn und Ende stehen im Log.
 
 Ist ein Gerät während der Steuerung nicht erreichbar (auch Modbus-Ausnahme 10 oder 11
-eines Gateways wie des Victron GX), erscheint statt `runtime`
+eines Gateways wie des Victron GX oder ein Gerätename wie `wechselrichter.local`, den das
+Netzwerk gerade nicht findet), erscheint statt `runtime`
 die Warnung `control_resume`: Die Steuerung ist pausiert und wird jede Minute
 wieder aufgenommen. Gelingt ein Regelzyklus, wird `control_resume` als behoben
 protokolliert. Nach 30 Minuten ohne Verbindung wird daraus der Fehler `runtime`,
@@ -413,6 +414,22 @@ die Steuerung wird nie gesperrt. Gespeichert wird nur, welche Befunde bestätigt
 (`measurement_check.json`). Zahlen der Prüfung, Sensornamen und Messwerte stehen weder im
 Log noch im Hinweis.
 
+Der [Netzmonitor](de/panel.md) liest die Statistik auf Anfrage. Scheitert der Abruf oder
+die Berechnung, erscheint `grid_observation unavailable (<Ausnahmetyp>)` als WARNING.
+Der gleiche Fehler wird erst bei einem Ursachenwechsel oder nach einer Behebung erneut
+protokolliert. Der nächste erfolgreiche Abruf meldet `grid_observation available again`
+als INFO. Bei optionalen Abfragen gibt es folgende DEBUG-Meldungen.
+
+- `grid_observation frequency statistics unavailable` (Frequenz),
+  `grid_observation power statistics unavailable` (PV) oder
+  `grid_observation price history unavailable` (Preis).
+- `grid_observation minutes unavailable (<Ausnahmetyp>)` (Shelly-Minutenfenster)
+  oder `grid_observation week unavailable (<Ausnahmetyp>)` (Shelly-Wochensuche).
+
+Die 5-Minuten-Spannungswerte bleiben bei diesen optionalen Fehlern verfügbar.
+Messlücken und Indexstufen erzeugen keine Warnung. Die Meldungen enthalten weder
+Messwerte noch Sensornamen oder Geräteadressen.
+
 Kann die EOS-Prognose nicht gelesen werden, erscheint `forecast` (Kennung
 `system/forecast`) mit der festen Ursache unter `details.reason`: `timeout` (EOS antwortet
 nicht rechtzeitig), `unreachable` (keine Verbindung), `http_error` (EOS meldet einen
@@ -481,6 +498,14 @@ Reguläre Pausen sind INFO:
 und `battery_support_ended`. Gibt die Regelung danach wieder frei, folgt INFO
 `Vehicle charging released by control after pause: reason=<grund>`. Messwerte werden
 dabei nicht protokolliert.
+
+Scheitert der Speicherbefehl, der das Laden des Fahrzeugs unterstützen soll (z. B. weil der
+Speicher zu kalt ist), endet nur diese Unterstützung: Das Fahrzeug pausiert mit
+`battery_support_ended`, die Steuerung läuft weiter. Die Warnung `Storage support for the vehicle
+ended, its command failed: <Fehlerklasse> reason=<grund>, next attempt after 15 min` nennt die
+Ursache. Die Wartezeit gilt für alle Fahrzeuge; geänderte Einstellungen der Unterstützung beenden
+sie sofort. Ist der Speicher nicht erreichbar, pausiert die Steuerung wie sonst auch. Lässt sich
+die Wallbox dabei nicht pausieren, schaltet sich die Steuerung mit `runtime` ab.
 
 Fehlt beim Fronius-Plugin `fronius_modbus` eine MPPT-Leistung, nennt
 `plugin_measurements_incomplete` die Ursache je Messwert: `not_implemented` (Register
@@ -590,7 +615,8 @@ The last reported run counts as ongoing even if EOS does not answer the health c
 meanwhile, for at most 15 minutes.
 
 A device that cannot be reached during control (timeout, refused or dropped
-connection, or Modbus gateway exception 10/11) raises the warning `control_resume` instead of `runtime`: control is
+connection, Modbus gateway exception 10/11, or a device name such as `inverter.local` that the
+network does not find at the moment) raises the warning `control_resume` instead of `runtime`: control is
 paused, not stored as switched off, and taken back every minute once readings and
 an EOS plan are valid. After 30 minutes it becomes the `runtime` error and control
 stays off. Refusals and wrong confirmations of a device still switch control off.
@@ -757,6 +783,22 @@ the control is never locked. Only which findings were confirmed is stored
 (`measurement_check.json`). Numbers of the check, sensor names and measured values appear
 neither in the log nor in the notice.
 
+The [Grid monitor](en/panel.md) reads statistics on demand. A failed read or calculation
+logs `grid_observation unavailable (<exception type>)` at WARNING level. The same
+failure is logged again only after a change of cause or recovery. The next successful
+read logs `grid_observation available again` at INFO level. Optional queries can log
+the following DEBUG messages.
+
+- `grid_observation frequency statistics unavailable` (frequency),
+  `grid_observation power statistics unavailable` (PV) or
+  `grid_observation price history unavailable` (price).
+- `grid_observation minutes unavailable (<exception type>)` (Shelly minute window)
+  or `grid_observation week unavailable (<exception type>)` (Shelly weekly scan).
+
+Five-minute voltage readings remain available if these optional queries fail.
+Gaps and index levels do not trigger warnings. These messages omit readings,
+sensor names and device addresses.
+
 If the EOS forecast cannot be read, `forecast` (ID `system/forecast`) appears with the
 fixed cause in `details.reason`: `timeout` (EOS did not answer in time), `unreachable`
 (no connection), `http_error` (EOS returned an HTTP error), `start_unknown` (the
@@ -822,6 +864,13 @@ regular pauses are INFO
 `battery_support_floor`, `battery_support_ended`). A later release logs INFO
 `Vehicle charging released by control after pause: reason=<cause>`. No measurements
 are logged.
+
+If the storage command that should support charging the vehicle fails (e.g. because the storage is
+too cold), only this support ends: the vehicle pauses with `battery_support_ended` and control keeps
+running. The warning `Storage support for the vehicle ended, its command failed: <exception type>
+reason=<cause>, next attempt after 15 min` names the cause. The wait applies to all vehicles; changed
+settings of the support end it at once. An unreachable storage pauses control as before. If the
+wallbox cannot be paused, control switches off with `runtime`.
 
 If the `fronius_modbus` plugin lacks an MPPT power, `plugin_measurements_incomplete`
 names the cause per measurement: `not_implemented` (register reports "not
