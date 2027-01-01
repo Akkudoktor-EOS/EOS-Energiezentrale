@@ -53,6 +53,9 @@ def plan(files, everything):
                         '--cov=custom_components.eos_energiezentrale', '--cov-branch', '--cov-report=term'], ROOT),
             ('bandit', [PY, '-m', 'bandit', '-q', '-r', 'custom_components', 'tools', '-ll'], ROOT),
         ]
+    elif any_(r'^docs/|^README'):
+        checks.append(('docs tests', [PY, '-m', 'pytest', '-q', '--no-cov', '-p', 'no:cacheprovider',
+                                      'tests/tooling/test_docs.py'], ROOT))
     if any_(r'^requirements'):
         checks.append(('pip-audit (network)', [PY, '-m', 'pip_audit', '-r', 'requirements-dev.txt', '-r',
                                                'requirements-test.txt', '--strict'], ROOT))

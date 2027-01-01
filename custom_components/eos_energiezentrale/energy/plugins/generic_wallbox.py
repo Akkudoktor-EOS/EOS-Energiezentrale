@@ -1,8 +1,9 @@
 """Generic wallbox: HA entities/helpers drive HA automations or hardware entities.
 
 Only the charging power and a status or plug sensor are needed. Without the entities for the
-release, the current and the phases the wallbox is measured and planned by EOS but never
-controlled (``features.control`` is off): no command is sent and no control entity is missed.
+release and the current the wallbox is measured and planned by EOS but never controlled
+(``features.control`` is off): no command is sent and no control entity is missed. Without a phase
+entity it counts as three-phase.
 """
 import logging
 from dataclasses import replace
@@ -15,7 +16,9 @@ from ..sdk import (
 
 _LOGGER = logging.getLogger(__name__)
 
-CONTROLS = ("enable","current","phases")
+CONTROLS = ("enable","current")
+# Phases of a wallbox that is controlled without a phase entity; a single-phase vehicle narrows them.
+FIXED_PHASES = 3
 # Reported status -> normalized status. The ``charger_`` states are those of the Shelly EV charger
 # ("Top AC Portable") in the Home Assistant integration ``shelly``.
 STATUS_MAP = {
@@ -57,11 +60,13 @@ class GenericWallbox(EntityWallbox):
         if not values["status"] and not values["plugged"]:
             raise PluginParameterError("A status or plug sensor is required",'status')
         given = [key for key in CONTROLS if values[key]]
-        # All three or none: a wallbox that is released without a known current cannot be planned.
-        if given and len(given)<len(CONTROLS):
-            raise PluginParameterError("Release, current and phases belong together",next(key for key in CONTROLS if not values[key]))
+        # Both or none: a wallbox that is released without a known current cannot be planned.
+        if given and len(given)<len(CONTROLS) or values["phases"] and not given:
+            raise PluginParameterError("Release and current belong together",next(key for key in CONTROLS if not values[key]))
         self.controlled = bool(given)
         switching = self.controlled and values["phase_switching"]
+        if switching and not values["phases"]:
+            raise PluginParameterError("Phase switching requires a phase entity",'phases')
         if switching and values["phases"].startswith('sensor.'):
             raise PluginParameterError("Phase switching requires a writable phase entity",'phases')
         if switching and values["phases"].split('.')[0] in {"input_number","input_select"} and not values["phase_feedback"]:
@@ -69,6 +74,8 @@ class GenericWallbox(EntityWallbox):
         self.ha = ha
         self.ids = {key:values[key] or "" for key in ("power","status","plugged","enable","current","phases","phase_feedback")}
         self.features = WallboxFeatures(phase_switching=switching,control=self.controlled)
+        if self.controlled and not values["phases"]:
+            self.phase_count = FIXED_PHASES
         self.status_map = {str(key).strip().lower():value for key,value in values["status_map"].items()}
         if any(value not in {"connected","charging","wakeup","disconnected","unknown","unavailable","error"} for value in self.status_map.values()):
             raise PluginParameterError("Invalid normalized wallbox status",'status_map')
@@ -110,6 +117,8 @@ class GenericWallbox(EntityWallbox):
         if self.ids["phase_feedback"]:
             actual = number(states.get(self.ids["phase_feedback"],{}).get("state"))
             state = replace(state,phases=int(actual) if actual in (1,3) else None)
+        elif self.controlled and not self.ids["phases"]:
+            state = replace(state,phases=FIXED_PHASES)
         status = self.status_map.get(state.status,"unknown")
         if self.ids["plugged"]:
             plug = states.get(self.ids["plugged"],{}).get("state")

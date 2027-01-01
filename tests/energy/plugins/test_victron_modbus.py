@@ -1,10 +1,13 @@
 """Direct GX protocol behavior against a fragmented Modbus TCP server."""
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 
 from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_tcp import ModbusError
+from custom_components.eos_energiezentrale.energy.plugins import victron_modbus
 from custom_components.eos_energiezentrale.energy.sdk.contracts import UnsupportedFeature
+from custom_components.eos_energiezentrale.energy.sdk.failures import brief_device_failure, pauses_control
 from custom_components.eos_energiezentrale.energy.control.devices import DeviceSite
 from custom_components.eos_energiezentrale.energy.control.drivers import BATTERY_DRIVERS
 
@@ -94,6 +97,13 @@ def test_beta_revision_word_does_not_change_the_major_minor_control_threshold():
         assert target(server)==3000
 
 
+def renewed(server,setpoint):
+    """The writes of a repeated command: only the volatile setpoint, also 0, since an expired one reads 0 too."""
+    if server.registers[834]<0x0350:return []
+    raw=setpoint&0xffffffff
+    return [(2716,[raw>>16,raw&65535])]
+
+
 @pytest.mark.parametrize('firmware',[0x0290,0x0349,0x0350])
 @pytest.mark.parametrize('mode,charge,discharge,grid,battery,amps,outgoing,expected',[
     ('grid_charge',2000,0,1000,0,40,0,3000),
@@ -115,10 +125,14 @@ def test_mode_budgets_scaling_and_versioned_setpoint(mode,charge,discharge,grid,
         assert target(server)==expected
         setpoint_address=2700 if firmware<0x0350 else 2716
         assert {address for address,_ in server.writes}<={2704,2705,setpoint_address}
-        assert server.writes[-1][0]==setpoint_address or expected==50
-        before=list(server.writes)
+        # The setpoint follows every lowered limit and precedes every raised one.
+        order=[address for address,_ in server.writes]
+        if setpoint_address in order:
+            after=order[order.index(setpoint_address)+1:]
+            assert set(after)=={address for address,before,now in ((2705,60,amps),(2704,450,outgoing)) if now>before}
+        server.writes.clear()
         driver.apply(command(mode,charge,discharge),{})
-        assert server.writes==before
+        assert server.writes==renewed(server,expected)
 
 
 @pytest.mark.parametrize('firmware',[0x0349,0x0350])
@@ -132,7 +146,56 @@ def test_blocked_discharge_holds_a_zero_setpoint_while_the_load_changes(mode,dis
         for grid in (300,1450,45):
             server.registers[820]=grid
             driver.apply(command(mode,5000,discharge),{})
+            before+=renewed(server,0)
         assert server.writes==before
+
+
+@pytest.mark.parametrize('firmware',[0x0349,0x0350])
+def test_grid_charging_holds_the_given_grid_target_while_the_load_changes(firmware):
+    with gx(legacy_control_enabled=True) as (driver,server,_):
+        server.registers[834]=firmware
+        charging=command('grid_charge',2000,0,grid_target_w=17250.9)
+        driver.apply(charging,{})
+        assert (server.registers[2705],server.registers[2704],target(server))==(40,0,17250)
+        for grid,battery in ((3000,2000),(5450,1980),(2300,2010),(-500,2000)):
+            server.registers.update({820:grid&65535,842:battery})
+            server.writes.clear()
+            driver.apply(charging,{})
+            assert server.writes==renewed(server,17250)
+
+
+@pytest.mark.parametrize('firmware,expected',[(0x0349,32767),(0x0350,43000)])
+def test_a_grid_target_beyond_the_legacy_register_is_lowered_to_its_maximum(firmware,expected):
+    with gx(legacy_control_enabled=True) as (driver,server,_):
+        server.registers[834]=firmware
+        driver.apply(command('grid_charge',2000,0,grid_target_w=43000),{})
+        assert target(server)==expected
+
+
+@pytest.mark.parametrize('soc,charge',[(90,2000),(60,20)])
+def test_a_grid_charge_without_charge_current_never_keeps_the_grid_target(soc,charge):
+    with gx() as (driver,server,_):
+        server.registers[843]=soc
+        driver.apply(command('grid_charge',charge,0,grid_target_w=17250),{})
+        assert (server.registers[2705],server.registers[2704],target(server))==(0,0,0)
+
+
+@pytest.mark.parametrize('mode',['limits','block_discharge'])
+def test_the_grid_target_is_lowered_before_any_limit_is_raised(mode):
+    """Otherwise a failure in between leaves a storage that charges from the grid with full power."""
+    with gx() as (driver,server,_):
+        driver.apply(command('grid_charge',2000,0,grid_target_w=17250),{})
+        server.writes.clear();server.ignore_writes=True
+        with pytest.raises(ModbusError):driver.apply(command(mode,5000,3000),{})
+        assert server.writes==[(2716,[0,0])]
+        assert server.registers[2705]==40
+
+
+def test_limits_are_lowered_before_the_grid_target_is_raised():
+    with gx() as (driver,server,_):
+        driver.apply(command('limits',5000,3000),{})
+        server.writes.clear();driver.apply(command('grid_charge',2000,0,grid_target_w=17250),{})
+        assert server.writes==[(2705,[40]),(2704,[0]),(2716,[0,17250])]
 
 
 @pytest.mark.parametrize('firmware',[0x0290,0x0349])
@@ -255,7 +318,7 @@ def test_soc_and_configured_limits_prevent_unsupported_battery_power():
         assert not server.writes
         server.registers[843]=90
         driver.apply(command('grid_charge',2000,0),{})
-        assert server.registers[2705]==0 and target(server)==1000
+        assert server.registers[2705]==0 and target(server)==0
 
 
 @pytest.mark.parametrize('address,value',[(800,0),(834,0x0349),(840,0),(843,65535),(842,32767),(842,32766),
@@ -283,6 +346,114 @@ def test_connection_errors_do_not_reuse_a_cached_reading_and_recovery_needs_no_r
         assert not server.writes
         server.reject=False;server.registers[843]=65
         assert driver.read({},NOW).soc==65
+
+
+def without_ess_service(driver,code=10):
+    """A GX without the ESS service (hub4), as with a Multi RS: it answers 2716 with exception 10."""
+    original_read=driver.client.read
+    def read(address,count):
+        if address==2716:raise ModbusError('private response',exception_code=code,reason='rejected')
+        return original_read(address,count)
+    return patch.object(driver.client,'read',side_effect=read)
+
+
+def test_a_gx_without_ess_service_names_the_cause_at_once_before_any_limit_is_written():
+    with gx() as (driver,server,_):
+        with without_ess_service(driver):
+            with pytest.raises(ModbusError) as failure:driver.apply(command('grid_charge',2000,0),{})
+        assert failure.value.reason=='ess_service_missing'
+        assert not server.writes
+        details=driver.telemetry_status[0]['details']
+        assert (details['stage'],details['address'],details['reason'])==('ess_service',2716,'ess_service_missing')
+        # Control pauses and checks again; it neither retries unnoticed nor switches off.
+        assert pauses_control(failure.value) and not brief_device_failure(failure.value)
+
+
+def test_without_ess_service_a_release_succeeds_if_nothing_was_written():
+    with gx() as (driver,server,_):
+        with without_ess_service(driver):
+            with pytest.raises(ModbusError):driver.apply(command('grid_charge',2000,0),{})
+            driver.release({})
+        assert not server.writes
+
+
+def test_without_ess_service_a_release_restores_written_limits_and_stays_unconfirmed():
+    with gx() as (driver,server,_):
+        driver.apply(command('grid_charge',2000,0),{})
+        assert (server.registers[2705],server.registers[2704])==(40,0)
+        with without_ess_service(driver):
+            for _ in range(3):
+                with pytest.raises(ModbusError):driver.release({})
+            assert failure_reason(driver)=='ess_service_missing'
+            assert (server.registers[2705],server.registers[2704])==(60,450)
+            writes=len(server.writes)
+            with pytest.raises(ModbusError):driver.release({})
+            assert len(server.writes)==writes
+        driver.release({})
+        assert target(server)==50
+        with without_ess_service(driver):
+            driver.client.close()
+            driver.release({})  # Given back completely: nothing is left to confirm.
+
+
+def failure_reason(driver):
+    return next(row['details'].get('reason') for row in driver.telemetry_status if row['scope'].endswith('/release'))
+
+
+def ess_service_checks(server):
+    return sum(1 for request in server.requests if request[0]!=16 and request[2:]==(2716,2))
+
+
+def test_the_ess_service_is_confirmed_once_per_connection_while_the_settings_guard_is_refreshed():
+    with gx() as (driver,server,_):
+        driver.apply(command('grid_charge',2000,0),{})
+        checks=ess_service_checks(server)
+        settings=sum(1 for request in server.requests if request[2]==2900)
+        later=victron_modbus.time.monotonic()+victron_modbus.GUARD_REFRESH_S+1
+        with patch.object(victron_modbus,'time',SimpleNamespace(monotonic=lambda:later)):
+            driver.apply(command('grid_charge',2500,0),{})
+        assert sum(1 for request in server.requests if request[2]==2900)>settings
+        # Within the connection only the read-back of the new setpoint touches 2716 again.
+        refreshed=ess_service_checks(server)-checks
+        assert refreshed==checks-1
+        driver.client.close()
+        driver.apply(command('grid_charge',3000,0),{})
+        assert ess_service_checks(server)-checks-refreshed==checks
+
+
+def test_an_ess_service_lost_later_is_checked_before_the_next_command():
+    with gx() as (driver,server,_):
+        driver.apply(command('grid_charge',2000,0),{})
+        writes=len(server.writes)
+        with without_ess_service(driver):
+            # A single refusal of the setpoint stays a brief failure that control retries.
+            with pytest.raises(ModbusError) as failure:driver.apply(command('grid_charge',2500,0),{})
+            assert failure.value.reason=='rejected' and brief_device_failure(failure.value)
+            assert not any(address==2716 for address,_ in server.writes[writes:])
+            writes=len(server.writes)
+            with pytest.raises(ModbusError) as failure:driver.apply(command('grid_charge',3000,0),{})
+            assert failure.value.reason=='ess_service_missing'
+            assert len(server.writes)==writes
+            assert driver.telemetry_status[0]['details']['stage']=='ess_service'
+        driver.apply(command('grid_charge',2500,0),{})
+        assert target(server)==3500
+
+
+def test_other_answers_of_the_ess_setpoint_register_keep_their_own_cause():
+    with gx() as (driver,server,_):
+        with without_ess_service(driver,code=11):
+            with pytest.raises(ModbusError) as failure:driver.release({})
+        assert failure.value.reason=='rejected'
+        assert not server.writes
+
+
+def test_legacy_firmware_uses_the_settings_register_and_needs_no_ess_service(caplog):
+    with gx(legacy_control_enabled=True,release_setpoint=-50) as (_,server,params):
+        server.registers.update({834:0x0349,2700:2000})
+        restarted=BATTERY_DRIVERS['victron_modbus'](None,params)
+        with without_ess_service(restarted):restarted.release({})
+        assert server.writes[0]==(2700,[(-50)&65535])
+        assert not any(address==2716 for _,_,address,_ in server.requests)
 
 
 def test_forced_export_requires_separate_permission_before_any_io():
