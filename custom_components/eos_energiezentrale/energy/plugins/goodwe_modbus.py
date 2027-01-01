@@ -27,6 +27,7 @@ import struct
 from time import monotonic, sleep
 from zlib import crc32
 
+from ._transport.falling import Falling
 from ._transport.modbus_device import ModbusDevice, ModbusReadError, connection_fields, refused, supply_alone
 from ._transport.modbus_tcp import ModbusError
 from ..sdk import (
@@ -507,6 +508,8 @@ class GoodWeModbus(BatteryDriver):
         # else than ordered; attempts without effect.
         self.grid_charging=False
         self.idle_since=self.excess_since=None
+        # Whether it comes down meanwhile, as slowly as some inverters do.
+        self.falling,self.fell=Falling(),False
         # After a charge without effect only the battery itself shows what the inverter does. Its state of charge.
         self.distrusted,self.soc=False,None
         self.failures=0
@@ -608,7 +611,11 @@ class GoodWeModbus(BatteryDriver):
         # A nearly full battery takes little power; that is no failure.
         idle=self.grid_charging and watts<min(IDLE_W,power/2) and soc is not None and soc<FULL_SOC
         if self.grid_charging and watts>=IDLE_W and not excess: self.failures=0
-        self.excess_since=(self.excess_since or now) if excess else None
+        if not excess: self.excess_since=None
+        elif self.excess_since is None:
+            self.excess_since,self.fell=now,False
+            self.falling.start(watts)
+        elif self.falling.goes_on(watts): self.excess_since,self.fell=now,True
         # An end that stayed without an answer says nothing about the charge.
         if orders.certain or now-orders.sent_at>=SILENCE_S:
             self.idle_since=(self.idle_since or now) if idle else None
@@ -802,7 +809,8 @@ class GoodWeModbus(BatteryDriver):
         """Charge the battery with ``watts`` from PV and the grid."""
         if self.grid_charging and (self._excess() or self.idle_since is not None
                                    and monotonic()-self.idle_since>=START_S):
-            self.distrusted=True
+            # A battery that still comes down from its discharge does follow, only not in time.
+            self.distrusted=self.excess_since is None or not self.fell or self._excess()
             self._give_up_charging('The battery does not follow the charging command')
         try: self._send(CHARGE,watts)
         except ModbusError as error:

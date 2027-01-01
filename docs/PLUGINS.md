@@ -980,7 +980,10 @@ sie nicht dauerhaft gespeichert werden.
   30 s ab (`readback_mismatch`), auch wenn der Akku folgt. Das gilt ebenso, wenn er gar keine Betriebsart oder eine
   höhere Ladeleistung zeigt.
 - Dasselbe geschieht, wenn der ruhende Akku 120 s lang mit mehr als 300 W entlädt oder mit Grenze 120 s lang mit
-  über 300 W mehr als vorgegeben lädt (ab 3 kW: über 10 % mehr).
+  über 300 W mehr als vorgegeben lädt (ab 3 kW: über 10 % mehr). Solange die Leistung sinkt (um je 500 W), wartet das
+  Plugin weiter, auch beim Netzladen: Manche Wechselrichter brauchen nach einem Netzladen oder einer kleineren Vorgabe
+  Minuten. Zeigt ein so langsamer Wechselrichter einen Befehl, der die Leistung senkt, erst nach mehr als 30 s an,
+  schaltet sich die Steuerung trotzdem ab, siehe oben.
 - Nimmt der Akku gerade nichts an (Ladestrom 0 A, etwa voll oder kalt), beginnt das Plugin kein Netzladen. Die
   Steuerung hält den Ladestand, meldet das und lädt, sobald der Akku wieder Strom annimmt.
 - Lädt der Akku beim Netzladen 180 s lang nicht (unter 95 % Ladestand) oder tut er 120 s lang etwas anderes,

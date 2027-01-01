@@ -2097,6 +2097,73 @@ def test_a_reduction_that_does_not_show_and_the_battery_does_not_follow_is_no_su
         driver.apply(command, {})
 
 
+# A battery that takes minutes to follow
+
+@pytest.mark.parametrize('house,before,command,low', [
+    (500, GRID, BatteryCommand('grid_charge', 1000), 1000), (500, GRID, HOLD, 0), (500, GRID, FULL, -500),
+    (500, GRID, limits(0, 10000), -500), (6000, FULL, HOLD, 0), (6000, FULL, limits(10000, 1000), 0)],
+    ids=['less', 'block', 'free', 'no charge', 'block discharging', 'less discharging'])
+def test_a_battery_that_comes_down_slowly_follows_the_command(house, before, command, low):
+    with clocked(solar=0, house=house) as (driver, server, advance):
+        run(server, driver, advance, before, 60)
+        start = server.battery
+        assert abs(start) >= 4000
+        for second in range(0, 900, 5):
+            # As fast as a real hybrid inverter of another maker.
+            change = min(abs(low - start), 8 * second)
+            server.forced = start + (change if low > start else -change)
+            advance(5)
+            driver.apply(command, {})
+        assert server.battery == low
+
+
+def test_a_capped_charge_that_comes_down_slowly_follows_the_limit():
+    with clocked(solar=6000) as (driver, server, advance):
+        run(server, driver, advance, FULL, 60)
+        for second in range(0, 900, 5):
+            server.forced = max(1000, 5500 - 8 * second)
+            advance(5)
+            driver.apply(limits(1000, 10000), {})
+        assert (server.mode, server.power, server.battery) == (CHARGE, 1000, 1000)
+
+
+@pytest.mark.parametrize('before,command,sign', [
+    (GRID, BatteryCommand('grid_charge', 1000), 1), (FULL, HOLD, -1)], ids=['charge', 'rest'])
+@pytest.mark.parametrize('fallen', [200, 1600])
+def test_a_battery_that_no_longer_comes_down_does_not_follow(before, command, sign, fallen):
+    with clocked(solar=0, house=4000) as (driver, server, advance):
+        run(server, driver, advance, before, 60)
+        assert server.battery == sign * 4000
+        for second in range(0, fallen // 8, 5):
+            server.forced = sign * (4000 - 8 * second)
+            advance(5)
+            driver.apply(command, {})
+        with pytest.raises(GridChargeUnavailable if sign > 0 else ModbusError) as failure:
+            for second in range(0, 2 * plugin.EFFECT_S, 5):
+                # Up and down around the same power.
+                server.forced = sign * (4000 - fallen + (200 if second % 10 else -200))
+                advance(5)
+                driver.apply(command, {})
+        assert sign > 0 or failure.value.reason == 'readback_mismatch'
+        assert plugin.EFFECT_S - 30 <= second <= plugin.EFFECT_S + 5
+
+
+def test_a_discharge_that_comes_down_slowly_ends_the_charge_but_not_the_control():
+    with clocked(solar=0, house=6000) as (driver, server, advance):
+        run(server, driver, advance, FULL, 60)
+        declined = []
+        for second in range(0, 800, 5):
+            server.forced = min(0, -6000 + 8 * second)
+            advance(5)
+            try:
+                driver.apply(GRID, {})
+            except GridChargeUnavailable:
+                declined.append(second)
+                driver.apply(HOLD, {})
+        # It took too long to charge; the rest counts all the same.
+        assert plugin.START_S <= declined[0] <= plugin.START_S + 10 and server.mode == REST
+
+
 # A shutdown the inverter reports
 
 @pytest.mark.parametrize('trouble', [
