@@ -407,7 +407,8 @@ class InvtModbus(BatteryDriver):
             return limit is not None and watts>limit*sample.volts/10+EFFECT_MARGIN_W
         known=self.connection.settings.get(MAIN)
         refills=(sample.soc or 0)<=(100-known[0][DEPTH] if known else 0)+RESERVE_SOC
-        self.limits.watch(beyond(MAX_DISCHARGE,-sample.watts) or beyond(MAX_CHARGE,sample.watts) and not refills)
+        self.limits.watch(beyond(MAX_DISCHARGE,-sample.watts) or beyond(MAX_CHARGE,sample.watts) and not refills,
+                          sample.watts)
 
     def _word(self,address,own,watts,most,shared=False):
         """The limit for ``watts``, in 0.1 A; ``most``: what can flow at present anyway."""

@@ -768,8 +768,9 @@ anderen wäre der Hausverbrauch negativ.
   Zeitfenster des Wechselrichters genau wirken.
 - **Ob 0 A das Entladen wirklich sperrt, ist nicht belegt.** INVT nennt für beide Register nur den Bereich von 0 bis 100 A. Entlädt der Akku
   trotzdem, bemerkt das Plugin es: Überschreitet er eine Grenze um mehr als 300 W, sendet es sie nach 75 s noch einmal. Hilft auch das
-  nicht, schaltet sich die Steuerung nach rund drei Minuten mit `readback_mismatch` ab. Nahe am kleinsten Ladestand darf der Wechselrichter
-  den Akku von selbst nachladen.
+  nicht, schaltet sich die Steuerung nach rund drei Minuten mit `readback_mismatch` ab.
+  Solange die Leistung sinkt (um je 500 W), wartet das Plugin weiter. Nahe am kleinsten Ladestand darf der Wechselrichter den Akku von
+  selbst nachladen.
 - Den Eigenverbrauch regelt der Wechselrichter selbst. Das Plugin schreibt eine Grenze, die nicht 0 und nicht voll ist, erst ab
   100 W Änderung neu. Hat sich nur die Akkuspannung geändert, wartet es, bis die Leistung um 10 % abweicht. Ob das Gerät die Grenzen
   dauerhaft speichert, nennt INVT nicht; das Plugin geht davon aus.
