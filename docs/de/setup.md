@@ -300,7 +300,7 @@ Assistant (der Recorder ist optional; fehlt er, dient der lokale Verlauf) und su
 
 | Befund | Woran er erkannt wird |
 |---|---|
-| Vorzeichen der Netzleistung oder des Speichers umgekehrt | Mit viel PV steigt der Bezug, statt zu sinken; die Bilanz geht nur mit umgekehrtem Vorzeichen auf. |
+| Vorzeichen der Netzleistung oder des Speichers umgekehrt | Mit viel PV steigt der Bezug, statt zu sinken; die Bilanz geht nur mit umgekehrtem Vorzeichen auf. Stunden am Tag, in denen der Speicher mit mehr als der PV-Leistung lädt, also aus dem Netz, zählen beim ersten Merkmal nicht. |
 | Einheit um den Faktor 1000 daneben | Der Sensor liegt um den Faktor 1000 neben der Größe der Anlage oder der Anschlussgrenze, die Bilanz geht mit dem Faktor auf. |
 | PV-Leistung nachts nicht null | Mittelwert in den Nachtstunden über 20 W: vermutlich ein Verbrauchs- oder Tageszähler. |
 | Netz und Hausverbrauch vertauscht | Die Bilanz geht nur mit getauschten Sensoren auf. |
