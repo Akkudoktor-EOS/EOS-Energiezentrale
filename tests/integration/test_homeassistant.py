@@ -3,6 +3,7 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 import json
 import logging
+import socket
 from time import monotonic
 from types import MappingProxyType, SimpleNamespace
 import unittest
@@ -1815,13 +1816,18 @@ class HomeAssistantRequirements(HomeAssistantCase):
         self.assertFalse(Controller(ha,Configuration(dict(DEFAULTS),ha,self.directory)).armed)
 
     async def test_an_unreachable_device_pauses_control_and_it_resumes_on_its_own(self):
+        # A name such as "inverter.local" is unknown for a moment after a restart of the router.
+        for outage in (TimeoutError("timed out"), socket.gaierror(socket.EAI_NONAME, "not known")):
+            with self.subTest(type(outage).__name__):
+                await self.pause_and_resume(outage)
+
+    async def pause_and_resume(self, outage):
         from custom_components.eos_energiezentrale.energy.control.controller import CONNECTION_RETRY_S
         ha = Mock()
         config = Configuration(dict(DEFAULTS),ha,self.directory)
         app = Controller(ha,config)
         app.set_armed(True)
         app.owned = True
-        outage = TimeoutError("timed out")
         app.tick = Mock(side_effect=outage)
         app.release = Mock(side_effect=TimeoutError("timed out"))
         coordinator = EnergyCoordinator(self.hass,self.entry,app)

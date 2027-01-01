@@ -2,16 +2,19 @@
 from datetime import timedelta
 from dataclasses import replace
 import logging
-from unittest.mock import Mock
+from unittest.mock import patch
 
 import pytest
 
 from custom_components.eos_energiezentrale.energy.sdk.contracts import (
-    BatteryFeatures, BatteryReading, WallboxFeatures, WallboxReading,
+    BatteryDriver, BatteryFeatures, BatteryReading, PluginInfo, WallboxFeatures, WallboxReading,
 )
+from custom_components.eos_energiezentrale.energy.control.controller import COMMAND_RETRY_S
+from custom_components.eos_energiezentrale.energy.control.pv_support import PVSupport, REFUSED_WAIT_S
+from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_tcp import ModbusError
 from custom_components.eos_energiezentrale.energy.control.settings import daily_settings
 from helpers.common import NOW, instruction
-from helpers.controller import export_positive_meter
+from helpers.controller import export_positive_meter, operate
 
 
 @pytest.fixture(params=[False,True],ids=['import positive','export positive'])
@@ -35,7 +38,7 @@ def control(request):
 
 
 def sample(control, seconds, *, soc=53, grid=-500, watts=0, discharge=0, charge=0,
-           enabled=False, phases=1, amps=6):
+           enabled=False, phases=1, amps=6, tick=None):
     now=NOW+timedelta(seconds=seconds)
     control.ha.states.return_value=control.states(grid=grid,when=now)
     if all(value is not None for value in (grid,discharge,charge)):
@@ -45,7 +48,7 @@ def sample(control, seconds, *, soc=53, grid=-500, watts=0, discharge=0, charge=
     control.box.read.return_value=WallboxReading(watts,'charging' if enabled else 'connected',
                                                 enabled,phases,amps,.1,16,now)
     control.eos.plan.return_value=control.plan(generated=now)
-    control.app.tick(now,seconds)
+    return (tick or control.app.tick)(now,seconds)
 
 
 def start(control):
@@ -363,3 +366,237 @@ def test_releasing_storage_control_stops_a_storage_supported_charge(control):
     control.battery.release.assert_called_once()
     control.box.pause.assert_called_once()
     assert not control.app.pv_support.session and control.app.control_domains() == {'vehicle'}
+
+
+class NeedsContext(BatteryDriver):
+    """A storage that uses the need of the vehicle, like Victron or Deye; ``refuses`` decides on each command."""
+    info=PluginInfo('needs_context','Needs context','battery')
+    configuration=()
+    uses_dispatch_context=True
+    features=BatteryFeatures()
+    reading=None
+    refuses=staticmethod(lambda command:None)
+
+    def __init__(self,ha,parameters):
+        self.ha,self.ids,self.commands=ha,{},[]
+
+    def _read(self,states,now):
+        return replace(self.reading(),soc_sample=now,charge_sample=now,discharge_sample=now)
+
+    def _apply(self,command,states):
+        self.commands.append(command)
+        if (error:=self.refuses(command)) is not None: raise error
+
+    def _release(self,states):
+        self.commands.append(None)
+
+
+def configured(control,*powers):
+    """The storages as the user configured them, behind the same device site as in operation."""
+    from custom_components.eos_energiezentrale.energy.control import devices
+    with patch.dict(devices.REGISTRIES,{'battery':{'needs_context':NeedsContext}}):
+        site=devices.DeviceSite(control.ha,[
+            {'id':f'storage{n}','name':f'Storage {n}','kind':'battery','plugin':'needs_context','parameters':{},
+             'capacity_wh':10000,'charge_w':power,'discharge_w':power} for n,power in enumerate(powers)])
+    for _,driver in site.batteries: driver.reading=lambda:control.battery.read.return_value
+    control.config.battery=site
+    return site
+
+
+@pytest.mark.parametrize('basis,power,supported',[(4760,3600,False),(4760,3640,True),(4760,6000,True),(3600,6000,False)])
+def test_the_vehicle_only_starts_with_support_that_the_configured_storage_can_deliver(control,basis,power,supported):
+    # 500 W of PV for a vehicle that needs 4140 W: the installation is set to ``basis``, the storage to ``power``.
+    control.config.options['battery_discharge_w']=basis
+    site=configured(control,power)
+    for second in (0,20,40,60,65): sample(control,second,phases=3)
+    assert control.app.armed and control.app.pv_support.active is supported
+    assert control.box.charge.called is supported
+    commands=site.batteries[0][1].commands
+    assert max(command.required_discharge_w for command in commands)==(3640 if supported else 0)
+    assert control.app.pv_support.refused_until is None  # Not even asked for more than it can deliver.
+
+
+def test_a_meter_that_lags_behind_the_wallbox_does_not_end_control(control):
+    site=configured(control,4760)
+    control.config.daily['reserve_w']=0
+    pv=lambda now,second:operate(control.app,second=second)
+    for second in (0,20,40,60): assert sample(control,second,grid=-800,tick=pv)==[True]
+    assert control.app.pv_support.active
+    # The wallbox already reports the vehicle, the meter still shows the export from before its start.
+    control.ha.states.return_value['sensor.pv']['state']='1100'
+    states=control.states
+    def late(**values):
+        rows=states(**values)
+        rows['sensor.pv']['state']='1100'
+        return rows
+    control.states=late
+    assert sample(control,65,grid=-800,watts=1380,enabled=True,tick=pv)==[True]
+    assert control.app.pv_support.active and site.batteries[0][1].commands[-1].required_discharge_w==0
+
+
+class ServiceRefused(Exception):
+    """An error of an integration in Home Assistant, neither an OSError nor a ValueError."""
+
+
+REFUSED=(ValueError('Insufficient storage support'),
+         ServiceRefused('battery too cold'),
+         ModbusError('refused',exception_code=3,reason='rejected'),
+         ModbusError('too cold',reason='readback_mismatch'))
+
+
+@pytest.mark.parametrize('error',REFUSED,ids=['no support','integration','rejected','not effective'])
+def test_a_storage_that_refuses_to_support_the_start_only_ends_the_support(control,error,caplog):
+    site=configured(control,4760)
+    driver=site.batteries[0][1]
+    driver.refuses=lambda command:error if command.required_discharge_w else None
+    loop=lambda now,second:operate(control.app,second=second)
+    for second in range(0,900,20):
+        assert sample(control,second,tick=loop)==[True],second
+    control.box.charge.assert_not_called()
+    # Asked once, then again only after a quarter of an hour. Otherwise the storage gets the same commands as before.
+    asked=[index for index,command in enumerate(driver.commands) if command.required_discharge_w]
+    assert asked==[3] and set(driver.commands[:3])==set(driver.commands[4:])
+    assert 'runtime' not in control.app.errors
+    assert [record.levelname for record in caplog.records if 'support for the vehicle ended' in record.message]==['WARNING']
+    driver.refuses=lambda command:None
+    for second in range(900,1100,20): sample(control,second,tick=loop)
+    control.box.charge.assert_called()
+    assert control.app.pv_support.active
+
+
+@pytest.mark.parametrize('error',REFUSED,ids=['no support','integration','rejected','not effective'])
+def test_a_storage_that_stops_supporting_a_charging_vehicle_only_ends_the_support(control,error):
+    site=configured(control,4760)
+    driver=site.batteries[0][1]
+    loop=lambda now,second:operate(control.app,second=second)
+    charging=dict(grid=0,watts=1380,discharge=880,enabled=True,tick=loop)
+    for second in (0,20,40,60): sample(control,second,tick=loop)
+    for second in (65,70): sample(control,second,**charging)
+    assert control.app.pv_support.active
+    control.box.pause.reset_mock()
+    driver.refuses=lambda command:error if command.required_discharge_w else None
+    for second in range(75,75+COMMAND_RETRY_S+15,5):
+        assert sample(control,second,**charging)==[True],second
+        if not control.app.pv_support.session: break
+    # The vehicle does not go on charging from the grid, and the storage is under control as before.
+    control.box.pause.assert_called_once()
+    assert control.app.car_pause_reason=='battery_support_ended' and not control.app.pv_session
+    assert not driver.commands[-1].required_discharge_w and None not in driver.commands
+    assert sample(control,second+5,tick=loop)==[True] and 'runtime' not in control.app.errors
+
+
+def test_the_final_command_of_a_cycle_is_retried_before_the_support_ends(control):
+    configured(control,4760)
+    start(control)
+    late=control.app.failed_command=ModbusError('late',reason='readback_mismatch')
+    assert control.app.retry_command(late,100) and control.app.pv_support.active
+    assert control.app.retry_command(late,100+COMMAND_RETRY_S-1) and control.app.pv_support.active
+    assert control.app.retry_command(late,100+COMMAND_RETRY_S) and not control.app.pv_support.active
+    # Without a support left to end, the same failure ends control as before.
+    assert control.app.retry_command(late,200) and not control.app.retry_command(late,200+COMMAND_RETRY_S)
+
+
+def test_a_wallbox_that_does_not_confirm_the_pause_still_ends_control(control):
+    # The support ended, but the vehicle may go on charging: from the grid, and nobody would notice.
+    site=configured(control,4760)
+    loop=lambda now,second:operate(control.app,second=second)
+    charging=dict(grid=0,watts=1380,discharge=880,enabled=True,tick=loop)
+    for second in (0,20,40,60): sample(control,second,tick=loop)
+    sample(control,65,**charging)
+    site.batteries[0][1].refuses=lambda command:REFUSED[0] if command.required_discharge_w else None
+    control.box.pause.side_effect=TimeoutError('wallbox')
+    assert sample(control,70,**charging)==[False]
+    assert 'runtime' in control.app.errors and 'wallbox_stop' in control.app.errors
+
+
+def test_the_vehicle_also_stops_while_its_wallbox_cannot_be_read(control):
+    # Refused by the last command of a cycle; in the next ones the reading of the wallbox is only held.
+    site=configured(control,4760)
+    loop=lambda now,second:operate(control.app,second=second)
+    charging=dict(grid=0,watts=1380,discharge=880,enabled=True,tick=loop)
+    for second in (0,20,40,60): sample(control,second,tick=loop)
+    sample(control,65,**charging)
+    asked=[]
+    def second_command(command):
+        if not command.required_discharge_w: return None
+        asked.append(command)
+        return REFUSED[0] if len(asked)==2 else None
+    site.batteries[0][1].refuses=second_command
+    control.box.pause.reset_mock()
+    assert sample(control,70,**charging)==[True] and len(asked)==2
+    control.box.pause.assert_not_called()
+    control.box.read.side_effect=TimeoutError('wallbox')
+    assert sample(control,75,**charging)==[True]
+    control.box.pause.assert_called_once()
+    assert control.app.car_pause_reason=='battery_support_ended'
+
+
+def test_the_powers_of_all_configured_storages_count_together(control):
+    from custom_components.eos_energiezentrale.energy.control.devices import discharge_capacity
+    assert discharge_capacity(configured(control,2000,1640),4760)==3640
+    assert discharge_capacity(configured(control,3000,3000),4760)==4760
+    assert discharge_capacity(control.battery,4760)==4760
+
+
+def test_an_error_in_the_program_is_not_taken_for_a_refusal(control):
+    configured(control,4760)
+    start(control)
+    control.app.failed_command=TypeError('defect')
+    assert not control.app.retry_command(control.app.failed_command,65) and control.app.pv_support.active
+
+
+def test_a_storage_that_refuses_every_command_still_ends_control(control):
+    site=configured(control,4760)
+    loop=lambda now,second:operate(control.app,second=second)
+    for second in (0,20,40): assert sample(control,second,tick=loop)==[True]
+    site.batteries[0][1].refuses=lambda command:ModbusError('refused',exception_code=3,reason='rejected')
+    assert sample(control,60,tick=loop)==[False]
+    assert 'runtime' in control.app.errors and not control.box.charge.called
+
+
+def test_a_lost_connection_during_support_pauses_control_as_before(control):
+    site=configured(control,4760)
+    loop=lambda now,second:operate(control.app,second=second)
+    for second in (0,20,40): assert sample(control,second,tick=loop)==[True]
+    site.batteries[0][1].refuses=lambda command:TimeoutError() if command.required_discharge_w else None
+    assert sample(control,60,tick=loop)==[False]
+    assert control.app.connection_pause is not None and control.app.pv_support.refused_until is None
+
+
+def test_new_settings_of_the_user_end_the_wait_after_a_refusal():
+    support=PVSupport()
+    values=dict(enabled=True,eligible=True,soc=60,floor=20,wait=10,surplus=500,minimum=1380,required=880,capacity=4760,
+                grid=-500,pv_balance=500,running=False)
+    for clock in (0,10): support.update(clock=clock,threshold=150,**values)
+    assert support.active
+    support.refuse(10)
+    assert not support.active and not support.required_w and support.session
+    for clock in range(15,15+REFUSED_WAIT_S-10,5):
+        assert not support.update(clock=clock,threshold=150,**values) and not support.session
+    for clock in (100,110): support.update(clock=clock,threshold=200,**values)
+    assert support.active
+
+
+def test_a_fleet_ends_the_support_of_the_vehicle_instead_of_control():
+    from helpers.controller import FleetCase
+    fixture=FleetCase()
+    try:
+        app,ha,opts,_=fixture.setup_fleet()
+        for key,_,_ in app.controllers:
+            app.change_vehicle_settings(key,{'pv':True,'phase_auto':False})
+        app.change_vehicle_settings('second',{'battery_pv_start':True,'battery_pv_wait_s':20,'battery_pv_min_soc':40})
+        ha.rows[opts['grid_entity']]['state']='-500'
+        app.change_vehicle_settings('first',{'pv':False})  # Only the second vehicle can be supported.
+        app.set_armed(True)
+        for second in (0,10,20): app.tick(NOW+timedelta(seconds=second),second)
+        assert [key for key,child,_ in app.controllers if child.pv_support.active]==['second']
+        app.failed_command=ModbusError('refused',exception_code=3,reason='rejected')
+        assert not app.retry_command(ValueError('another failure'),25)
+        assert app.retry_command(app.failed_command,25)
+        assert not any(child.pv_support.active for _,child,_ in app.controllers)
+        # The other vehicle does not ask the same storage in between.
+        assert all(child.pv_support.refused_until==25+REFUSED_WAIT_S for _,child,_ in app.controllers)
+        app.tick(NOW+timedelta(seconds=30),30)
+        assert app.armed and all(value==0 for value in app.targets.values())
+    finally:
+        fixture.doCleanups()
