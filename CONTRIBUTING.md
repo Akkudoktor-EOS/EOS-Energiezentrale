@@ -114,6 +114,8 @@ __tests__/      Tests der App: Start, Brücke und Routen
   gesperrtem Speicher gilt die Auswahl nur bis zum Neuladen.
 - Testdaten mit Backendbezug erzeugt `src/test/backend.ts` über das Python-Backend
   (`tests/js/backend.cjs`), damit Tests den echten Vertrag nutzen.
+  Ein Python-Prozess beantwortet alle Anfragen eines Testprozesses; nur importierte Module
+  bleiben zwischen den Anfragen geladen.
 - Composition API mit `<script setup lang="ts">`, `provide`/`inject` mit typisierten
   Schlüsseln; keine Options API, kein `v-html`, kein Laufzeit-Templatecompiler
   (CSP ohne `eval`). Backendtexte bleiben Text.

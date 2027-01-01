@@ -1,5 +1,5 @@
 /* Render tests consume the actual Python backend contract, not duplicated JS policy. */
-const fs=require('node:fs'),path=require('node:path'),{execFileSync}=require('node:child_process');
+const fs=require('node:fs'),path=require('node:path'),{Worker,MessageChannel,receiveMessageOnPort}=require('node:worker_threads');
 const root=path.join(__dirname,'../..');
 const python=[process.env.PYTHON,path.join(root,'.venv/Scripts/python.exe'),path.join(root,'.venv/bin/python')]
   .find(value=>value&&fs.existsSync(value))??'python';
@@ -149,9 +149,49 @@ elif op=='whatIf':
             wanted.get('base_w'),wanted.get('findings',())))
 else: raise ValueError('Unknown test operation')
 print(json.dumps(result,allow_nan=False))`;
+// Importing the backend (with Home Assistant) takes seconds, so one Python process answers all requests of a
+// test process. The script runs in a new namespace per request; only imported modules stay loaded.
+// The answers have a pipe of their own: whatever else writes to stdout (a thread, a library) goes to stderr.
+const server=`import contextlib,io,json,os,sys,traceback
+code=compile(sys.argv[1],'backend.cjs','exec')
+answers,path=os.fdopen(os.dup(1),'w'),sys.path[:]
+os.dup2(2,1)
+for line in sys.stdin:
+    sys.stdin,output,sys.path[:]=io.StringIO(line),io.StringIO(),path
+    try:
+        with contextlib.redirect_stdout(output): exec(code,{'__name__':'__main__'})
+        answer={'result':output.getvalue()}
+    except Exception: answer={'error':traceback.format_exc()}
+    print(json.dumps(answer),file=answers,flush=True)`;
+const TIMEOUT_MS=60_000;
+let running=null;
+function start(){
+  const {port1,port2}=new MessageChannel(),signal=new Int32Array(new SharedArrayBuffer(8));  // [answered, process id]
+  const worker=new Worker(path.join(__dirname,'backend_worker.cjs'),
+    {workerData:{python,server,script,cwd:root,port:port2,signal},transferList:[port2]});
+  worker.unref();  // The Python process ends with the test process, which closes its input.
+  return {worker,port:port1,signal};
+}
+function stop(){
+  const {worker,signal}=running,pid=Atomics.load(signal,1);
+  running=null;worker.terminate();
+  // A process that hangs does not notice its closed input.
+  if(pid)try{process.kill(pid,'SIGKILL');}catch{ /* It has just ended. */ }
+}
+/** One request, answered synchronously; a failed operation throws the Python traceback. */
+function ask(input){
+  running??=start();
+  const {port,signal}=running;
+  Atomics.store(signal,0,0);
+  port.postMessage(input);
+  const waited=Atomics.wait(signal,0,0,TIMEOUT_MS),answer=receiveMessageOnPort(port)?.message;
+  if(!answer||answer.ended){stop();throw new Error(answer?.ended??`The Python backend did not answer (${waited})`);}
+  if(answer.error)throw new Error(answer.error);
+  return answer.result;
+}
 const cache=new Map();
 module.exports=(operation,data,options={})=>{
   const input=JSON.stringify({operation,data,...options});
-  if(!cache.has(input))cache.set(input,execFileSync(python,['-X','utf8','-c',script],{cwd:root,input,encoding:'utf8'}));
+  if(!cache.has(input))cache.set(input,ask(input));
   return JSON.parse(cache.get(input));
 };
