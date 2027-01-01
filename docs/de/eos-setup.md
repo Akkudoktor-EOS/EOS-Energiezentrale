@@ -80,7 +80,8 @@ nicht: sie gelangen erst mit der laufenden Integration zu EOS.
    Nachlauf (`tail_horizon_hours`) abdecken. Werte aus EOS außerhalb des erlaubten
    Bereichs (Planungshorizont 1–48 Stunden, Prognosezeitraum 24–168 Stunden,
    Neuberechnung alle 60–3000 Sekunden) begrenzt der Assistent beim Laden, auch in der
-   geführten Einrichtung: Ein Horizont von 72 Stunden wird zu 48. Reicht der
+   geführten Einrichtung: Ein Horizont von 72 Stunden wird zu 48. Die geführte Einrichtung
+   nennt solche Änderungen auf der letzten Seite. Reicht der
    Prognosezeitraum nicht für Horizont und Nachlauf, wird er verlängert. Bis EOS 0.4.0rc3 schreibt der
    Assistent den Planungshorizont in die GENETIC-Einstellungen
    (`optimization.genetic.horizon_hours`, Algorithmus GENETIC); ab EOS 0.4.0rc4

@@ -3,11 +3,14 @@ import { computed } from 'vue'
 import { useStatusStore } from '@/stores/status'
 import { toneOf } from '@/utils/status'
 
-/** Number of open notices in the navigation, in the tone of the most severe one. */
-const { notices } = useStatusStore()
-const first = computed(() => notices.value[0])
+/** What the tab of the check counts: its warnings and the open notices from a warning up. Notes do not count. */
+const { notices, snapshot } = useStatusStore()
+const pressing = computed(() => notices.value.filter(notice => notice.severity !== 'info'))
+const count = computed(() => pressing.value.length + (snapshot.value.plant_check?.warnings.length ?? 0))
+// The notices are sorted, so the first one is the most severe; findings of the check are warnings.
+const tone = computed(() => toneOf(pressing.value[0]?.severity))
 </script>
 
 <template>
-  <span id="nav-badge"><span v-if="first" class="badge" :class="`tone-${toneOf(first.severity)}`">{{ notices.length }}</span></span>
+  <span id="nav-badge"><span v-if="count" class="badge" :class="`tone-${tone}`">{{ count }}</span></span>
 </template>

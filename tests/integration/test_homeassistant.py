@@ -3,6 +3,7 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 import json
 import logging
+import socket
 from time import monotonic
 from types import MappingProxyType, SimpleNamespace
 import unittest
@@ -1815,13 +1816,18 @@ class HomeAssistantRequirements(HomeAssistantCase):
         self.assertFalse(Controller(ha,Configuration(dict(DEFAULTS),ha,self.directory)).armed)
 
     async def test_an_unreachable_device_pauses_control_and_it_resumes_on_its_own(self):
+        # A name such as "inverter.local" is unknown for a moment after a restart of the router.
+        for outage in (TimeoutError("timed out"), socket.gaierror(socket.EAI_NONAME, "not known")):
+            with self.subTest(type(outage).__name__):
+                await self.pause_and_resume(outage)
+
+    async def pause_and_resume(self, outage):
         from custom_components.eos_energiezentrale.energy.control.controller import CONNECTION_RETRY_S
         ha = Mock()
         config = Configuration(dict(DEFAULTS),ha,self.directory)
         app = Controller(ha,config)
         app.set_armed(True)
         app.owned = True
-        outage = TimeoutError("timed out")
         app.tick = Mock(side_effect=outage)
         app.release = Mock(side_effect=TimeoutError("timed out"))
         coordinator = EnergyCoordinator(self.hass,self.entry,app)
@@ -2173,7 +2179,7 @@ class HomeAssistantRequirements(HomeAssistantCase):
         # The snapshot of the first poll carries the default layout with the values of today's tiles.
         snapshot = await self.poll(coordinator)
         self.assertEqual([item['id'] for item in snapshot['overview']['layout']],
-                         ['pv_today', 'grid', 'battery', 'savings', 'flow', 'plan'])
+                         ['pv_today', 'grid', 'battery', 'savings', 'check', 'flow', 'plan'])
         self.assertIn('savings:day:total', snapshot['overview']['values'])
         self.assertFalse((self.directory/'overview.json').exists())
         coordinator.data = {**snapshot, 'features': {'heat': True},
@@ -2188,7 +2194,8 @@ class HomeAssistantRequirements(HomeAssistantCase):
             self.assertEqual(result['values']['consumption:month:total'], {'available': True, 'kwh': 120.0, 'estimated': False})
             self.assertEqual(result['values']['savings:day:total']['eur'], 0.4)
             self.assertEqual([item['key'] for item in result['consumers']], ['total', 'house', 'heat'])
-            self.assertEqual(json.loads((self.directory/'overview.json').read_text(encoding='utf-8')), layout)
+            stored = {'version': 2, 'items': layout}
+            self.assertEqual(json.loads((self.directory/'overview.json').read_text(encoding='utf-8')), stored)
             # The panel sees the saved layout at once; the month report is reused.
             self.assertEqual(coordinator.data['overview']['layout'], layout)
             await self.invoke({'action': 'overview', 'values': {}})
@@ -2205,7 +2212,7 @@ class HomeAssistantRequirements(HomeAssistantCase):
                        {'preview': [{'id': 'unknown'}]}, {'layout': layout, 'preview': layout}):
             connection = await self.invoke({'action': 'overview', 'values': values})
             connection.send_error.assert_called_once()
-        self.assertEqual(json.loads((self.directory/'overview.json').read_text(encoding='utf-8')), layout)
+        self.assertEqual(json.loads((self.directory/'overview.json').read_text(encoding='utf-8')), stored)
 
     async def test_an_unreadable_start_page_layout_falls_back_to_the_default_and_is_logged(self):
         coordinator, _ = self.controller()
