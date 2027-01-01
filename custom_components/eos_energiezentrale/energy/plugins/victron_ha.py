@@ -164,7 +164,10 @@ class VictronHA(BatteryDriver):
         target=ceil(target/setpoint[4]-1e-9)*setpoint[4]
         # The GX regulates the grid connection itself. With the permitted import as setpoint the charge limit
         # decides on the power, and no change of the load needs another write to this persistent setting.
-        if command.mode=='grid_charge' and charge_target and command.grid_target_w is not None:
+        # Only the DVCC charge current (A) is known to hold against a high setpoint. With a power limit
+        # (MaxChargePower) the calculated setpoint stays, because it limits the charge as well.
+        if (command.mode=='grid_charge' and charge_target and command.grid_target_w is not None
+                and charge[0].get('attributes',{}).get('unit_of_measurement')=='A'):
             target=floor(min(command.grid_target_w,setpoint[3])/setpoint[4]+1e-9)*setpoint[4]
         if not setpoint[2]<=target<=setpoint[3]: raise ValueError('Victron setpoint cannot realise requested budget')
         # Validate all release values before taking ownership, including -1 sentinels.

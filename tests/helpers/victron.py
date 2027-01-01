@@ -189,6 +189,18 @@ class VictronContract:
                 self.driver.apply(self.command('grid_charge',charge,0,grid_target_w=9250),{})
                 self.assertEqual([float(self.ha.rows['number.'+key]['state']) for key in ('charge','discharge','setpoint')],[0,0,0])
 
+    def test_a_charge_limit_in_watts_keeps_the_calculated_setpoint(self):
+        """Only the DVCC charge current is known to hold against a high setpoint."""
+        self.ha.rows['number.charge'].update(state='3000',attributes={'unit_of_measurement':'W','min':-1,'max':6000,'step':50})
+        self.driver.apply(self.command('grid_charge',2000,0,grid_target_w=9250),{})
+        self.assertEqual([float(self.ha.rows['number.'+key]['state']) for key in ('charge','setpoint')],[2000,3000])
+
+    def test_a_negative_grid_target_charges_from_the_surplus_only(self):
+        """The reserve for starting appliances may exceed the permitted import."""
+        self.ha.rows['sensor.grid']['state']='-3000'
+        self.driver.apply(self.command('grid_charge',2000,0,grid_target_w=-500),{})
+        self.assertEqual([float(self.ha.rows['number.'+key]['state']) for key in ('charge','discharge','setpoint')],[40,0,-500])
+
     def test_the_grid_target_is_lowered_before_any_limit_is_raised(self):
         """The setpoint is persistent: left in place with a raised limit, it would charge from the grid for good."""
         for mode in ('limits','block_discharge'):
