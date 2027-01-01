@@ -95,6 +95,8 @@ once control for them is turned on in the panel. A household appliance only star
 | Summary | – | Shows in full sentences what will be entered in EOS. |
 | Result | – | The setup writes the settings to EOS through the [EOS setup wizard](eos-setup.md) and lets EOS plan once. For each device the page says whether it is in the plan or why not (for example "shown only" for an electric car without a wallbox), that the last button creates the entry, where to see the plan (sidebar, **EOS Energiezentrale**) and that nothing is switched yet. If EOS has no plan, it names the reason and offers **Try again**, **Change the answers** (home, solar system, add or remove devices, electricity price) and **Finish anyway**. |
 
+Under **Your home**, choose the weather provider for EOS from the available options. For a new installation you can leave the automatic choice selected. During a rerun the current provider is kept unless you choose another one. EOS uses the location entered above to fetch the weather forecast.
+
 **Run the setup again** (options) shows the same pages without the devices and says what currently applies.
 
 The panel language (`auto`: language of Home Assistant) and the timeout for EOS (10 s) are only in the

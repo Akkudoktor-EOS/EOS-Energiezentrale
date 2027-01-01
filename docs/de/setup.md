@@ -103,6 +103,8 @@ der Einrichtung seinen [automatischen Start](devices.md#haushaltsgeräte-anlegen
 | Zusammenfassung | – | Zeigt in ganzen Sätzen, was in EOS eingetragen wird. |
 | Ergebnis | – | Die Einrichtung schreibt die Einstellungen über den [EOS-Einrichtungsassistenten](eos-setup.md) in EOS und lässt EOS einmal planen. Die Seite nennt je Gerät, ob es im Plan ist oder warum nicht (etwa „wird nur angezeigt“ bei einem E-Auto ohne Wallbox), sagt, dass der letzte Knopf den Eintrag anlegt, wo der Plan zu sehen ist (Seitenleiste **EOS Energiezentrale**) und dass noch nichts geschaltet wird. Hat EOS keinen Plan, nennt sie den Grund und bietet **Noch einmal versuchen**, **Angaben ändern** (Zuhause, Solaranlage, Geräte hinzufügen oder entfernen, Strompreis) und **Trotzdem fertigstellen**. |
 
+Unter **Dein Zuhause** kannst du den Wetteranbieter aus den Optionen des verbundenen EOS auswählen. Bei einer neuen Installation kannst du die automatische Auswahl verwenden. Bei einer erneuten Einrichtung bleibt der aktuelle Anbieter ausgewählt, bis du einen anderen wählst. EOS ruft die Wettervorhersage für den oben eingegebenen Standort ab.
+
 **Einrichtung erneut ausführen** (Optionen) zeigt dieselben Seiten ohne die Geräte und nennt, was
 zurzeit gilt.
 

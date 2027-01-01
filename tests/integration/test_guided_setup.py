@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import probatio as vol
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.data_entry_flow import InvalidData
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
 from custom_components.eos_energiezentrale.bridge.configuration import ENTRY_VERSION, entry_options
@@ -2161,3 +2162,19 @@ class ClearedOptions(HomeAssistantCase):
                 self.assertEqual(result['type'], 'create_entry')
                 values = {**entry_options(self.entry), **result['data']}
                 self.assertEqual((values['influx_password'], values['influx_password_env']), expected)
+
+
+class WeatherProvider(GuidedSetup):
+    async def test_weather_selection_is_restricted_and_applied_to_eos(self):
+        self.backend.current['weather']['providers'] = ['BrightSky', 'OpenMeteo']
+        result = await self.until_site()
+        field = form_fields(result)['weather_provider'][1]
+        self.assertEqual([option['value'] for option in field.config['options']], ['keep', 'BrightSky', 'OpenMeteo'])
+        with self.assertRaises(InvalidData):
+            await self.step(result, {'annual_kwh': 4500, 'weather_provider': 'ClearOutside'})
+        result = await self.step(result, {'annual_kwh': 4500, 'weather_provider': 'OpenMeteo'})
+        result = await self.step(result, {})
+        result = await self.through_devices(result)
+        result = await self.prices(result, feedin=False)
+        await self.apply(result)
+        self.assertEqual(self.backend.current['weather']['provider'], 'OpenMeteo')

@@ -36,11 +36,13 @@
         "description": "The place decides the sun and weather forecast. The yearly consumption tells EOS how much electricity your home needs.",
         "data": {
           "location": "Location",
-          "annual_kwh": "Electricity used per year (kWh)"
+          "annual_kwh": "Electricity used per year (kWh)",
+          "weather_provider": "EOS weather provider"
         },
         "data_description": {
           "location": "Is the point on the map right? Then go on.",
-          "annual_kwh": "It is on your last yearly bill. If you do not know: about 2500 for 2 people, about 4000 for 4."
+          "annual_kwh": "It is on your last yearly bill. If you do not know: about 2500 for 2 people, about 4000 for 4.",
+          "weather_provider": "EOS uses the location above to fetch weather data. Choose Automatic for a new EOS or keep the current provider."
         }
       },
       "pv": {
@@ -3110,6 +3112,7 @@
       }
     },
     "error": {
+      "weather_provider_unavailable": "This weather provider is unavailable on the connected EOS.",
       "cannot_connect": "EOS does not answer. Is EOS running? Does the address end with :8503?",
       "invalid_config": "This does not fit yet. Please check the values.",
       "victron_host": "GX hostname / IP: enter a valid hostname or IP address, without http://, path or port.",
@@ -3338,11 +3341,13 @@
         "description": "The place decides the sun and weather forecast. The yearly consumption tells EOS how much electricity your home needs.",
         "data": {
           "location": "Location",
-          "annual_kwh": "Electricity used per year (kWh)"
+          "annual_kwh": "Electricity used per year (kWh)",
+          "weather_provider": "EOS weather provider"
         },
         "data_description": {
           "location": "Is the point on the map right? Then go on.",
-          "annual_kwh": "It is on your last yearly bill. If you do not know: about 2500 for 2 people, about 4000 for 4."
+          "annual_kwh": "It is on your last yearly bill. If you do not know: about 2500 for 2 people, about 4000 for 4.",
+          "weather_provider": "EOS uses the location above to fetch weather data. Choose Automatic for a new EOS or keep the current provider."
         }
       },
       "pv": {
@@ -3602,6 +3607,7 @@
       }
     },
     "error": {
+      "weather_provider_unavailable": "This weather provider is unavailable on the connected EOS.",
       "cannot_connect": "EOS does not answer. Is EOS running? Does the address end with :8503?",
       "influx_password_choice": "A password and an environment variable do not go together. Clear this field to use the password you entered; otherwise the variable applies.",
       "invalid_config": "Check URLs, limits and driver parameters",
@@ -4244,6 +4250,12 @@
     }
   },
   "selector": {
+    "weather_provider": {
+      "options": {
+        "keep": "Keep {provider}",
+        "automatic": "Automatic"
+      }
+    },
     "plugin_battery_generic_soc_scale": {
       "options": {
         "percent": "Percent (0–100)",

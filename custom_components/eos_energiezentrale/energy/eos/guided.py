@@ -340,7 +340,9 @@ def fill_draft(loaded, answers):
                      feedin_ct=feedin['price_ct'] if feedin['kind'] == 'fixed' else 0)
     if answers.get('annual_kwh'):
         draft.update(load_provider=provider(providers.get('load', []), 'LoadAkkudoktor'), annual_kwh=answers['annual_kwh'])
-    if draft.get('weather_provider') == 'keep' and not loaded.get('current_providers', {}).get('weather'):
+    if answers.get('weather_provider', 'keep') != 'keep':
+        draft['weather_provider'] = answers['weather_provider']
+    elif draft.get('weather_provider') == 'keep' and not loaded.get('current_providers', {}).get('weather'):
         draft['weather_provider'] = provider(providers.get('weather', []), 'BrightSky')
     return draft
 

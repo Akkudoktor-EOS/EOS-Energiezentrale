@@ -243,16 +243,31 @@ class GuidedSetupMixin:
     rerun = False
 
     async def async_step_site(self, user_input=None):
+        weather = (self.price_sources.get('providers') or {}).get('weather', [])
+        errors = {}
         if user_input is not None:
             place = user_input.get('location') or {}
             self.answers.update(latitude=float(place.get('latitude', self.answers['latitude'])),
                                 longitude=float(place.get('longitude', self.answers['longitude'])),
                                 annual_kwh=round(float(user_input.get('annual_kwh', self.answers['annual_kwh']))))
-            return await self.async_step_pv()
-        return self.async_show_form(step_id='site', last_step=False, data_schema=FoldedSchema({
+            selected = user_input.get('weather_provider', 'keep')
+            if selected == 'keep' or selected in weather:
+                self.answers['weather_provider'] = selected
+                return await self.async_step_pv()
+            errors['weather_provider'] = 'weather_provider_unavailable'
+        fields = {
             vol.Required('location', default={'latitude': self.answers['latitude'], 'longitude': self.answers['longitude']}):
                 selector.LocationSelector(selector.LocationSelectorConfig(radius=False)),
-            vol.Required('annual_kwh', default=self.answers['annual_kwh']): number(500, 100000, 100, 'kWh')}))
+            vol.Required('annual_kwh', default=self.answers['annual_kwh']): number(500, 100000, 100, 'kWh')}
+        if weather:
+            current = (self.price_sources.get('current_providers') or {}).get('weather')
+            labels = await self.hass.async_add_executor_job(option_texts, flow_language(self), 'weather_provider')
+            keep = labels['keep'].format(provider=current) if current else labels['automatic']
+            fields[vol.Optional('weather_provider', default=self.answers.get('weather_provider', 'keep'))] = (
+                selector.SelectSelector(selector.SelectSelectorConfig(
+                    options=[{'value': 'keep', 'label': keep}, *({'value': name, 'label': name} for name in weather)],
+                    mode=selector.SelectSelectorMode.DROPDOWN)))
+        return self.async_show_form(step_id='site', last_step=False, errors=errors, data_schema=FoldedSchema(fields))
 
     def has_pv(self):
         return bool(self.answers['planes'])
