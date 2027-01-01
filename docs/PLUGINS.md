@@ -16,6 +16,7 @@ wird die Tabelle angepasst.
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
+| Sungrow hybrid inverter / Modbus TCP | `sungrow_modbus` | Kurzer Hardwaretest | SH10RT-20 am LAN-Anschluss mit Pylontech-Akku: Messwerte, Einrichtung, Netzladen nach Plan, Entladesperre, Freigabe, Neustart während des Netzladens ([#281](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/281)). Offen: Ende des Netzladens ohne Lebenszeichen, Dauerbetrieb, WiNet-S und andere Bauarten |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
 | OCPP 1.6J – direct connection | `ocpp` | Emulator | Kein Hardwaretest dokumentiert |
@@ -118,6 +119,16 @@ kein Notstromnachweis.
 - **Victron GX direkt:** Register 826 (`/Ac/ActiveIn/Source`) liefert
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
+- **Sungrow direkt über Modbus:** Der Betriebszustand (Register 13000) meldet Netzbetrieb
+  (0x0000, 0x0040, 0x8200) oder Notstrom (0x1000, 0x0041). Andere Zustände wie Bereitschaft,
+  Warnung, Störung oder externes EMS (auch beim Netzladen des Plugins) sagen dazu nichts aus; dann
+  gilt eine Netzmeldung weiter. Eine Notstrommeldung wird nach zwei Minuten zu „unbekannt“; die
+  Steuerung bleibt pausiert, bis das Gerät wieder Netzbetrieb meldet. Läuft der Wechselrichter
+  gedrosselt (0x0080, 0x8100; ein SH-T meldet das auch im Dauerbetrieb), sagt der Zustand allein
+  nichts über das Netz. Dann gilt Netzbetrieb als bestätigt, wenn am Netzzähler mindestens 10 W
+  fließen und sich der Wert seit der letzten Abfrage geändert hat. Ohne Netzzähler am
+  Wechselrichter bleibt die Steuerung nach einem Notstrom so lange pausiert, bis er einen Zustand
+  mit Netzbetrieb meldet.
 - **Andere Systeme oder explizite Quelle:** Unter **Messwerte des Hauses** kann ein
   optionaler Notstromstatus aus `binary_sensor` oder `sensor` gewählt werden.
   Die Felder für aktiven/inaktiven Zustand legen die Zuordnung fest
@@ -129,7 +140,9 @@ Fehlende, ungültige, zukünftige oder veraltete Statusmeldungen ergeben
 „unbekannt“, keine behauptete Rückkehr zum Netz. Unterstützt ein Gerät keine
 Statusquelle, bleibt die bisherige Darstellung erhalten. Bei Speichergruppen
 hat der ausgewählte gemeinsame Netzmesspunkt Vorrang; sonst müssen die
-Statusmeldungen aller beteiligten Speicher übereinstimmen.
+Statusmeldungen aller beteiligten Speicher übereinstimmen. Meldet ein Speicher keinen Status,
+genügt es, dass die übrigen das Netz bestätigen. Meldet einer davon Notstrom, gilt der Status als
+unbekannt, und die Steuerung pausiert sofort.
 
 Das Backend protokolliert Auftreten, Ursachenwechsel und Behebung unabhängig
 von geöffneten Browsern unter den Kennungen `backup_power_active` und
@@ -817,6 +830,193 @@ Steuerung stammen aus Projekten wie evcc und Nutzerberichten, nicht aus einer SM
 Implementierung ist mit einem lokalen Geräteemulator geprüft. An einem Sunny Tripower Smart
 Energy (STP10.0-3SE-40) wurden Messwerte, Entladesperre, Entladegrenze, Netzladen und Freigabe
 jeweils kurz geprüft. Ein Dauerbetrieb und die anderen Bauarten stehen aus.
+
+## Sungrow-Hybridwechselrichter über Modbus TCP
+
+Das Plugin `sungrow_modbus` liest Sungrow-Hybridwechselrichter mit Akku (Baureihen SH und MG)
+direkt vom Gerät. Auf Wunsch begrenzt es Laden und Entladen des Akkus und lädt ihn, getrennt
+erlaubt, aus dem Netz. Ab Werk ist beides aus, dann schreibt es keine Register.
+
+**Stand:** An einem SH10RT-20 am LAN-Anschluss geprüft: Lesen, Netzladen, Entladesperre, Freigabe und
+ein Neustart von Home Assistant während des Netzladens. Der WiNet-S-Stick, andere Modelle (etwa SH-T)
+und das Ende eines Netzladens ohne Lebenszeichen sind nur mit einem Geräteemulator geprüft. Die Steuerung erst einschalten, wenn die
+Leistungen mit der Anzeige der Sungrow-App übereinstimmen; der Ladestand kann abweichen (siehe
+Messwerte).
+
+**Voraussetzungen**
+
+- Ein Hybridwechselrichter. Das Plugin erkennt ihn an der Gerätekennung (Register 5000); bei
+  einem reinen PV-Wechselrichter (SG) liest es keine Messwerte (`device_identity`).
+- Modbus TCP über den LAN-Anschluss des Wechselrichters oder den WiNet-S-Stick. Am Stick muss
+  Modbus TCP je nach Firmware erst eingeschaltet werden, und nach Nutzerberichten zeigt er
+  geänderte Werte verspätet. Fragen mehrere Programme denselben Stick ab, lehnt er Anfragen ab und
+  zu mit Fehler 4 ab. Das Plugin wiederholt sie bis zu zweimal. Hält das länger als 30 Sekunden an,
+  pausiert die Steuerung wie bei einem nicht erreichbaren Gerät.
+- Greift ein weiteres Programm auf den Wechselrichter zu, etwa die Modbus-Vorlage von mkaiser oder
+  evcc, kann auch am LAN-Anschluss ein Modbus-Proxy nötig sein. An einem SH10RT-20 brachen die
+  Verbindungen beider Programme sonst häufig ab. Dann bei allen Programmen die Adresse des Proxys
+  eintragen, in der Energiezentrale als `host` und unter **Erweitert** der Port.
+- Feste IP-Adresse im lokalen Netz.
+- Mehrere Wechselrichter im Verbund (Master/Slave) sind nicht berücksichtigt.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Wechselrichters oder WiNet-S. |
+| `port` | Modbus-TCP-Port, Vorgabe 502. |
+| `unit_id` | Modbus-Adresse des Geräts, Vorgabe 1. |
+| `grid_meter_enabled` | Netz- und Hauswerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
+| `remote_control` | Steuerung erlauben, Vorgabe aus. |
+| `grid_charge_supported` | Nur mit `remote_control`: Laden aus dem Netz erlauben, Vorgabe aus. |
+
+Die Einrichtung fragt zuerst die Adresse und liest dann Größe und größte Lade- und
+Entladeleistung vom Gerät. Port und Modbus-Adresse stehen auf derselben Seite unter
+**Erweitert**, etwa für einen Modbus-Proxy.
+
+**Messwerte** (Registernummern wie bei Sungrow; auf der Leitung ist die Adresse um 1 kleiner)
+
+| Wert | Register |
+| --- | --- |
+| PV-Leistung | 5017 |
+| AC-Leistung | 13034 mit Vorzeichen |
+| Netzleistung | 13010 mit umgekehrtem Vorzeichen (Sungrow zählt Einspeisung positiv) |
+| Ladestand | 13023, umgerechnet mit den Ladestandsgrenzen 13058 und 13059 |
+| Akkuleistung | 5214 mit umgekehrtem Vorzeichen; fehlt es, 13022 mit der Richtung aus 13001. Ohne eindeutige Richtung fehlt der Wert ab 100 W. |
+
+- Sungrow meldet den Ladestand von der unteren bis zur oberen eingestellten Grenze als 0 bis
+  100 %. Das Plugin rechnet ihn auf den ganzen Akku um: Bei den Grenzen 5 und 95 % werden aus
+  gemeldeten 50 % wieder 50 %, aus gemeldeten 0 % aber 5 %. Der Wert kann deshalb von der
+  Sungrow-App abweichen. Sind die Grenzen nicht lesbar, fehlt der Ladestand.
+- Steuert ein anderer Energiemanager mit eigenem Zähler den Wechselrichter, meldet dieser für
+  Netz und Haus 0 W. Das Plugin gibt dann keine Netzleistung aus.
+- Einstellungen wie die Grenzen liest das Plugin jede Minute. Antwortet das Gerät dabei nur mit
+  Nullen, gelten die vorigen Werte höchstens 15 Minuten weiter. Bestehen auch die Messwerte länger nur
+  aus Nullen, pausiert die Steuerung wie bei einem nicht erreichbaren Gerät.
+- Meldet das Gerät Notstrom, pausiert die Steuerung und gibt die Grenzen frei, siehe
+  [Notstrombetrieb erkennen](#notstrombetrieb-erkennen).
+
+**Steuerung** (`remote_control`)
+
+Der Wechselrichter regelt weiter selbst auf Eigenverbrauch, das Plugin setzt ihm dafür nur
+Grenzen:
+
+| Befehl | Wirkung |
+| --- | --- |
+| Grenzen | Größte Ladeleistung (33047) und Entladeleistung (33048), nie über den vorher eingestellten Werten. Die kleinste Grenze ist 10 W, 0 W nimmt das Gerät nicht an. |
+| Entladen sperren | Entladeleistung 10 W, Laden bleibt möglich |
+| Netzladen | Nur mit `grid_charge_supported`, siehe unten. Sonst sperrt die Steuerung stattdessen das Entladen und meldet das. |
+| Freigabe | Die vorher eingestellten Grenzen. Danach schreibt das Plugin sie höchstens noch dreimal, wenn das Gerät sie nicht zeigt. |
+
+- Geschrieben wird nur bei Änderungen ab 100 W, beim Wechsel auf und von 10 W oder dem vorher
+  eingestellten Wert und einmal nach einem Neustart. Lässt der Akku gerade weniger zu als
+  gewünscht, etwa weil er kalt ist, löst das keinen Schreibzugriff aus. Ob das Gerät die Grenzen
+  und die Werte für das Netzladen dauerhaft speichert und wie viele Schreibzugriffe es verträgt,
+  sagt Sungrow im Protokoll (V1.1.17) nicht. Einziger Hinweis dort ist ein Alarm „FRAM Read
+  Alarm“: FRAM verträgt sehr viele Schreibzugriffe, ob diese Werte darin liegen, ist aber offen.
+  Der Schreibmonitor zählt sie deshalb mit.
+  Prüfen lässt es sich so: Steuerung ausschalten, einen Wert setzen, den Wechselrichter ganz
+  stromlos machen (Netz, PV und Akku) und den Wert nach dem Start lesen. Steht er noch da, ist er
+  dauerhaft gespeichert, sonst flüchtig. An einem SH10RT-20 stand danach die Ladeleistung fürs Netzladen
+  (13052) auf 0 statt 8000 W, ist also sehr wahrscheinlich flüchtig; die Grenzen (33047, 33048) blieben
+  erhalten.
+- Springt die Ladeleistung beim Netzladen zwischen zwei Werten, steht in EOS oft eine andere größte
+  Ladeleistung des Speichers (`max_charge_power_w`) als in der Energiezentrale. Beide angleichen.
+- **Bei einem Ausfall bleiben die Grenzen stehen.** Fällt Home Assistant aus, während das
+  Entladen gesperrt ist, entlädt der Akku nicht, bis die Steuerung zurückkommt oder der Wert in
+  der App geändert wird. Die ursprünglichen Werte merkt sich das Plugin über einen Neustart
+  hinweg und schreibt sie bei der Freigabe zurück.
+- **Verspätete Anzeige:** Der WiNet-S zeigt neue Werte teils erst nach Minuten. Nach der Freigabe
+  behält das Plugin die ursprünglichen Werte deshalb mindestens 6 Minuten und so lange, bis das Gerät
+  sie zeigt. Ein anderer Wert gilt danach als neue Einstellung des Nutzers. Hängt die Anzeige noch weiter
+  zurück, kann das Plugin eine eigene alte Grenze dafür halten; dann den Wert in der App prüfen. Zeigt
+  das Gerät nach 6 Minuten noch eine ältere Grenze der Energiezentrale, schreibt das Plugin die
+  aktuelle erneut, höchstens dreimal. Danach meldet es `settings_unconfirmed` und
+  versucht es bei eingeschalteter Steuerung noch alle sechs Stunden, nach der Freigabe gar nicht mehr.
+  Dieselbe Meldung kommt, wenn die Grenzen 30 Minuten nach der Freigabe noch nicht lesbar sind.
+- **Eine Grenze in der App ändern:** vorher die Steuerung ausschalten und acht Minuten warten, dabei
+  muss Home Assistant laufen; zeigt der WiNet-S neue Werte noch später, dreißig Minuten. Sonst stellt
+  das Plugin wieder den alten Wert ein. Bleibt die Meldung `settings_unconfirmed` stehen, zeigt das
+  Gerät weiter eine alte Grenze: Die geänderte Grenze dann in der App prüfen, bevor die Steuerung
+  wieder eingeschaltet wird.
+- **Vor einer neuen IP-Adresse die Steuerung ausschalten.** Unter der neuen Adresse kennt das
+  Plugin die ursprünglichen Werte nicht mehr und hält die vorgefundenen für die des Nutzers.
+- Ist die Datei `held_limits.json` nicht lesbar, ändert die Freigabe nichts und bleibt unbestätigt.
+  Nach dem nächsten Steuerbefehl stellt sie die Nennleistung des Wechselrichters ein.
+- Findet das Plugin beim Steuern eine Grenze unter 100 W vor, hält es sie für den Rest einer anderen
+  Steuerung und stellt bei der Freigabe die Nennleistung des Wechselrichters ein.
+- Vor der ersten Änderung schreibt es jeder Grenze einmal ihren eigenen Wert. Lehnt das Gerät ihn
+  ab, ließe sich die Grenze später nicht zurückstellen. Das kommt bei kaltem Akku vor und bei Geräten,
+  deren Werkseinstellung über dem liegt, was der Akku zulässt (von Nutzern am SH15T berichtet: 30 kW
+  Laden und 15 kW Entladen). Dann stellt das Plugin die Leistung ein, die der Akku gerade zulässt, oder
+  90 % davon, und merkt sich den ursprünglichen Wert. Nach der Freigabe bleibt diese Ersatzgrenze
+  zunächst stehen. Das Plugin bietet dem Gerät den ursprünglichen Wert jede Stunde wieder an und
+  spätestens nach einigen Minuten, wenn der Akku deutlich mehr zulässt; lehnt es ihn weiter ab, stellt
+  das Plugin die Ersatzgrenze nach. Das geschieht auch bei ausgeschalteter Steuerung, solange die
+  Integration läuft. An manchen Geräten bleibt es deshalb dauerhaft bei der Ersatzgrenze.
+- Wer die Grenze in dieser Zeit in der App ändert, behält seinen Wert. Ausnahmen: Ändert er sie, während
+  Home Assistant nicht läuft, stellt das Plugin nach dem Start wieder die Ersatzgrenze ein. Zeigt der
+  WiNet-S die Änderung erst nach Minuten und bietet das Plugin inzwischen den ursprünglichen Wert an,
+  überschreibt es sie.
+- Nimmt der Akku in einer Richtung gerade gar nichts an (0 A, etwa Laden bei vollem Akku), setzt das
+  Plugin dort keine Grenze. Sobald er wieder etwas annimmt, folgt sie innerhalb einer Minute.
+- Nimmt das Gerät auch die Ersatzgrenze nicht an oder nennt der Akku keine Leistung, bleibt die Grenze
+  unverändert, und die Steuerung pausiert (`limit_not_returnable`), nach 30 Minuten schaltet sie sich
+  ab. Lehnt es später eine höhere
+  Grenze ab, stellt das Plugin ebenso eine Ersatzgrenze ein und
+  versucht es alle fünf Minuten erneut; ist auch diese unbekannt oder abgelehnt, schon mit
+  dem nächsten Befehl und danach immer seltener, bis zu jeder Minute. Die Steuerung läuft weiter.
+  Wird Home Assistant in dieser Lage beendet, bleibt die kleinere Grenze bis zum nächsten Start stehen.
+- Ob eine Grenze wirkt, prüft das Plugin an der Akkuleistung: Liegt sie länger mehr als 300 W
+  darüber, sendet es die Grenze nach 75 s noch einmal. Hilft auch das nicht, schaltet sich die Steuerung
+  nach rund drei Minuten mit `readback_mismatch` ab. Solange die Leistung sinkt (um je 500 W), wartet es weiter.
+- **Nur ein Regler:** Ist am Gerät schon ein erzwungenes Laden oder Entladen, ein externer
+  Energiemanager oder ein virtuelles Kraftwerk aktiv (13050 = 2, 3 oder 4), schreibt das Plugin
+  nicht, und die Steuerung schaltet sich mit `forcible_foreign` ab. Das gilt auch, wenn eine andere
+  Steuerung während eines Netzladens übernimmt. Geprüft wird das im Netzladen bei jedem Befehl, sonst
+  jede Minute. Nicht erkennbar ist ein anderer Energiemanager, der im Netzladen des Plugins oder bis
+  sechs Minuten danach übernimmt und dasselbe kurze Lebenszeichen (bis 60 s) oder denselben Ladebefehl
+  mit derselben Leistung sendet. Läuft beim Neustart von Home Assistant ein Netzladen des Plugins, gilt
+  danach jeder Ladebefehl im Gerät zunächst als der eigene und wird einmal beendet. Zeigt ein WiNet-S
+  nach einem Netzladen des Plugins die Betriebsart 3 länger weiter, gilt das bei abgelaufenem
+  Lebenszeichen (0) nicht als andere Steuerung. evcc, Automationen und andere Steuerungen auf demselben
+  Wechselrichter deshalb ausschalten.
+
+**Netzladen** (`grid_charge_supported`)
+
+- Das Plugin gibt erst die Grenzen frei, setzt dann die Ladeleistung (13052), den Ladebefehl
+  (13051 = 0xAA) und die Betriebsart „Externes EMS“ (13050 = 3). Dazu sendet es ein Lebenszeichen
+  (13080 = 60) und erneuert es im ersten Regelzyklus nach 15 s. Eine kleinere Ladeleistung sendet
+  es sofort, eine größere erst ab 100 W Unterschied.
+- **Bei einem Ausfall endet das Laden von selbst:** Ohne Lebenszeichen geht der Wechselrichter
+  nach 60 s zurück in den Eigenverbrauch (von Nutzern gemessen). Setzt ein anderes Gerät das
+  Lebenszeichen höher, etwa ein iHomeManager, dauert es entsprechend länger. Nach einem Neustart von
+  Home Assistant beendet das Plugin ein eigenes Laden mit dem ersten Befehl.
+- **Ausnahme:** Zählt ein Gerät das Lebenszeichen nicht herunter, endet ein Laden bei einem Ausfall
+  nicht von selbst, sondern erst, wenn Home Assistant wieder läuft. Das prüft das Plugin bei jedem Laden. Sieht
+  das Plugin den Wert nicht fallen, erneuert es ihn erst nach 45 s. Fällt er zusammen 135 s lang
+  nicht, beendet es das Laden und bietet Netzladen erst nach dem Neuladen der Integration wieder an.
+- Zeigt ein WiNet-S das Lebenszeichen nicht sofort, lädt das Plugin weiter und wartet bis zu 255 s
+  darauf, es fallen zu sehen. Bleibt es dabei, endet das Laden, und der nächste Versuch folgt nach
+  15 Minuten; nach dreimal in Folge bietet es Netzladen erst nach dem Neuladen wieder an.
+- Ein Versuch ist fehlgeschlagen, wenn das Gerät das Lebenszeichen oder das Laden nicht annimmt oder
+  der Akku 180 s lang nicht lädt (unter 95 % Ladestand). Danach hält die Steuerung den Ladestand und
+  meldet das. Das Plugin versucht es nach 15 Minuten erneut, nach drei Fehlschlägen in Folge nur noch
+  alle sechs Stunden, bis der Akku wieder lädt. So einen Fehlschlag gibt es etwa nachts, wenn der
+  Wechselrichter mit leerem Akku in Bereitschaft ist. Eine Ablehnung mit Fehler 4 zählt dabei nicht mit, weil ein
+  beschäftigter WiNet-S sie auch zufällig meldet; nach jeder wird die Pause doppelt so lang, bis zu
+  sechs Stunden.
+- Lehnt das Gerät die Ladeleistung ab, etwa bei kaltem Akku, lädt das Plugin mit der Leistung, die
+  der Akku gerade zulässt. Nimmt er gar nichts an (0 A), startet es kein Netzladen und hält den
+  Ladestand. Innerhalb einer Minute, nachdem der Akku wieder etwas annimmt, versucht es das Laden.
+- Unter 100 W geplanter Ladeleistung startet es kein Netzladen: Es sperrt das Entladen und begrenzt
+  das Laden auf die geplante Leistung.
+
+Entladen ins Netz und eine Einspeisesperre bietet das Plugin nicht an.
+
+Quellen: Register und Verhalten stammen aus
+[Sungrow-SHx-Inverter-Modbus-Home-Assistant](https://github.com/mkaiser/Sungrow-SHx-Inverter-Modbus-Home-Assistant)
+(MIT) mit Messungen vieler Anlagen, aus [evcc](https://github.com/evcc-io/evcc) (MIT) und aus
+Sungrows „Communication Protocol of Residential Hybrid Inverter“. Eine Zusage von Sungrow zum
+Verhalten der Steuerung liegt nicht vor.
 
 ## SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant
 
@@ -1727,9 +1927,12 @@ und insgesamt 48 Befehle mehr, als die Wiederholungen brauchen; ein Plugin brauc
 **Gesetzte Grenzen merken.** Kann ein Speicher-Plugin mit eigenem Transport eine Rückgabe unter
 Umständen nicht abschließen, ruft es vor dem ersten Schreibzugriff `self.hold_limits(True)` und nach
 der vollständigen Rückgabe `self.hold_limits(False)` auf. `self.limits_held` sagt dann auch nach einem
-Neustart, ob am Gerät noch eigene Grenzen stehen (`None`: unbekannt). Voraussetzung ist ein `device_key`.
+Neustart, ob am Gerät noch eigene Grenzen stehen (`None`: unbekannt). Mit
+`self.hold_limits(True, {name: ganze_zahl})` merkt sich die Regelung zusätzlich die Werte, die das Gerät
+vorher hatte; sie stehen nach einem Neustart in `self.held_settings`. Voraussetzung ist ein `device_key`.
 Die Regelung speichert nur Änderungen, sofort auf den Datenträger (`held_limits.json`), und holt eine
-offene Rückgabe nach dem Start nach. Derzeit nutzt das `victron_modbus`.
+offene Rückgabe nach dem Start nach. Derzeit nutzen das `victron_modbus` und
+`sungrow_modbus`.
 
 Ein Plugin mit eigenem Transport kann den Probebetrieb trotzdem anbieten, wenn es `shadow_capable = True`
 setzt (Klassenattribut von `WallboxDriver`). Es übergibt dann **jeden** Schreibzugriff zuerst an
@@ -1928,6 +2131,12 @@ Entladeleistung entspricht (`net_demand_w × discharge_w / Summe aller discharge
 Die Summe der Anteile ergibt wieder den gemeinsamen Bedarf, sodass mehrere Speicher, die
 jeweils auf ihren Wert regeln, den Bedarf nicht mehrfach decken. Speicher ohne Entladeanteil
 sowie ein Ladeüberschuss (`net_demand_w` ≤ 0) erhalten den Wert unverändert.
+`grid_target_w` (Standard `None`, Bezug positiv) nennt einem Speicher, der selbst am Netzanschluss
+regelt, einen festen Sollwert, der nicht von der Hauslast abhängt. Die Lade- und Entladegrenzen des
+Befehls gelten weiter. Bisher trägt nur `grid_charge` einen Wert: den Netzbezug, den alle Verbraucher
+zusammen nutzen dürfen (`grid_limit_w` oder die niedrigere Lastspitzenschwelle von EOS, abzüglich der
+Reserve für startende Haushaltsgeräte). `None` heißt: Das Plugin rechnet selbst; in einer Speichergruppe
+ist das immer so. Bisher nutzt ihn nur `victron_modbus`.
 Einzelgeräte können
 diese Angaben weiterhin ignorieren. Ein Plugin mit
 `requires_dispatch_context = True` erhält sie vom Controller; fehlender oder

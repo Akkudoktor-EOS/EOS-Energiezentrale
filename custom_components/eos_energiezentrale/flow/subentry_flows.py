@@ -17,9 +17,11 @@ would check it, before anything is saved. Device ids derive from the name once a
 so devices and entities keep their identity; the stored data keeps its format.
 """
 import asyncio
+from collections.abc import Mapping
 import json
 import logging
 import re
+from types import MappingProxyType
 import unicodedata
 
 import probatio as vol
@@ -31,6 +33,7 @@ from ..bridge.configuration import (
     APPLIANCE, INVERTER, STORAGE, VEHICLE, global_options, legacy_storage, options_from, subentry_rows,
     unique_id,
 )
+from ..bridge.measurement_check import async_battery_direction
 from ..bridge.speedwire import async_search as search_sma
 from ..energy.control.appliances import (
     FIELDS as APPLIANCE_FIELDS, KINDS as APPLIANCE_KINDS, MAX_DURATION_MIN, REPEATS, STEP_MIN,
@@ -247,14 +250,14 @@ class Detected:
     ``seed`` is the candidate the pages are filled with; False when the list was shown (or the first
     setup asked already) and the device is added by hand.
     """
-    detected_kind = None
+    detected_kind: str | None = None
     seed = None
     found = None
     suggestions = None
     # The texts found devices are named with, in the language of the user (``selector.detected``).
     found_texts = None
     # HA devices added in this setup already (the first setup keeps them until it is finished).
-    added_devices = frozenset()
+    added_devices: frozenset[str] = frozenset()
 
     def seed_name(self):
         """The name the pages suggest for the found device."""
@@ -316,7 +319,7 @@ class DeviceFlow(Detected, ConfigSubentryFlow):
     ``sequence`` is set while the pages are gone through in order (adding a device, or after
     another plugin was chosen); otherwise each page saves on its own.
     """
-    kind = None
+    kind: str | None = None
     # Suggestions of the energy dashboard (``flow/energy_prefs.py``); read when first needed if None.
     suggestions = None
 
@@ -407,7 +410,6 @@ class _Candidate:
 
 
 def _new_subentry(kind, row):
-    from types import MappingProxyType
     from homeassistant.config_entries import ConfigSubentry
     return ConfigSubentry(data=MappingProxyType(row), subentry_type=kind, title=row.get('name') or row['id'],
                           unique_id=unique_id(kind, row['id']))
@@ -416,7 +418,7 @@ def _new_subentry(kind, row):
 class StorageFlow(DeviceFlow):
     """A storage (battery) of the device list; ``InverterFlow`` the same for a PV inverter."""
     kind = 'battery'
-    detected_kind = 'storage'
+    detected_kind: str | None = 'storage'
     STEPS = ('user', 'found', 'connection', 'address', 'topology', *(f'topology_{answer}' for answer in TOPOLOGY_ANSWERS), 'quick',
              'basics', 'measurements', 'control', *(f'control_{key}' for key in STYLE_KEYS), 'mode_map')
     # Answer of "Hängen PV und Speicher an einem Gerät?"; the first setup may know it before the storage pages.
@@ -427,6 +429,8 @@ class StorageFlow(DeviceFlow):
     hidden = ()
     # Plugins of the chosen maker when Home Assistant cannot tell which one fits.
     fitting = ()
+    # What the recorder said about the sign of a power sensor: {(state of charge, power): 1, -1 or None}.
+    directions: Mapping[tuple[str, str], int | None] = MappingProxyType({})
     # Address that did not answer; sent again it is taken as it is.
     unreachable = None
     # Address of an inverter with a battery; sent again it is taken as it is.
@@ -524,22 +528,26 @@ class StorageFlow(DeviceFlow):
             self.data.update(name=self.seed_name(), parameters=dict(self.seed.values))
         if self.kind == 'battery' and self.topology is None:
             self.topology = PLUGIN_TOPOLOGY.get(plugin)
-        if self.kind == 'battery' and plugin in SEARCHES and not self.data['parameters'].get('host'):
+        if self.kind == 'battery' and self.factory.says_nameplate and not self.data['parameters'].get('host'):
             # First of all the device itself: it knows its size, powers and whether PV hangs on it as well.
             return await self.async_step_address()
         return await self.ask_topology()
 
     async def async_step_address(self, user_input=None):
-        """The address of a storage that can be searched for, with the devices found; then it is asked for its key data."""
+        """The address of a storage that says its key data itself, with the devices found; then it is asked for them.
+
+        Port and unit are on this page as well: behind a Modbus proxy the device answers only there."""
         if not self.data.get('plugin'):
             return await self.async_step_user()
         factory = self.factory
-        shown = tuple(field for field in factory.configuration if field.key == 'host')
+        shown = tuple(field for field in factory.configuration if field.key in ('host', 'port', 'unit_id'))
         errors, values = {}, self.data['parameters']
         if user_input is not None:
-            values = {**values, 'host': str(user_input.get('host') or '').strip()}
+            values = {**values, **plugin_input(factory, user_input, shown),
+                      'host': str(user_input.get('host') or '').strip()}
             data = {**self.data, 'parameters': values}
-            errors = page_errors(factory, values, shown) or self.in_use(values['host']) or await self.unanswered(data)
+            errors = (page_errors(factory, values, shown) or self.refused(values, shown) or self.in_use(values['host'])
+                      or await self.unanswered(data))
             if not errors:
                 self.data = data
                 await self.ask_nameplate()
@@ -549,6 +557,17 @@ class StorageFlow(DeviceFlow):
         if user_input is None and self.found_in_use and not self.found_addresses[1]:
             errors = {'base': 'device_configured'}
         return self.async_show_form(step_id='address', data_schema=FoldedSchema(fields), errors=errors, last_step=False)
+
+    def refused(self, values, shown):
+        """The error of a field of this page that the plugin itself does not take, e.g. a port of 70000."""
+        try:
+            configured(self.factory, values)
+        except (ValueError, TypeError, KeyError) as error:
+            if getattr(error, 'parameter', None) in {field.key for field in shown}:
+                configuration_failure(self, 'device_address', error, self.factory.info.identifier)
+                return plugin_field_errors(self.factory, values, error, shown)
+        configuration_success(self, 'device_address')
+        return {}
 
     async def ask_nameplate(self):
         """Fill the key data with what the device says; without an answer they are asked for as usual."""
@@ -668,8 +687,9 @@ class StorageFlow(DeviceFlow):
                 elif not errors:
                     self.data = data
                     self.sequence = True
-                    if any(field.kind == 'entity'
-                           for style in active for field in style_fields(factory, style)) or len(active) > 1:
+                    # A number without a default, e.g. the limits after a release, is as necessary as an entity.
+                    if len(active) > 1 or any(field.kind == 'entity' or field.kind != 'boolean' and field.default is None
+                                              for style in active for field in style_fields(factory, style)):
                         return await self.control_pages(active)
                     # Nothing to ask: the device is controlled as its plugin does, with the control switch off.
                     data['parameters'].update(dict(active[0].fixed) if active else {})
@@ -715,16 +735,16 @@ class StorageFlow(DeviceFlow):
     async def unanswered(self, data):
         """A field error when a storage with its own network address does not answer there.
 
-        The same address sent again is taken: the device may just be switched off right now."""
+        The same address and port sent again are taken: the device may just be switched off right now."""
         parameters = data['parameters']
         host = parameters.get('host')
-        if not host or not any(field.key == 'host' for field in self.factory.configuration) or host == self.unreachable:
+        if not host or not any(field.key == 'host' for field in self.factory.configuration):
             return {}
-        port = numeric(parameters.get('port')) or next(
-            (field.default for field in self.factory.configuration if field.key == 'port'), 502)
-        if await self.hass.async_add_executor_job(answers, host, int(port)):
+        port = int(numeric(parameters.get('port')) or next(
+            (field.default for field in self.factory.configuration if field.key == 'port'), 502))
+        if (host, port) == self.unreachable or await self.hass.async_add_executor_job(answers, host, port):
             return {}
-        self.unreachable = host
+        self.unreachable = host, port
         return {'host': 'device_unreachable'}
 
     async def misplaced(self, data):
@@ -881,7 +901,10 @@ class StorageFlow(DeviceFlow):
                     self.data = data
                     return await self.async_step_control()
             else:
-                errors, result = self.duplicate(data) or await self.misplaced(data), None
+                # No page follows for a storage that is only read: this one asks whether it answers.
+                asked = self.sequence and self.kind == 'battery'
+                errors, result = self.duplicate(data) or asked and await self.unanswered(data) \
+                    or await self.misplaced(data), None
                 if not errors:
                     errors, result = await self.complete(data, (*shown, *inverter))
                 if result is not None:
@@ -1089,11 +1112,20 @@ class StorageFlow(DeviceFlow):
     async def with_sign(self, values, suggestions):
         """``values`` with the sign of the signed power sensor where it is known.
 
-        The energy dashboard counts discharging as positive (its ``stat_rate``); any other sensor keeps the
-        default of the plugin, which the help text asks to check."""
+        The energy dashboard counts discharging as positive (its ``stat_rate``). For any other sensor the last
+        days tell it, when the state of charge clearly rose or fell with it; without that the default of the
+        plugin stays, which the help text asks to check."""
         power = values.get('battery_power') or suggestions.get('battery_power')
-        if 'battery_power_sign' in values or not power or power != (await self.dashboard()).get('battery_power'):
+        if 'battery_power_sign' in values or not power:
             return values
+        if power != (await self.dashboard()).get('battery_power'):
+            soc = values.get('soc') or suggestions.get('soc')
+            if not soc or all(field.key != 'battery_power_sign' for field in self.factory.configuration):
+                return values
+            if (soc, power) not in self.directions:
+                self.directions = {(soc, power): await async_battery_direction(self.hass, soc, power)}
+            if self.directions[soc, power] != -1:
+                return values
         return {**values, 'battery_power_sign': 'discharging_positive'}
 
 

@@ -13,7 +13,7 @@ from ..sdk.states import reading
 from ..measurements.consumption import ConsumptionBalance, apply_balance
 from ..sdk.contracts import BatteryCommand, STOPPED_IDLE_W
 from ..model.domain import (
-    battery_command, current_for_power, current_instruction, estimate_soc, house_only, plan_series,
+    battery_command, current_for_power, current_instruction, estimate_soc, plan_series,
     plan_valid, pv_budget, vehicle_within_import_limit, within_import_limit,
     GRID_CHARGE_HOLD_S, SHORT_CHARGE_HOLD_S, THREE_PHASES_HOLD_S, VEHICLE_READING_WAIT_S,
 )
@@ -769,7 +769,7 @@ class Controller:
                 return value
             supply = checked_supply(value.power_supply, now) if isinstance(value, BatteryReading) else None
             # Only the missing numbers are bridged, never a fresh report of the power supply.
-            return replace(held, power_supply=supply) if supply is not None and supply.mode != 'unknown' else held
+            return replace(held, power_supply=supply) if supply is not None and supply.sample is not None else held
         self.valid_reads[area] = (value, now)
         self.read_hold.discard(area)
         self.note_hold_end(area, 'valid_reading')
@@ -1697,7 +1697,6 @@ class Controller:
         if self.external_eos():
             # The goal lives in the other tool; the plan alone decides.
             return True
-        daily = self.config.daily
         ready = (not optional_charger(self.config.wallbox) or
                  self.vehicle_profile is not None and self.vehicle_profile[-1])
         # Goal charging needs a vehicle SoC; without one EOS gets no goal.
@@ -2232,7 +2231,7 @@ class Controller:
             self.grid_charge_refused(None)
         else:
             minimum=max(daily['battery_min_soc'],daily['battery_pv_min_soc']) if self.pv_support.active else None
-            command = self.battery_dispatch(command, live, minimum, maximum_soc)
+            command = self.battery_dispatch(command, live, minimum, command_order, maximum_soc)
             command = self.battery_call(self.apply_battery, self.config.battery, command, states)
         if getattr(self.config.battery, 'meter_only', False) is not True:
             # One vehicle of a fleet commands no storage; the fleet logs the shared one.
@@ -2253,7 +2252,7 @@ class Controller:
         except GridChargeUnavailable as error:
             if command.mode != 'grid_charge':
                 raise
-            command = replace(command, mode='block_discharge', discharge_w=0)
+            command = replace(command, mode='block_discharge', discharge_w=0, grid_target_w=None)
             driver.apply(command, states)
             self.grid_charge_refused(error)
         else:
@@ -2645,7 +2644,7 @@ class Controller:
             self.shadow.note('vehicle', 'phase_unconfirmed', self.command_time(self.cycle_at))
             return False
 
-    def battery_dispatch(self, command, live, minimum=None, maximum=None):
+    def battery_dispatch(self, command, live, minimum=None, order=None, maximum=None):
         # Single-device plugins can ignore this optional context; grouped storage
         # needs individual SoC guards and one common charge/discharge direction.
         driver=getattr(self.config.battery,'driver',self.config.battery)
@@ -2658,7 +2657,21 @@ class Controller:
         return replace(command, min_soc=self.config.daily['battery_min_soc'] if minimum is None else minimum,
                        max_soc=self.config.daily['battery_max_soc'] if maximum is None else maximum,
                        net_demand_w=demand,
-                       required_discharge_w=required)
+                       required_discharge_w=required, grid_target_w=self.grid_target(command, order))
+
+    def grid_target(self, command, order):
+        """Import a storage charging from the grid may let the whole connection use.
+
+        It depends on the settings and the plan, not on the load: a storage that regulates the grid
+        connection itself needs no new setpoint for each change of the load, and still lowers its
+        charge when the import would exceed the limit. The threshold of EOS counts as well.
+        """
+        if command.mode != 'grid_charge':
+            return None
+        limit = self.config.options['grid_limit_w']
+        if order is not None and order.peak_shaving_w is not None:
+            limit = min(limit, order.peak_shaving_w)
+        return limit - self.appliance_reserve_w
 
     def pause_for_connection(self, error, clock):
         """Pause instead of switching control off when a device is only unreachable or

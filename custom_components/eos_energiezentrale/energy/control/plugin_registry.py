@@ -98,6 +98,8 @@ class PluginFactory:
         self.plugin_class = validate_class(plugin)
         self.info = plugin.info
         self.configuration = plugin.configuration
+        #: Whether the device itself can be asked for its key data (``BatteryDriver.nameplate``).
+        self.says_nameplate = getattr(plugin, 'nameplate', None) not in (None, BatteryDriver.nameplate)
 
     def __call__(self, ha, params):
         scoped_adapter = ScopedHardwareAdapter(ha)
@@ -113,7 +115,10 @@ class PluginFactory:
         return plugin
 
 
-def load_plugins(package_name=__package__.rsplit(".", 1)[0]+".plugins", include_inverters=False):
+PLUGINS_PACKAGE = __package__.rsplit(".", 1)[0]+".plugins"
+
+
+def load_plugins(package_name=PLUGINS_PACKAGE, include_inverters=False):
     package = import_module(package_name)
     registries = {"battery":{},"wallbox":{},"inverter":{}}
     errors = {}

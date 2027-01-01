@@ -53,6 +53,17 @@ GUARD_REFRESH_S = 60
 # Consumption L1-L3 (817), grid L1-L3 (820), genset (823) and active AC input (826) in one read.
 SYSTEM_BLOCK = (817, 10)
 
+# DC-coupled PV reaches the house through the inverter, which register 2704 limits. While PV is there, the
+# grid setpoint holds the battery instead, this many watts below the demand. The solar chargers only deliver
+# more when the battery takes less than it may, so a limited charge needs the larger margin.
+HOLD_MARGIN_W = 50
+LIMITED_CHARGE_MARGIN_W = 100
+# PV below this power for this time counts as gone, so a cloud causes no write to the persistent limit.
+DC_PV_MIN_W = 20
+DC_PV_IDLE_S = 600
+# PV of this share of the permitted charge covers it: throttled solar chargers deliver no more than that.
+PV_COVERS_CHARGE = .9
+
 
 class VictronModbus(BatteryDriver):
     info=PluginInfo('victron_modbus','Victron GX direct Modbus TCP','battery')
@@ -94,6 +105,7 @@ class VictronModbus(BatteryDriver):
         self._firmware=None;self._legacy_warning=False;self._legacy_guard_warning=False
         self._identity_at=None;self._guard_at=None;self._system_block=True;self._source=None
         self._identity_connection=self._guard_connection=self._ess_service_connection=None
+        self._dc_pv=self._pv_cover=0;self._pv_seen={}
         self._configured_firmware=configured_firmware(v['firmware_version'])
         self._firmware_notice=None
         self.read_diagnostics={'phases':self.phases,
@@ -259,7 +271,8 @@ class VictronModbus(BatteryDriver):
         voltage,power,soc=self._battery()
         values={}
         if self.pv_sources:
-            values['solar']=sum(self._power(address,count) for address,count in self.pv_sources)
+            solar={address:self._power(address,count) for address,count in self.pv_sources}
+            values['solar']=sum(solar.values());self._dc_pv=solar.get(850,0)
         grid=self.values['grid_meter_enabled'] or control
         system=self._system(grid,self.provides_site_consumption)
         if grid:
@@ -302,7 +315,7 @@ class VictronModbus(BatteryDriver):
             # GX /Ac/ActiveIn/Source: 1=grid, 240=inverting/island.
             # 0=unconfigured, 2=generator and 3=shore prove neither mode.
             source = self._source if self._source is not None else self._registers(826,1,'backup_status')[0]
-            supply = PowerSupplyReading({1:'grid',240:'backup'}.get(source,'unknown'), now)
+            if mode := {1:'grid',240:'backup'}.get(source): supply = PowerSupplyReading(mode, now)
         except (OSError, ValueError) as error:
             from ..sdk import partial_read_failure
             partial_read_failure(self, error, 'backup_status')
@@ -367,9 +380,10 @@ class VictronModbus(BatteryDriver):
                               reason='ess_service_missing') from None
         self._ess_service_connection=self.client.opened
 
-    def _write(self,address,words):
+    def _write(self,address,words,current=None,refresh=False):
         try:
-            if self._registers(address,len(words),'control_readback')!=words:
+            present=current or self._registers(address,len(words),'control_readback')
+            if refresh or present!=words:
                 self._operation_context={'stage':'write_confirmation','unit':100,'address':address,'count':len(words)}
                 try: self.client.write(address,words)
                 except OSError as error:
@@ -391,15 +405,23 @@ class VictronModbus(BatteryDriver):
         raw=int(watts)&0xffffffff
         return 2716,[raw>>16,raw&65535]
 
-    def _setpoint(self,watts):
+    def _setpoint(self,watts,*,refresh=False):
         address,words=self._setpoint_command(watts)
         if address==2700 and not self._legacy_warning:
             _LOGGER.warning('victron_modbus legacy_persistent_setpoint: ESS uses register 2700 before Venus OS 3.50; changed setpoints are persistent and may cause flash writes and VRM logging')
             self._legacy_warning=True
-        self._write(address,words)
+        # The volatile setpoint is repeated on every command: the GX drops it 300 s after the last write
+        # (measured with Venus OS 3.87) and returns to the one stored in register 2700. An expired setpoint
+        # reads 0, so a setpoint of 0 is repeated as well. This costs no flash; register 2700 is persistent.
+        self._write(address,words,refresh=refresh and address==2716)
 
     def close(self):
         self.client.close()
+
+    def _pv_recently(self,key,present):
+        now=monotonic()
+        if present: self._pv_seen[key]=now
+        return key in self._pv_seen and now-self._pv_seen[key]<DC_PV_IDLE_S
 
     @plugin_operation('apply')
     def _apply(self,command,states):
@@ -424,13 +446,45 @@ class VictronModbus(BatteryDriver):
         target=ceil(demand-desired)
         # With discharge blocked, the limit written below (2704 = 0) already prevents discharging. The
         # demand of the house as setpoint would only keep the inverter running to hold that import.
-        if outgoing==0 and demand>0 and command.mode!='grid_charge': target=0
+        if outgoing==0 and demand>0 and not (command.mode=='grid_charge' and amps): target=0
+        # The GX regulates the grid connection itself. With the permitted import as setpoint the charge
+        # current decides on the power, and no change of the load needs a new setpoint. The GX still
+        # lowers the charge when the import would exceed it.
+        if command.mode=='grid_charge' and amps and command.grid_target_w is not None:
+            target=floor(command.grid_target_w)
+            if self._firmware<0x0350: target=min(target,32767)  # Signed 16-bit register 2700.
+        limit=outgoing
+        pv=self._pv_recently('pv',self._dc_pv>=DC_PV_MIN_W)
+        # PV that covered a smaller charge before says nothing about this one.
+        needed=PV_COVERS_CHARGE*amps*voltage
+        covered=self._dc_pv>=needed
+        if covered: self._pv_cover=self._dc_pv
+        surplus=self._pv_recently('surplus',covered) and self._pv_cover>=needed
+        if self._firmware>=0x0350:  # Before that the setpoint is persistent and must not follow the load.
+            hold=None
+            if command.mode=='grid_charge' and amps:
+                # PV covers the charge: a fixed import would throttle it while the house draws from the grid.
+                if surplus and command.grid_target_w is not None:
+                    hold=min(floor(command.grid_target_w),ceil(demand+incoming-min(LIMITED_CHARGE_MARGIN_W,incoming)))
+            elif (outgoing==0 and command.mode!='grid_discharge' and
+                    (pv or self.values['dc_pv_enabled'] and sample.soc>=command.max_soc)):
+                # A full battery and a closed limit throttle the solar chargers to 0 W, which looks like night.
+                margin=LIMITED_CHARGE_MARGIN_W if not amps else HOLD_MARGIN_W
+                hold=ceil(demand-(0 if sample.soc<=command.min_soc else margin))
+            if hold is not None:
+                target=max(0,hold);limit=floor(self.values['max_discharge_power']/10)*10
         if not -1000000<=target<=1000000: raise ValueError('GX setpoint outside supported range')
         self._setpoint_command(target)  # Reject legacy overflow before changing any limits.
         self.hold_limits(True)
-        self._write(2705,[amps])
-        self._write(2704,[outgoing//10])
-        self._setpoint(target)
+        # Lower limits first and raise them last: a failure in between must not leave the setpoint of a
+        # grid charge together with a higher charge limit. As unsigned words -1 (unlimited) is the highest.
+        limits=[(address,words,self._registers(address,1,'control_readback'))
+                for address,words in ((2705,[amps]),(2704,[limit//10]))]
+        for address,words,current in limits:
+            if words<=current: self._write(address,words,current)
+        self._setpoint(target,refresh=True)
+        for address,words,current in limits:
+            if words>current: self._write(address,words,current)
 
     @plugin_operation('release')
     def _release(self,states):

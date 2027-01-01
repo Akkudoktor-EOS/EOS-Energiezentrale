@@ -44,6 +44,8 @@ def cycle(case, *soc, now_soc=90, confirmed=True, mode='FORCED_CHARGE', plan=PLA
 def test_a_due_full_charge_goes_on_above_the_maximum(case):
     command = cycle(case, 88, 95, 100, 98)
     assert (command.mode, command.charge_w, command.max_soc) == ('grid_charge', 4760, 100)
+    # The raised maximum does not displace the import limit for a storage that regulates the grid itself.
+    assert command.grid_target_w == case.config.options['grid_limit_w']
 
 
 def test_pv_may_complete_the_full_charge(case):
