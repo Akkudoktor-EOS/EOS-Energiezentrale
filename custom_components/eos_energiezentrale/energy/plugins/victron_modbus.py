@@ -302,7 +302,7 @@ class VictronModbus(BatteryDriver):
             # GX /Ac/ActiveIn/Source: 1=grid, 240=inverting/island.
             # 0=unconfigured, 2=generator and 3=shore prove neither mode.
             source = self._source if self._source is not None else self._registers(826,1,'backup_status')[0]
-            supply = PowerSupplyReading({1:'grid',240:'backup'}.get(source,'unknown'), now)
+            if mode := {1:'grid',240:'backup'}.get(source): supply = PowerSupplyReading(mode, now)
         except (OSError, ValueError) as error:
             from ..sdk import partial_read_failure
             partial_read_failure(self, error, 'backup_status')
