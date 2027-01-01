@@ -95,6 +95,10 @@ For example, a deficit of 149 W is still bridged with the default threshold; at 
 timer starts. The lower SoC limit remains an immediate reason to stop where battery support is needed. A new
 start after a stop again needs the full waiting time and the SoC buffer.
 
+The vehicle only starts if the configured discharging power of the batteries is enough for the support. If the
+battery refuses it, e.g. because it is too cold, the vehicle pauses and control keeps running; the next attempt
+follows after 15 minutes.
+
 The goal is a grid power of 0 W. Delays in measuring and controlling can briefly cause grid import. More than
 100 W of grid import for 10 seconds stops the support as a safety stop. Missing measurements, unconfirmed device
 commands or insufficient battery power are likewise not bridged by the PV deficit waiting time. A battery without
@@ -305,7 +309,7 @@ vehicle still waiting only releases its own wallbox. Failed releases stay visibl
 repeats it in every cycle until the devices confirm it.
 
 A switch turned off deliberately stays off. A control error also disables control permanently; it must be enabled explicitly to resume. A mere loss of connection is an exception:
-if a device cannot be reached (timeout, refused or aborted connection, or a Modbus gateway such as the Victron GX reports its target device as unreachable), the Energiezentrale
+if a device cannot be reached (timeout, refused or aborted connection, or a Modbus gateway such as the Victron GX reports its target device as unreachable, or a busy Sungrow WiNet-S keeps refusing everything or answers only with zeros), the Energiezentrale
 releases the devices as far as possible and pauses control (notice `control_resume`). Every minute it takes over the previously controlled areas again, and, as after turning control
 on by hand, only with valid measurements and EOS plan. If the failure lasts longer than 30 minutes, it turns control off permanently as with every other control error. If, however, a
 device answers with a rejection or a wrong confirmation, control is turned off immediately as before. If a Victron GX offers no ESS control, for example shortly after it
