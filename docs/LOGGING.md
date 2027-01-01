@@ -32,9 +32,11 @@ Konfigurationskonflikte sowie fehlende Schreib-/Speicherbestätigungen werden do
 mit festen Ursachenkennungen erfasst und dedupliziert. Koordinaten, vollständige
 Konfigurationen, Vorschauwerte, Tokens und Anbieterzugangsdaten werden nicht
 protokolliert. Ein Smartphone-Ortungsfehler bleibt ausschließlich im Browser.
-Sieht EOS eingetragene Energiezähler nicht in Home Assistant, nennt
-`eos_meters_not_visible` (INFO) deren Art (`solar`, `grid_import`, `grid_export`), nie die
-Entität; die übrige Einrichtung läuft weiter.
+Steht in EOS neben dem Energiezähler der Energiezentrale ein weiterer (`parallel`) oder noch ihr
+früherer (`outdated`), warnt `eos_meters_conflict` einmal je Änderung mit Energie und Zustand, nie mit dem
+Namen des Zählers. Ist EOS bei der Prüfung nicht erreichbar, erscheint `eos_meters_unchecked` (INFO) einmal
+je Ausfall, mit beschädigter `eos_meters.json` `eos_meters_rejected` (Warnung). Die Diagnose nennt unter
+`eos_meters` nur die Zustände.
 Die Plansperre nach einer Änderung wird als `setup_plan_pending` im bestehenden
 EOS-Planfehler erfasst und mit einem neuen gültigen Plan behoben.
 

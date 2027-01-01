@@ -15,7 +15,7 @@ from urllib.error import HTTPError, URLError
 
 from ..sdk.failures import BackendError
 from ..sdk.http import request
-from .setup import BIDDING_ZONES, MAX_PRICE_ZONES, PLANE_FIELDS, START_INVERTER_W
+from .setup import ADJUSTED_LOAD, BIDDING_ZONES, MAX_PRICE_ZONES, PLANE_FIELDS, PROVIDERS, START_INVERTER_W
 
 _LOGGER = logging.getLogger(__name__)
 # Planning with OHMRAKEL42 takes seconds to a minute on small computers; the first run of a fresh EOS also loads
@@ -117,6 +117,14 @@ def market_provider(loaded, zone):
     if zone == 'DE-LU' and RESIDUAL_LOAD in available:
         return RESIDUAL_LOAD
     return provider(available, 'ElecPriceEnergyCharts')
+
+
+def load_provider(loaded):
+    """The yearly profile, adapted by EOS to the measured consumption. The plain profile stays only where it was
+    chosen although EOS already gets the consumption from the Energiezentrale."""
+    now = (loaded.get('current_providers') or {}).get('load')
+    sent = ((loaded.get('meters') or {}).get('load') or {}).get('state') in ('own', 'outdated', 'parallel', 'accepted')
+    return provider((loaded.get('providers') or {}).get('load', []), now if now in PROVIDERS['load'] and sent else ADJUSTED_LOAD)
 
 
 def minutes(text):
@@ -334,7 +342,9 @@ def fill_draft(loaded, answers):
         draft.update(feedin_provider='FeedInTariffFixed', feedin_fee_ct=0, direct_marketing=False,
                      feedin_ct=feedin['price_ct'] if feedin['kind'] == 'fixed' else 0)
     if answers.get('annual_kwh'):
-        draft.update(load_provider=provider(providers.get('load', []), 'LoadAkkudoktor'), annual_kwh=answers['annual_kwh'])
+        draft.update(load_provider=load_provider(loaded), annual_kwh=answers['annual_kwh'])
+    if answers.get('meter_sources'):
+        draft['meter_sources'] = {**draft.get('meter_sources', {}), **answers['meter_sources']}
     if draft.get('weather_provider') == 'keep' and not loaded.get('current_providers', {}).get('weather'):
         draft['weather_provider'] = provider(providers.get('weather', []), 'BrightSky')
     return draft
@@ -344,7 +354,7 @@ def configure(setup, hardware, location, answers, before_write=lambda: None, met
     """Write the answers to EOS through preview and apply (blocking, executor).
 
     Right before the write the power of the inverter is noted in ``answers['own_inverters']``."""
-    loaded = setup.load(hardware, location)
+    loaded = setup.load(hardware, location, meters)
     draft, own = fill_draft(loaded, answers), answers.get('own_inverters')
     token = setup.preview(draft, hardware, meters)['token']
 

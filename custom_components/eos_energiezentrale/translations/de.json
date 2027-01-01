@@ -107,6 +107,19 @@
           "apply_suggestion": "Nur wenn du den Haken setzt, wird etwas geändert. Die Einstellung bleibt unter Konfigurieren → Messwerte des Hauses erreichbar."
         }
       },
+      "meters": {
+        "title": "Energiezähler in EOS",
+        "description": "EOS bekommt diese Energien schon aus einer anderen Quelle, zum Beispiel von einer Automation, aus Node-RED oder über den eigenen Zugriff auf Home Assistant:\n\n{meters}\n\nEOS zählt alle Zähler einer Energie zusammen. Zwei Zähler für dasselbe Haus verdoppeln den Wert, und die Prognosen lernen falsch. Zählt der andere Zähler eine zweite Anlage, die die Energiezentrale nicht kennt, sind beide richtig.\n\nWählst du die Energiezentrale, trägt sie die anderen Zähler in EOS aus. Eine Automation, die sie sendet, kannst du danach löschen.",
+        "data": {
+          "solar": "PV-Erzeugung",
+          "grid_import": "Netzbezug",
+          "grid_export": "Netzeinspeisung",
+          "load": "Hausverbrauch"
+        },
+        "data_description": {
+          "load": "Der Hausverbrauch darf Auto und eine von EOS geplante Wärmepumpe nicht enthalten, sonst zählt EOS sie doppelt. Die Energiezentrale zieht sie ab."
+        }
+      },
       "summary": {
         "title": "Zusammenfassung",
         "description": "Das wird in EOS eingetragen:\n\n{summary}\n\n**OK** schreibt die Einstellungen in EOS und lässt EOS einmal planen. Das dauert bis zu drei Minuten. Geschaltet wird dabei nichts."
@@ -3270,7 +3283,7 @@
           "grid_import_energy_entity": "Der Gesamtzähler am Hausanschluss, der nur steigt (Wh, kWh oder MWh). Trag ihn nur an einer Stelle ein. Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
           "grid_export_energy_entity": "Der Gesamtzähler am Hausanschluss, der nur steigt (Wh, kWh oder MWh). Trag ihn nur an einer Stelle ein. Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
           "heat_energy_entity": "Der Gesamtzähler, der zu dieser Leistung gehört und nur steigt (Wh, kWh oder MWh), zum Beispiel aus dem Energie-Dashboard. Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
-          "load_energy_entity": "Nur für EOS: ein Gesamtzähler (Wh, kWh oder MWh), der das Auto und die Wärmepumpe nicht mitzählt, denn EOS plant sie getrennt. Plant EOS die Wärmepumpe nicht, gehört sie dazu. Der EOS-Assistent trägt ihn als Hausverbrauch in EOS ein. Leer lassen, wenn du keinen solchen Zähler hast: Dann nimmt er den Wert, den die Energiezentrale berechnet."
+          "load_energy_entity": "Nur für EOS: ein Gesamtzähler (Wh, kWh oder MWh), der das Auto und die Wärmepumpe nicht mitzählt, denn EOS plant sie getrennt. Plant EOS die Wärmepumpe nicht, gehört sie dazu. Die Energiezentrale sendet ihn als Hausverbrauch an EOS. Leer lassen, wenn du keinen solchen Zähler hast: Dann sendet sie den Wert, den sie berechnet."
         }
       },
       "grid_limits": {
@@ -3414,6 +3427,19 @@
         },
         "data_description": {
           "apply_suggestion": "Nur wenn du den Haken setzt, wird etwas geändert. Die Einstellung bleibt unter Konfigurieren → Messwerte des Hauses erreichbar."
+        }
+      },
+      "meters": {
+        "title": "Energiezähler in EOS",
+        "description": "EOS bekommt diese Energien schon aus einer anderen Quelle, zum Beispiel von einer Automation, aus Node-RED oder über den eigenen Zugriff auf Home Assistant:\n\n{meters}\n\nEOS zählt alle Zähler einer Energie zusammen. Zwei Zähler für dasselbe Haus verdoppeln den Wert, und die Prognosen lernen falsch. Zählt der andere Zähler eine zweite Anlage, die die Energiezentrale nicht kennt, sind beide richtig.\n\nWählst du die Energiezentrale, trägt sie die anderen Zähler in EOS aus. Eine Automation, die sie sendet, kannst du danach löschen.",
+        "data": {
+          "solar": "PV-Erzeugung",
+          "grid_import": "Netzbezug",
+          "grid_export": "Netzeinspeisung",
+          "load": "Hausverbrauch"
+        },
+        "data_description": {
+          "load": "Der Hausverbrauch darf Auto und eine von EOS geplante Wärmepumpe nicht enthalten, sonst zählt EOS sie doppelt. Die Energiezentrale zieht sie ab."
         }
       },
       "summary": {
@@ -4498,7 +4524,8 @@
         "line_grid_sign": "Netzsensor: zählt die Einspeisung positiv, die Energiezentrale dreht das Vorzeichen um.",
         "line_house_none": "Messwerte des Hauses: keine; EOS rechnet mit dem Jahresverbrauch. Du kannst sie später unter „Konfigurieren“ eintragen.",
         "pv_inverter": "{pv}, Wechselrichter {kw} kW",
-        "location_ha": "wie in Home Assistant eingestellt"
+        "location_ha": "wie in Home Assistant eingestellt",
+        "line_meters": "Energiezähler, die künftig nur die Energiezentrale sendet: {names}"
       }
     },
     "measurement_check": {
@@ -4656,12 +4683,28 @@
         "no_wallbox": "Dieses Auto ohne eigene Wallbox speichern",
         "skip": "Es ist dasselbe Auto: nicht noch einmal anlegen"
       }
+    },
+    "meter_source": {
+      "options": {
+        "send": "Energiezentrale sendet den Wert",
+        "keep": "Nur die anderen Zähler",
+        "leave": "So lassen"
+      }
+    },
+    "meter_names": {
+      "options": {
+        "solar": "PV-Erzeugung",
+        "grid_import": "Netzbezug",
+        "grid_export": "Netzeinspeisung",
+        "load": "Hausverbrauch",
+        "parallel": "(doppelt: auch die Energiezentrale sendet)"
+      }
     }
   },
   "issues": {
-    "energy_sources_changed": {
-      "title": "Die Quellen eines Energiezählers haben sich geändert",
-      "description": "Ein Gesamtzähler der Energiezentrale setzt sich jetzt anders zusammen, zum Beispiel wegen eines weiteren PV-Wechselrichters. Damit EOS alte und neue Werte nicht vermischt, gibt es dafür neue Sensoren mit einer Nummer im Namen; die bisherigen sind deaktiviert. Führe den EOS-Einrichtungsassistenten erneut aus, damit EOS die neuen Sensoren liest und neu lernt. Nutzt du einen der bisherigen Sensoren im Energie-Dashboard, wähle dort ebenfalls den neuen. Der Hinweis verschwindet nach dem Assistenten."
+    "eos_meters": {
+      "title": "EOS bekommt Energiewerte doppelt oder nicht mehr",
+      "description": "In EOS steht für mindestens eine Energie neben dem Zähler der Energiezentrale ein weiterer, oder EOS wartet auf einen früheren Zähler der Energiezentrale. EOS zählt alle Zähler zusammen und lernt dann falsche Prognosen. Öffne in der Energiezentrale **Einstellungen** und entscheide unter **Energiezähler in EOS**, wer den Wert sendet, oder lass es so, wenn beide Zähler richtig sind. Der Hinweis verschwindet danach."
     }
   },
   "exceptions": {

@@ -63,3 +63,20 @@ def test_only_configured_counters_are_read_in_kwh_and_an_unavailable_one_stays_n
         'solar': [12345.6, EARLIER.isoformat()], 'grid_import': [8500, NOW.isoformat()],
         # Unavailable, a wrong unit, no state at all: the counter is configured but has no reading now.
         'grid_export': None, 'car': None, 'heat': None}
+
+
+def test_a_wallbox_that_is_not_in_use_draws_nothing_and_a_silent_one_stays_unknown():
+    live = {**LIVE, 'car': None}
+    assert slice_inputs(live, {**TIMES, 'car': None}, {}, DEFAULTS, NOW)['readings']['car'] is None
+    assert slice_inputs(live, {**TIMES, 'car': None}, {}, DEFAULTS, NOW, unread_car_w=0.)['readings']['car'] == [0, NOW.isoformat()]
+    # The cars at the other wallboxes, as old as their reading.
+    found = slice_inputs(live, TIMES, {}, DEFAULTS, NOW, {'car': EARLIER}, unread_car_w=3700.)
+    assert found['readings']['car'] == [3700, EARLIER.isoformat()]
+    assert slice_inputs(LIVE, TIMES, {}, DEFAULTS, NOW, unread_car_w=0.)['readings']['car'] == [0, EARLIER.isoformat()]
+
+
+def test_the_load_meter_of_the_user_is_handed_on_but_no_source_of_the_balance():
+    options = {**DEFAULTS, 'load_energy_entity': 'sensor.house_only'}
+    found = slice_inputs(LIVE, TIMES, {'sensor.house_only': counter('5200000', 'Wh')}, options, NOW)
+    assert (found['load_meter'], found['counters'], found['counter_sources']) == (5200, {}, {})
+    assert slice_inputs(LIVE, TIMES, {'sensor.house_only': counter('unavailable')}, options, NOW)['load_meter'] is None

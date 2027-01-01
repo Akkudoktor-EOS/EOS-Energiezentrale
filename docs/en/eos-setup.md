@@ -66,13 +66,10 @@ only reach EOS once the integration is running.
    the planning horizon to the GENETIC settings (`optimization.genetic.horizon_hours`, algorithm GENETIC);
    from EOS 0.4.0rc4 (optimiser OHMRAKEL42) to `optimization.horizon_hours`. It recognises which form applies
    from the fields EOS offers. The Energiezentrale sends the measurements and controls the devices, so the
-   EOS device adapters are turned off. Energy counters are the exception: if counters for PV, grid import or
-   grid export are entered in the Energiezentrale and EOS sees these sensors in Home Assistant, the wizard
-   enters them under `adapter.homeassistant.*_emr_entity_ids` and leaves only the adapter `HomeAssistant` on.
-   It also stays on if EOS already reads counters through it. For a counter read by a device plugin, the wizard
-   enters the counter sensor of the Energiezentrale and turns it on after applying. Without counters it uses the
-   calculated energy (PV, grid import, grid export, house consumption), unless EOS already has another
-   counter for it; for the house consumption it replaces that one if EOS plans a car (see
+   EOS device adapters are turned off. The Energiezentrale also sends the energy meters. If EOS already gets an
+   energy from another source, the step shows it and asks who sends it from now on; with two meters it only goes on
+   after a choice. The guided setup asks the same before the summary. Only if EOS reads meters you keep from Home
+   Assistant itself does the adapter `HomeAssistant` stay on, and the step asks for the access if needed (see
    [Sending measurements to EOS](setup.md#sending-measurements-to-eos)). The wizard does not change other assignments of this adapter
    (`device_measurement_entity_ids`, `config_entity_ids`); if they are set, they stay in effect.
 7. **Review & apply:** Compare and confirm the changes and apply them in EOS. EOS must confirm the values, the

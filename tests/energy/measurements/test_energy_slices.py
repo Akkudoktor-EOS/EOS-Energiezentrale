@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from custom_components.eos_energiezentrale.energy.measurements import slices
-from custom_components.eos_energiezentrale.energy.measurements.slices import EnergySlices, HourTotals, balance
+from custom_components.eos_energiezentrale.energy.measurements.slices import EnergySlices, EnergyTotals, HourTotals, balance
 
 T0 = datetime(2026, 11, 18, 17, 0, tzinfo=timezone.utc)
 START = int(T0.timestamp())
@@ -287,3 +287,38 @@ def test_hours_sum_the_final_slices_and_keep_three_days():
         HourTotals({str(START): {**first, 'wh': {'unknown': 1}}})
     with pytest.raises(ValueError):
         HourTotals({str(START + 1): first})
+
+
+WATTS = {'solar': 0, 'grid': 3000, 'battery_charge': 0, 'battery_discharge': 0, 'car': 1000}
+
+
+def totals(site):
+    """[(slice start in minutes, values)] as the service adds the slices up."""
+    result, seen = EnergyTotals(), []
+    for row in site.settled:
+        result.add(row)
+        seen.append(((row['start'] - START) // 60, result.values()))
+    return result, seen
+
+
+def test_a_total_starts_again_at_zero_after_a_gap_instead_of_passing_it_off_as_no_consumption():
+    site = Site(**dict.fromkeys(WATTS, 5))
+    site.run(0, 1200, constant(**WATTS)).run(1205, 3600, lambda key, second: None).run(3605, 4800, constant(**WATTS))
+    _, seen = totals(site)
+    values = [kwh['load'] for _, kwh in seen if 'load' in kwh]
+    drop = next(index for index in range(1, len(values)) if values[index] < values[index - 1])
+    assert values[drop] == 0 and values[drop + 1] == pytest.approx(2 / 60, abs=.002)
+    assert values[:drop] == sorted(values[:drop]) and values[drop:] == sorted(values[drop:])
+
+
+def test_a_car_without_a_reading_is_never_counted_as_house_consumption():
+    site = Site(**dict.fromkeys(WATTS, 5))
+    site.run(0, 1800, lambda key, second: None if key == 'car' else WATTS[key])
+    result, _ = totals(site)
+    assert result.measured == {'solar', 'grid_import', 'grid_export'} and result.kwh['load'] == 0
+
+
+@pytest.mark.parametrize('state, until', [({'load': -1}, None), ({'load': 1}, {'load': 'now'}), ({}, {'car': 5}), ([], None), ({}, [1])])
+def test_damaged_totals_are_rejected(state, until):
+    with pytest.raises(ValueError):
+        EnergyTotals(state, until)

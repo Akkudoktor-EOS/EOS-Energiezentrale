@@ -3,7 +3,7 @@
 The poll hands the readings of each cycle with their report times to ``EnergySlices``
 (``energy/measurements/slices.py``). Final slices are summed per hour and compared with the hour
 of the ledger; nothing here changes the ledger, the display or device control. Their running totals
-are the computed energy sensors, for EOS where the site has no counter. The state is saved
+are the computed energy sensors and the meters EOS gets (``meters``). The state is saved
 every ``SAVE_INTERVAL_S`` and when the integration stops, so a restart continues the open slices.
 """
 from datetime import datetime, timezone
@@ -13,6 +13,7 @@ from time import monotonic
 
 from ..energy.adapters.storage import save_json
 from ..energy.control.drivers import BATTERY_DRIVERS, INVERTER_DRIVERS, WALLBOX_DRIVERS
+from ..energy.eos.meters import meter_keys
 from ..energy.measurements.scopes import Editions, scopes
 from ..energy.measurements.slices import COUNTERS, POWER, QUANTITIES, SLICE_S, EnergySlices, EnergyTotals, HourTotals
 from ..energy.sdk.values import instant
@@ -56,6 +57,7 @@ class EnergySliceService:
         # The edition of each total; a new one starts with other sources (``energy/measurements/scopes.py``).
         self.editions = Editions()
         self.registered = registered_editions(getattr(coordinator, 'hass', None), getattr(coordinator, 'entry', None))
+        self.load_meter = None  # (time, kWh) of the meter the user named for the load
         self.saved_at = None
         self.dirty = False
         self.summary = None
@@ -87,7 +89,8 @@ class EnergySliceService:
             return
         try:
             saved = json.loads(text)
-            recorder, hours, energy = EnergySlices(saved['slices']), HourTotals(saved['hours']), EnergyTotals(saved.get('totals'))
+            recorder, hours, energy = EnergySlices(saved['slices']), HourTotals(saved['hours']), EnergyTotals(
+                saved.get('totals'), saved.get('totals_until'))
             editions = Editions(saved.get('editions'))
             self.recorder, self.hours, self.energy, self.editions = recorder, hours, energy, editions
             # Not in a state of the first version: the counters then start again.
@@ -105,7 +108,8 @@ class EnergySliceService:
         if self.recorder is None or not self.dirty:
             return
         save_json(self.path, {'slices': self.recorder.state(), 'hours': self.hours.state(), 'sources': self.sources,
-                              'totals': self.energy.state(), 'editions': self.editions.state()})
+                              'totals': self.energy.state(), 'totals_until': self.energy.until,
+                              'editions': self.editions.state()})
         self.saved_at, self.dirty = monotonic(), False
 
     def observe(self, ledger):
@@ -128,6 +132,13 @@ class EnergySliceService:
             if self.sources.get(name) != sources[name]:
                 self.recorder.forget_counter(name)
         self.sources = dict(sources)
+        reading = inputs.get('load_meter')
+        if reading is None or reading == 0 and self.load_meter is not None and self.load_meter[1] > 0:
+            # A meter that is briefly zero would jump by its whole reading afterwards; one that really starts again
+            # soon shows more than zero.
+            pass
+        else:
+            self.load_meter = (now, reading)
         settled = self.recorder.observe(now, timed(inputs['readings'], POWER), timed(inputs['counters'], COUNTERS),
                                         inputs['expected'])
         for row in settled:
@@ -143,6 +154,32 @@ class EnergySliceService:
     def totals(self):
         """{name: kWh} of the energies measured in the last final slice, for the computed sensors."""
         return self.energy.values() if self.energy is not None else {}
+
+    def own_keys(self):
+        """{energy: key in EOS} of what this site can send."""
+        options = site_options(self.coordinator.app)
+        return meter_keys(self.edition, options.get('load_energy_entity') or '', bool(options.get('heat_entity')))
+
+    def meters(self):
+        """{key: (time, kWh)} for EOS. A total belongs to the end of its last slice, a few minutes ago."""
+        if self.energy is None:
+            return {}
+        keys, totals = self.own_keys(), self.energy.values()
+        result = {keys[name]: (datetime.fromtimestamp(self.energy.until[name], timezone.utc), kwh)
+                  for name, kwh in totals.items() if name in keys and name in self.energy.until}
+        if site_options(self.coordinator.app).get('load_energy_entity'):
+            # The meter of the user counts the load, never the computed one under its key.
+            result.pop(keys['load'], None)
+            if self.load_meter is not None:
+                result[keys['load']] = self.load_meter
+        return result
+
+    def measured(self):
+        """The energies there is a value for at the moment."""
+        found = set(self.totals())
+        if site_options(self.coordinator.app).get('load_energy_entity'):
+            found = found - {'load', 'house'} | ({'load', 'house'} if self.load_meter is not None else set())
+        return frozenset(found)
 
     def edition(self, name):
         """The number of the running edition of a total or of the grid meter."""

@@ -18,6 +18,7 @@ from .bridge.appliance_entries import ApplianceEntries
 from .bridge.appliances import ApplianceService
 from .bridge.commissioning import Commissioning
 from .bridge.energy_slices import EnergySliceService
+from .bridge.eos_meters import EOSMeters
 from .bridge.eos_sync import EOSSync, desired_goal, sync_failure
 from .bridge.forecast_overview import ForecastOverview
 from .bridge.profiles import ProfileService
@@ -63,6 +64,7 @@ class EnergyCoordinator(DataUpdateCoordinator):
         self.commissioning = Commissioning(self)
         self.accounting = AccountingService(self)
         self.energy_slices = EnergySliceService(self)
+        self.eos_meters = EOSMeters(self)
         self.overview = OverviewService(self)
         self.history = HistoryService(self)
         self.measurement_check = MeasurementCheck(self)
@@ -194,6 +196,7 @@ class EnergyCoordinator(DataUpdateCoordinator):
             vehicle['charge_plan'] = charge_plan({'armed':result.get('armed'), **vehicle}, now, result.get('pv_price_ct'))
         result['pv_now'] = pv_now(result, now)
         result['pv_effects'] = pv_effects(result, now)
+        result['eos_meters'] = self.eos_meters.view()
         result['overview'] = self.overview.view(result, {'day': result.get('accounting')})
         result['tile_entities'] = self.overview.tile_entity_values(result)
         self.issue_log.update('indicators', [{'id':'battery_minimum', 'code':'battery_minimum', 'severity':'info'}]
@@ -236,6 +239,7 @@ class EnergyCoordinator(DataUpdateCoordinator):
             self.accounting.schedule_refresh()
             self.overview.schedule_tile_refresh()
             self.eos_sync.schedule()
+            self.eos_meters.schedule()
             self.appliances.schedule()
             self.measurement_check.schedule()
             self.write_monitor.schedule()
@@ -440,6 +444,7 @@ class EnergyCoordinator(DataUpdateCoordinator):
         self.closing = True
         self.overview.cancel()
         self.eos_sync.cancel()
+        self.eos_meters.cancel()
         self.appliances.cancel()
         if self.accounting.refresh_task and not self.accounting.refresh_task.done():
             self.accounting.refresh_task.cancel()

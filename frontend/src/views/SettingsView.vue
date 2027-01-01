@@ -6,6 +6,7 @@ import ProfileEditor from '@/components/profiles/ProfileEditor.vue'
 import ControlAreas from '@/components/settings/ControlAreas.vue'
 import SettingField from '@/components/settings/SettingField.vue'
 import SourceDiagnostics from '@/components/settings/SourceDiagnostics.vue'
+import EOSMeters from '@/components/settings/EOSMeters.vue'
 import EOSSetupWizard from '@/components/settings/EOSSetupWizard.vue'
 import { catholicAllowed, localityAllowed, useSettingsStore, type Section, type SettingsSnapshot } from '@/stores/settings'
 import type { BatteryGroup } from '@/utils/batteryGroup'
@@ -112,6 +113,7 @@ const STATES = [['BW', 'Baden-Württemberg'], ['BY', 'Bayern'], ['BE', 'Berlin']
         </template>
       </nav>
       <div class="settings-body plan-panel">
+        <EOSMeters v-if="snapshot.eos_meters && (section === 'wizard' || snapshot.eos_meters.some(row => row.problem))" :meters="snapshot.eos_meters" />
         <EOSSetupWizard v-if="section === 'wizard'" :control-active="snapshot.armed === true || snapshot.release_pending === true" />
         <form id="daily" novalidate @submit.prevent="store.save(readable)">
           <section v-show="section === 'battery'" data-settings-section="battery">

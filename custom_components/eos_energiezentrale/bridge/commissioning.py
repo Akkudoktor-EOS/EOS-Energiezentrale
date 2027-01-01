@@ -5,21 +5,18 @@ previous configuration is used afterwards.
 """
 from datetime import datetime, timezone
 
-from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.network import NoURLAvailableError, get_url
 
-from ..const import DOMAIN
 from ..energy.control.controller import Controller
 from ..energy.control.devices import DeviceSite
 from ..energy.control.settings import save
 from ..energy.eos.measurements import MeasurementSync
 from ..energy.eos.setup import EOSSetup, rejected
-from ..energy.measurements.plugin_counters import site_meters
-from .counter_meters import ISSUE, meter_entities, turn_on
+from .eos_meters import own_meters
 from ..energy.vehicles.limits import current_steps, optional_charger, plan_power
 
 ALLOWED_FIELDS = {'load': {'operation'}, 'preview': {'operation', 'draft'},
-                  'apply': {'operation', 'token', 'confirm'}}
+                  'apply': {'operation', 'token', 'confirm'}, 'meters': {'operation', 'choices'}}
 
 
 def own_url(hass):
@@ -88,20 +85,9 @@ class Commissioning:
         return rows
 
     def meters(self):
-        """The energy counters of the site for EOS (``EOSSetup.meters``); in the event loop.
-
-        Before the first setup ends the integration has no sensors of its own yet."""
-        config, slices = self.coordinator.app.config, getattr(self.coordinator, 'energy_slices', None)
-        return meter_entities(getattr(self.coordinator, 'hass', None), getattr(self.coordinator, 'entry', None),
-                              site_meters(getattr(config.battery, 'driver', config.battery), config.options),
-                              slices.totals() if slices is not None else (),
-                              slices.edition if slices is not None else lambda name: 1,
-                              (getattr(self.coordinator, 'data', None) or {}).get('device_counters'))
-
-    def turn_on_meters(self):
-        """Turn on the own energy sensors EOS now reads (event loop); it knows the current ones again."""
-        turn_on(self.coordinator.hass, self.setup.bound)
-        ir.async_delete_issue(self.coordinator.hass, DOMAIN, ISSUE)
+        """What the Energiezentrale can send EOS as energy meters (executor)."""
+        found = getattr(self.coordinator, 'eos_meters', None)
+        return found.own() if found is not None else own_meters(self.coordinator)
 
     def reset(self):
         """Persist a plan barrier before a possibly successful external configuration write."""
@@ -120,6 +106,7 @@ class Commissioning:
             app.goal_at = None
             app.goal_sync_revision += 1
         coordinator.eos_sync.reset_polling()
+        coordinator.eos_meters.due = float('-inf')
 
     async def async_run(self, values):
         coordinator = self.coordinator
@@ -133,29 +120,36 @@ class Commissioning:
             location = {'latitude': coordinator.hass.config.latitude, 'longitude': coordinator.hass.config.longitude,
                         'timezone': app.config.options['timezone']}
 
-            meters = self.meters() if operation == 'preview' else {}
             token = values['draft'].get('ha_token') if operation == 'preview' and isinstance(values['draft'], dict) else None
             if token and (not isinstance(token, str) or coordinator.hass.auth.async_validate_access_token(token) is None):
                 # Checked here, where it was issued: EOS would only fail silently with a wrong one.
                 rejected('invalid_type', 'ha_token')
 
             def run():
+                if operation == 'meters':
+                    # Only who counts an energy: no device and no plan depends on it, so control may be on.
+                    return coordinator.eos_meters.change(values['choices'])
                 with app.lock:
                     hardware = self.hardware()
                     if app.armed or app.owned:
                         rejected('setup_control_active')
                     if operation == 'load':
-                        return self.setup.load(hardware, location)
+                        return self.setup.load(hardware, location, self.meters())
                     if operation == 'preview':
-                        return self.setup.preview(values['draft'], hardware, meters)
+                        return self.setup.preview(values['draft'], hardware, self.meters())
                     if values['confirm'] is not True:
                         rejected('invalid_type')
                     return self.setup.apply(values['token'], hardware, self.reset)
 
             try:
                 result = await coordinator.hass.async_add_executor_job(run)
-                if operation == 'apply':
-                    self.turn_on_meters()
+                if operation == 'meters':
+                    coordinator.eos_meters.apply(result)
+                    for controller in coordinator.vehicle_controllers():
+                        # EOS knows other keys now: the next exchange asks for them.
+                        controller.eos_measurements.keys_at = None
+                    await coordinator.publish_snapshot()
+                    return {'ok': True}
                 access = result.get('homeassistant') if operation == 'load' else None
                 if access and not access['url'] and not access['connected']:
                     result['draft']['ha_url'] = own_url(coordinator.hass)

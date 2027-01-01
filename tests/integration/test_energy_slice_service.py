@@ -52,23 +52,23 @@ class EnergySliceServiceTest(HomeAssistantCase):
 
     async def test_the_computed_energies_rise_over_a_restart_and_are_gone_while_a_source_is_missing(self):
         coordinator, app = self.controller()
-        await self.run_polls(coordinator, app, range(0, 90, 5))
+        await self.run_polls(coordinator, app, range(0, 150, 5))
         first = coordinator.data['energy_totals']
-        # 1.2 kW PV and 600 W import for one minute; of the 1.8 kW the car takes 900 W.
+        # The first minute is where the totals begin. 1.2 kW PV and 600 W import for one more; of the 1.8 kW the car takes 900 W.
         self.assertEqual(first, {'solar': 0.02, 'grid_import': 0.01, 'grid_export': 0.0, 'load': 0.015})
         await coordinator.async_stop()
         coordinator, app = self.controller()
         app.controllers = []
-        await self.run_polls(coordinator, app, (160,))
+        await self.run_polls(coordinator, app, (220,))
         found = []
         await sensor.async_setup_entry(self.hass, self.entry, lambda entities, config_subentry_id=None: found.extend(entities))
         load = next(entity for entity in found if entity.unique_id == f'{self.entry.entry_id}_computed_load')
         self.assertFalse(load.entity_registry_enabled_default)
-        await self.run_polls(coordinator, app, range(165, 320, 5))
+        await self.run_polls(coordinator, app, range(225, 380, 5))
         self.assertAlmostEqual(coordinator.data['energy_totals']['load'], 5 * 0.015, places=3)
         self.assertTrue(load.available)
         self.assertAlmostEqual(load.native_value, 5 * 0.015, places=3)
-        for second in range(320, 900, 5):
+        for second in range(380, 960, 5):
             values = inputs(second)
             values['readings']['solar'] = None
             app.energy_inputs = values
@@ -88,12 +88,43 @@ class EnergySliceServiceTest(HomeAssistantCase):
                 app.energy_inputs = values
                 await self.poll(coordinator)
 
-        await run(range(0, 90, 5), 600)
+        await run(range(0, 150, 5), 600)
         # Of 1.8 kW the car takes 900 W and the heat pump 600 W.
         self.assertEqual({name: coordinator.data['energy_totals'][name] for name in ('load', 'house')}, {'load': 0.015, 'house': 0.005})
-        await run(range(90, 900, 5), None)
+        await run(range(150, 960, 5), None)
         self.assertIn('load', coordinator.data['energy_totals'])
         self.assertNotIn('house', coordinator.data['energy_totals'])
+
+    async def test_a_total_goes_to_eos_with_the_end_of_its_last_slice(self):
+        coordinator, app = self.controller()
+        service = coordinator.energy_slices
+        self.assertEqual(service.meters(), {})
+        await self.run_polls(coordinator, app, range(0, 150, 5))
+        self.assertEqual(service.meters()['energiezentrale-load-emr'], (T0 + timedelta(seconds=120), 0.015))
+        await coordinator.async_stop()
+        # A restart goes on with the same total and time.
+        coordinator, app = self.controller()
+        await self.run_polls(coordinator, app, (155,))
+        self.assertEqual(coordinator.energy_slices.energy.until['load'], START + 120)
+
+    async def test_a_meter_of_the_user_goes_to_eos_instead_of_the_computed_load_and_a_brief_zero_does_not(self):
+        coordinator, app = self.controller()
+        app.config.options['load_energy_entity'] = 'sensor.house_only'
+        service = coordinator.energy_slices
+        key = service.own_keys()['load']
+
+        def read(second, kwh):
+            app.energy_inputs = {**inputs(second), 'load_meter': kwh}
+            service.observe(None)
+            return service.meters().get(key)
+        self.assertIsNone(read(0, None))
+        self.assertNotIn('load', service.measured())
+        self.assertEqual(read(5, 5000.), (T0 + timedelta(seconds=5), 5000.))
+        for kwh in (0., None):
+            self.assertEqual(read(10, kwh), (T0 + timedelta(seconds=5), 5000.))
+        # A meter that really starts again shows more than zero soon.
+        self.assertEqual(read(15, .2), (T0 + timedelta(seconds=15), .2))
+        self.assertNotIn('energiezentrale-load-emr', service.meters())
 
     async def test_a_state_without_totals_continues_and_damaged_totals_are_set_aside(self):
         coordinator, app = self.controller()

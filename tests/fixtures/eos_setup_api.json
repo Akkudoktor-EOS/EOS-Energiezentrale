@@ -766,6 +766,9 @@
               }
             ],
             "default": 0
+          },
+          "akkudoktor": {
+            "$ref": "#/components/schemas/PVForecastAkkudoktorCommonSettings"
           }
         },
         "type": "object"
@@ -1091,6 +1094,14 @@
           }
         },
         "type": "object"
+      },
+      "PVForecastAkkudoktorCommonSettings": {
+        "type": "object",
+        "properties": {
+          "calibration_enabled": {
+            "type": "boolean"
+          }
+        }
       }
     }
   }

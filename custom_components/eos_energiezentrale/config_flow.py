@@ -29,6 +29,7 @@ from .flow.menus import show_menu
 from .flow.subentry_flows import SUBENTRY_FLOWS
 from .bridge.first_setup import eos_setup, setup_hardware
 from .energy.eos import guided
+from .energy.eos.meters import OwnMeters, meter_keys
 from .energy.eos.setup import factory_location
 from .energy.sdk.failures import BackendError
 from .flow.energy_prefs import async_suggestions
@@ -461,7 +462,8 @@ class ConfigFlow(HouseCheckMixin, FirstSetupDevicesMixin, GuidedSetupMixin, conf
     def loaded_draft(self):
         """What EOS already has, to prefill the answers; nothing when it cannot be read (executor)."""
         try:
-            return eos_setup(self.values).load([], self.location())
+            # Nothing is measured yet; the keys are enough to tell own meters from others.
+            return eos_setup(self.values).load([], self.location(), OwnMeters(meter_keys()))
         except (BackendError, OSError, ValueError, KeyError, TypeError) as error:
             _LOGGER.debug('EOS configuration not read for the setup: %s', type(error).__name__)
             return None
@@ -566,7 +568,7 @@ class OptionsFlow(HouseCheckMixin, GuidedSetupMixin, config_entries.OptionsFlow)
 
     def loaded_draft(self):
         try:
-            return self.commissioning.setup.load([], self.location())
+            return self.commissioning.setup.load([], self.location(), self.commissioning.meters())
         except (BackendError, OSError, ValueError, KeyError, TypeError) as error:
             _LOGGER.debug('EOS configuration not read for the setup: %s', type(error).__name__)
             return None
@@ -574,7 +576,6 @@ class OptionsFlow(HouseCheckMixin, GuidedSetupMixin, config_entries.OptionsFlow)
     async def setup_job(self):
         commissioning = self.commissioning
         app = commissioning.coordinator.app
-        meters = commissioning.meters()
 
         def run():
             with app.lock:
@@ -582,11 +583,9 @@ class OptionsFlow(HouseCheckMixin, GuidedSetupMixin, config_entries.OptionsFlow)
                     return guided.failure(BackendError('Control is active', reason='setup_control_active'))
                 hardware = commissioning.hardware()
                 return guided.run(commissioning.setup, commissioning.setup.eos.url, hardware, self.location(),
-                                  self.run_answers(), commissioning.reset, meters)
+                                  self.run_answers(), commissioning.reset, commissioning.meters())
         try:
-            result = await self.hass.async_add_executor_job(run)
-            commissioning.turn_on_meters()
-            return result
+            return await self.hass.async_add_executor_job(run)
         finally:
             await commissioning.coordinator.publish_snapshot()
 

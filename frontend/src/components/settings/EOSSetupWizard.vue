@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useSettingsStore } from '@/stores/settings'
-import { useEOSSetup } from '@/composables/useEOSSetup'
+import { meterChoices, useEOSSetup, type MeterChoice } from '@/composables/useEOSSetup'
 
 defineProps<{ controlActive: boolean }>()
 const { host } = useSettingsStore()
@@ -20,6 +20,13 @@ function set(key: string, event: Event, text = false) {
   if (!draft.value) return
   const value = (event.target as HTMLInputElement).value
   draft.value[key] = text || value === '' ? value : Number(value)
+}
+const meters = computed(() => Object.entries(loaded.value?.meters ?? {}).filter(([, row]) => row.others.length))
+// EOS only needs its own access while it still reads a meter that stays.
+const readsMeters = computed(() => meters.value.some(([name, row]) => row.others.some(key => key.includes('.')) && draft.value?.meter_sources?.[name] !== 'send'))
+function calibrated() {
+  const provider = draft.value?.['pv_provider'] === 'keep' ? loaded.value?.current_providers['pvforecast'] : draft.value?.['pv_provider']
+  return provider === 'PVForecastAkkudoktor' && typeof draft.value?.['pv_calibration'] === 'boolean'
 }
 function next() {
   if (!form.value?.reportValidity()) return
@@ -108,6 +115,10 @@ function display(value: unknown): string {
               <label>{{ t('wizard.field_pv_provider') }}<select v-model="draft['pv_provider']"><option value="keep">{{ keep('pvforecast') }}</option><option v-for="provider in providerOptions('pvforecast')" :key="provider" :value="provider">{{ provider }}</option></select></label>
               <label>{{ t('wizard.field_weather_provider') }}<select v-model="draft['weather_provider']"><option v-if="offerKeep('weather')" value="keep">{{ keep('weather') }}</option><option v-for="provider in providerOptions('weather')" :key="provider" :value="provider">{{ provider }}</option></select></label>
             </div>
+            <template v-if="calibrated()">
+              <label class="switch"><input v-model="draft['pv_calibration']" name="pv_calibration" type="checkbox"><span>{{ t('wizard.field_pv_calibration') }}</span></label>
+              <p class="footnote">{{ t('wizard.pv_calibration_note') }}</p>
+            </template>
             <fieldset v-for="(plane, index) in draft.planes" :key="index" class="wizard-device">
               <legend>{{ plane.name }}</legend>
               <div class="fields"><label>{{ t('wizard.name') }}<input v-model="plane.name" required maxlength="60"></label>
@@ -167,7 +178,19 @@ function display(value: unknown): string {
           <template v-if="step === 5">
             <p class="footnote">{{ t('wizard.planning_note') }}</p>
             <div class="fields"><label v-for="[key, min, max, increment] in fields.planning" :key="key">{{ t(`wizard.field_${key}`) }}<input :name="key" :value="draft[key]" type="number" :min="min" :max="max" :step="increment" required @input="set(key, $event)"></label></div>
-            <fieldset v-if="loaded.homeassistant" class="wizard-device" data-ha-access>
+            <fieldset v-if="meters.length && draft.meter_sources" class="wizard-device" data-meters>
+              <legend>{{ t('meters.title') }}</legend>
+              <p class="footnote">{{ t('meters.info') }}</p>
+              <div class="fields">
+                <label v-for="[name, row] in meters" :key="name">{{ t(`meters.name_${name}`) }}
+                  <select :value="draft.meter_sources[name] ?? ''" :name="`meter_${name}`" required @change="draft.meter_sources[name] = ($event.target as HTMLSelectElement).value as MeterChoice"><option v-if="!draft.meter_sources[name]" value="" disabled>{{ t('meters.pick') }}</option><option v-for="choice in meterChoices(row)" :key="choice" :value="choice">{{ t(`meters.${choice}`) }}</option></select>
+                  <span class="footnote">{{ t(`meters.state_${row.state}`, { others: row.others.join(', ') }) }}</span>
+                </label>
+              </div>
+              <p v-if="meters.some(([name]) => name === 'load')" class="footnote">{{ t('meters.load_note') }}</p>
+              <p class="footnote">{{ t('meters.automation') }}</p>
+            </fieldset>
+            <fieldset v-if="loaded.homeassistant && readsMeters" class="wizard-device" data-ha-access>
               <legend>{{ t('wizard.ha_title') }}</legend>
               <p class="footnote">{{ t(loaded.homeassistant.connected ? 'wizard.ha_connected' : 'wizard.ha_missing') }}</p>
               <template v-if="!loaded.homeassistant.connected || loaded.homeassistant.token_stored">

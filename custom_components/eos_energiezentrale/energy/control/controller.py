@@ -1645,6 +1645,10 @@ class Controller:
             samples += device_samples(opts.get('vehicle_resource'), soc=self.soc, charge_w=box.watts)
         return samples
 
+    def car_idle(self, watts):
+        """No car charges at a mobile wallbox that does not answer because it is not in use."""
+        return watts is None and optional_charger(self.config.wallbox) and self.vehicle_connected is False
+
     def measurement_exchange(self, now, clock, battery, box):
         """The call that sends the measurements of one cycle, or None; it uses nothing of the controller anymore.
 
@@ -1989,7 +1993,7 @@ class Controller:
         self.device_counters = {**site_values(self.config.battery, battery), 'vehicles': {'': counter_values(box_counters).get('car')}}
         self.energy_inputs = slice_inputs(live, times, states, opts, now, {
             'battery_charge': battery.charge_sample, 'battery_discharge': battery.discharge_sample, 'car': box.sample},
-            {**site_counters, **box_counters})
+            {**site_counters, **box_counters}, unread_car_w=0. if self.car_idle(box.watts) else None)
         battery_order = self.order_for(opts["battery_resource"], now)
         car_order = self.order_for(opts["vehicle_resource"], now) if car_enabled else None
         live["battery_mode"] = battery_order.mode if battery_order else None

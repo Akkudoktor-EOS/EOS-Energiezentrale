@@ -26,6 +26,15 @@ class VehicleLimits(HomeAssistantCase):
         self.coordinator.eos_sync.schedule_vehicles()
         await self.settle()
 
+    async def test_the_meters_of_the_house_go_once_however_many_vehicles_there_are(self):
+        calls = []
+        apps = [Mock(take_measurement_exchange=Mock(return_value=lambda name=name, **more: calls.append((name, more)))) for name in 'ab']
+        with patch.object(self.coordinator, 'vehicle_controllers', return_value=apps), \
+                patch.object(self.coordinator.energy_slices, 'meters', return_value={'key': 1}):
+            self.coordinator.eos_sync.schedule_measurements()
+            await self.coordinator.eos_sync.measurement_task
+        self.assertEqual(calls, [('a', {'meters': {'key': 1}}), ('b', {})])
+
     async def test_a_failed_write_withdraws_the_confirmation_and_names_the_reason(self):
         self.app.vehicle_profile_confirmed = ACTIVE
         self.app.config.eos.set_vehicle_charging_limits.side_effect = BackendError(

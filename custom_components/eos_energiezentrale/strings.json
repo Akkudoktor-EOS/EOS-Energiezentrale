@@ -107,6 +107,19 @@
           "apply_suggestion": "Nothing is changed unless you tick this box. The setting stays under Configure → House measurements."
         }
       },
+      "meters": {
+        "title": "Energy meters in EOS",
+        "description": "EOS already gets these energies from another source, for example an automation, Node-RED or its own access to Home Assistant:\n\n{meters}\n\nEOS adds up all meters of an energy. Two meters for the same house double the value, and the forecasts learn wrongly. If the other meter counts a second system the Energiezentrale does not know, both are right.\n\nIf you choose the Energiezentrale, it removes the other meters from EOS. You can then delete an automation that sends them.",
+        "data": {
+          "solar": "PV production",
+          "grid_import": "Grid import",
+          "grid_export": "Grid export",
+          "load": "House consumption"
+        },
+        "data_description": {
+          "load": "The house consumption must not contain the car or a heat pump EOS plans, or EOS counts them twice. The Energiezentrale subtracts them."
+        }
+      },
       "summary": {
         "title": "Summary",
         "description": "This is written to EOS:\n\n{summary}\n\n**Submit** writes the settings to EOS and lets EOS plan once. This takes up to three minutes. Nothing is switched."
@@ -3270,7 +3283,7 @@
           "grid_import_energy_entity": "The total counter at the house connection, which only ever rises (Wh, kWh or MWh). Enter it in one place only. The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. Leave empty if you have none or the device provides it itself.",
           "grid_export_energy_entity": "The total counter at the house connection, which only ever rises (Wh, kWh or MWh). Enter it in one place only. The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. Leave empty if you have none or the device provides it itself.",
           "heat_energy_entity": "The total counter that belongs to this power and only ever rises (Wh, kWh or MWh), for example from the energy dashboard. The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. Leave empty if you have none or the device provides it itself.",
-          "load_energy_entity": "Only for EOS: a total counter (Wh, kWh or MWh) that leaves out the car and the heat pump, because EOS plans them separately. If EOS does not plan the heat pump, it belongs to the counter. The EOS wizard enters it in EOS as the house consumption. Leave empty if you have no such counter: the wizard then uses the value the Energiezentrale computes."
+          "load_energy_entity": "Only for EOS: a total counter (Wh, kWh or MWh) that leaves out the car and the heat pump, because EOS plans them separately. If EOS does not plan the heat pump, it belongs to the counter. The Energiezentrale sends it to EOS as the house consumption. Leave empty if you have no such counter: it then sends the value it computes."
         }
       },
       "grid_limits": {
@@ -3414,6 +3427,19 @@
         },
         "data_description": {
           "apply_suggestion": "Nothing is changed unless you tick this box. The setting stays under Configure → House measurements."
+        }
+      },
+      "meters": {
+        "title": "Energy meters in EOS",
+        "description": "EOS already gets these energies from another source, for example an automation, Node-RED or its own access to Home Assistant:\n\n{meters}\n\nEOS adds up all meters of an energy. Two meters for the same house double the value, and the forecasts learn wrongly. If the other meter counts a second system the Energiezentrale does not know, both are right.\n\nIf you choose the Energiezentrale, it removes the other meters from EOS. You can then delete an automation that sends them.",
+        "data": {
+          "solar": "PV production",
+          "grid_import": "Grid import",
+          "grid_export": "Grid export",
+          "load": "House consumption"
+        },
+        "data_description": {
+          "load": "The house consumption must not contain the car or a heat pump EOS plans, or EOS counts them twice. The Energiezentrale subtracts them."
         }
       },
       "summary": {
@@ -4498,7 +4524,8 @@
         "line_grid_sign": "Grid sensor: it counts export as positive; the Energiezentrale turns the sign.",
         "line_house_none": "Measurements of the home: none; EOS works with the yearly consumption. You can enter them later under \"Configure\".",
         "pv_inverter": "{pv}, inverter {kw} kW",
-        "location_ha": "as set in Home Assistant"
+        "location_ha": "as set in Home Assistant",
+        "line_meters": "Energy meters only the Energiezentrale sends from now on: {names}"
       }
     },
     "measurement_check": {
@@ -4656,12 +4683,28 @@
         "no_wallbox": "Save this car without a wallbox of its own",
         "skip": "It is the same car: do not add it again"
       }
+    },
+    "meter_source": {
+      "options": {
+        "send": "The Energiezentrale sends the value",
+        "keep": "Only the other meters",
+        "leave": "Leave as it is"
+      }
+    },
+    "meter_names": {
+      "options": {
+        "solar": "PV production",
+        "grid_import": "Grid import",
+        "grid_export": "Grid export",
+        "load": "House consumption",
+        "parallel": "(twice: the Energiezentrale sends it too)"
+      }
     }
   },
   "issues": {
-    "energy_sources_changed": {
-      "title": "The sources of an energy counter have changed",
-      "description": "A total counter of the Energiezentrale is now made up differently, for example because of another PV inverter. So that EOS does not mix old and new values, there are new sensors with a number in their name; the previous ones are disabled. Run the EOS setup wizard again so that EOS reads the new sensors and learns anew. If you use one of the previous sensors in the energy dashboard, select the new one there as well. This notice disappears after the wizard."
+    "eos_meters": {
+      "title": "EOS gets energy values twice or no longer",
+      "description": "For at least one energy EOS lists another meter next to the one of the Energiezentrale, or EOS waits for a former meter of the Energiezentrale. EOS adds up all meters and then learns wrong forecasts. Open **Settings** in the Energiezentrale and decide under **Energy meters in EOS** who sends the value, or leave it as it is if both meters are right. This notice then disappears."
     }
   },
   "exceptions": {

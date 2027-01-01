@@ -92,5 +92,7 @@ async def async_get_config_entry_diagnostics(hass, entry):
             "write_monitor": writes,
             "power_supply": data.get("power_supply"),
             "energy_slices": data.get("energy_slices"),
+            # Only the states: the names of other meters are the user's own.
+            "eos_meters": {row["name"]: row["state"] for row in data.get("eos_meters") or ()},
             "battery_type": coordinator.app.config.options["battery_type"],
             "wallbox_type": coordinator.app.config.options["wallbox_type"]}

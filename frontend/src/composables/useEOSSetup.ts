@@ -29,8 +29,23 @@ export interface PriceZone {
   start: string
   price_ct: number
 }
+export type MeterChoice = 'send' | 'keep' | 'leave'
+/** An energy meter of EOS: who sends it, and the keys next to the one of the Energiezentrale. */
+export interface MeterRow {
+  state: 'missing' | 'own' | 'outdated' | 'other' | 'parallel' | 'accepted'
+  others: string[]
+  available: boolean
+}
+/** What can be chosen for an energy with other meters; a value that is not measured cannot be sent. */
+export function meterChoices(row: MeterRow): MeterChoice[] {
+  const send: MeterChoice[] = row.available ? ['send'] : []
+  if (row.state === 'parallel') return [...send, 'keep', 'leave']
+  return row.state === 'accepted' ? [...send, 'keep', 'leave'] : [...send, 'leave']
+}
 export interface SetupDraft {
   [key: string]: unknown
+  /** Missing from an older backend. */
+  meter_sources?: Record<string, MeterChoice>
   devices: SetupDevice[]
   planes: Plane[]
   price_zones: PriceZone[]
@@ -42,6 +57,7 @@ export interface SetupLoad {
   current_providers: Record<string, string | null>
   /** How EOS reaches Home Assistant; null or missing for an EOS without these settings. */
   homeassistant?: { url: string; token_stored: boolean; connected: boolean } | null
+  meters?: Record<string, MeterRow>
   ha_location: { latitude: number; longitude: number; timezone: string }
 }
 export interface SetupPreview {

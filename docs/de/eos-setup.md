@@ -83,14 +83,11 @@ nicht: sie gelangen erst mit der laufenden Integration zu EOS.
    (Optimierer OHMRAKEL42) in `optimization.horizon_hours`. Welche Form gilt,
    erkennt er an den Feldern, die EOS anbietet. Die Energiezentrale übernimmt
    Messwertübertragung und Gerätesteuerung; EOS-Geräteadapter werden daher
-   abgeschaltet. Ausnahme sind Energiezähler: Sind in der Energiezentrale Zähler für PV,
-   Netzbezug oder Netzeinspeisung eingetragen und sieht EOS diese Sensoren in Home Assistant,
-   trägt der Assistent sie unter `adapter.homeassistant.*_emr_entity_ids` ein und lässt nur
-   den Adapter `HomeAssistant` eingeschaltet. Er bleibt auch an, wenn EOS darüber schon
-   Zähler liest. Für einen Zähler, den ein Geräte-Plugin liest, trägt er den eigenen
-   Zählersensor der Energiezentrale ein und schaltet ihn nach dem Übertragen ein. Ohne Zähler
-   nimmt er die berechnete Energie (PV, Netzbezug, Netzeinspeisung, Hausverbrauch), sofern
-   EOS dafür nicht schon einen anderen Zähler hat; beim Hausverbrauch ersetzt er ihn, wenn EOS ein Auto plant
+   abgeschaltet. Auch die Energiezähler sendet die Energiezentrale. Bekommt EOS eine Energie schon aus
+   einer anderen Quelle, zeigt der Schritt das an und fragt, wer sie künftig sendet; stehen dort zwei
+   Zähler, geht es erst mit einer Auswahl weiter. Die geführte Einrichtung fragt dasselbe vor der
+   Zusammenfassung. Nur wenn EOS behaltene Zähler selbst aus Home Assistant liest, bleibt der Adapter
+   `HomeAssistant` eingeschaltet, und der Schritt fragt bei Bedarf nach dem Zugriff
    (siehe [Messwerte an EOS übertragen](setup.md#messwerte-an-eos-übertragen)). Andere Zuordnungen dieses Adapters (`device_measurement_entity_ids`,
    `config_entity_ids`) ändert der Assistent nicht; sind sie gesetzt, wirken sie weiter.
 7. **Prüfen & übertragen:** Änderungen vergleichen, bestätigen und in EOS

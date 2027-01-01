@@ -454,34 +454,42 @@ class EnergyTotals:
 
     The load is what the site uses without the car, which EOS plans on its own; a heat pump belongs to it. The
     house is the load without the heat pump, for an EOS that plans that one too; it needs the heat pump's power.
-    A total only rises. ``values`` leaves out a total whose last slice had no measurement: standing still
-    would say that no energy flowed."""
+    ``values`` leaves out a total whose last slice had no measurement: standing still would say that no energy
+    flowed. After slices without a measurement it starts again at zero: EOS leaves out the hour in which a meter
+    falls, while a meter that goes on would pass the missing energy off as little consumption. ``until`` is the end
+    of the last slice each total has counted."""
     NAMES = ('solar', 'grid_import', 'grid_export', 'load', 'house')
 
-    def __init__(self, state=None):
-        state = {} if state is None else state
-        if not isinstance(state, dict) or state.keys() - set(self.NAMES) or not all(
-                _finite(value) and value >= 0 for value in state.values()):
-            raise ValueError('Invalid energy totals')
+    def __init__(self, state=None, until=None):
+        state, until = {} if state is None else state, {} if until is None else until
+        for values in (state, until):
+            if not isinstance(values, dict) or values.keys() - set(self.NAMES) or not all(
+                    _finite(value) and value >= 0 for value in values.values()):
+                raise ValueError('Invalid energy totals')
         self.kwh = {name: float(state.get(name, 0.)) for name in self.NAMES}
+        self.until = dict(until)
         self.measured = frozenset()
 
     def add(self, row):
         found = {name: row['final'].get(name, 0.) for name in self.NAMES[:3]
                  if KEY_OF[name] in row['expected'] and _known(row, KEY_OF[name])}
         result = balance(row)
-        if result['complete']:
+        if result['complete'] and ('car' not in row['expected'] or result['car_wh'] is not None):
+            # A car without a reading may be charging, and would be in the load.
             found['load'] = (result['house_wh'] or 0.) + (result['heat_wh'] or 0.)
             if 'heat' in row['expected'] and result['heat_wh'] is not None:
                 found['house'] = result['house_wh']
         for name, energy in found.items():
-            self.kwh[name] += energy / 1000
+            # The first slice after a gap is where the total begins: its own energy is not in it yet.
+            self.kwh[name] = self.kwh[name] + energy / 1000 if self.until.get(name) == row['start'] else 0.
+            self.until[name] = row['start'] + SLICE_S
         self.measured = frozenset(found)
 
     def restart(self, names):
         """Begin again at zero: the sources of these totals changed, so they are other meters now."""
         for name in self.kwh.keys() & set(names):
             self.kwh[name] = 0.
+            self.until.pop(name, None)
 
     def values(self):
         return {name: round(self.kwh[name], 3) for name in self.NAMES if name in self.measured}

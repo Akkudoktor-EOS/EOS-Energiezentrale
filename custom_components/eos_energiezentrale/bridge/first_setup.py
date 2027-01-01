@@ -22,7 +22,7 @@ class _Offline:
 
 
 def setup_hardware(options):
-    """EOS device rows and energy counters (``Commissioning.hardware``, ``.meters``) of ``options`` (blocking, executor)."""
+    """EOS device rows and energy meters (``Commissioning.hardware``, ``.meters``) of ``options`` (blocking, executor)."""
     with TemporaryDirectory(prefix='eos-setup-') as directory:
         app = create_controller(_Offline(), options, Path(directory))
         vehicles = tuple(child for _, child, _ in app.controllers) if hasattr(app, 'controllers') else (app,)

@@ -578,70 +578,70 @@ Werte; der gemeinsame Speicher wird einmal gesendet. Ältere EOS-Versionen ohne
 Mess-API bleiben unberührt (Hinweis im Log). Ein eigener EOS-Messeingang für
 dieselben Schlüssel ist damit nicht mehr nötig; die Werte stimmen überein.
 
-**Zählerstände** für PV und Netz liest EOS selbst aus Home Assistant. Der
-[EOS-Einrichtungsassistent](eos-setup.md) trägt dafür die Sensoren der Energiezähler (siehe
-[Energie auf Zeitscheiben](troubleshooting.md#energie-auf-zeitscheiben-vergleichslauf)) in EOS ein, auch über **Einrichtung erneut ausführen**. Für einen
-Zähler, den ein Geräte-Plugin liest (Fronius über Modbus TCP), nimmt er den eigenen Sensor der
-Energiezentrale, etwa „Netzbezug (Zähler)“, und schaltet ihn ein, falls er noch aus ist:
+**Energiezähler** sendet die Energiezentrale ebenfalls selbst, etwa einmal pro Minute und mit der Uhrzeit,
+zu der der Stand gehört. EOS braucht dafür keinen Zugriff auf Home Assistant:
 
-| Zähler | EOS-Einstellung unter `adapter.homeassistant` |
+| EOS-Messschlüssel | EOS-Liste unter `measurement` | Wofür EOS ihn nutzt |
+|---|---|---|
+| `energiezentrale-pv-emr` | `pv_production_emr_keys` | PV-Prognose kalibrieren |
+| `energiezentrale-load-emr` (Verbrauch ohne Auto) | `load_emr_keys` | Lastprognose lernen |
+| `energiezentrale-house-emr` (auch ohne Wärmepumpe) | `load_emr_keys`, wenn EOS die Wärmepumpe selbst plant | Lastprognose lernen |
+| `energiezentrale-grid-import-emr` | `grid_import_emr_keys` | nur Speicherung |
+| `energiezentrale-grid-export-emr` | `grid_export_emr_keys` | nur Speicherung |
+
+Die Stände stammen aus den [Zeitscheiben](troubleshooting.md#energie-auf-zeitscheiben-vergleichslauf): aus den
+Leistungswerten, mit eingetragenen oder vom Gerät gelesenen Zählern genauer. Dieselben Stände gibt es als
+Sensoren „… (berechnet)“; sie sind aus und werden für EOS nicht gebraucht.
+
+Der [EOS-Einrichtungsassistent](eos-setup.md) trägt die Schlüssel in EOS ein, auch über **Einrichtung erneut
+ausführen**. Die Energiezentrale sendet nur, was dort steht. Der Assistent im Panel bietet an, die
+PV-Prognose zu kalibrieren (`pvforecast.akkudoktor.calibration_enabled`, mit `PVForecastAkkudoktor`), und wählt bei
+einer neuen Einrichtung die lernende Lastprognose `LoadAkkudoktorAdjusted`. Sie nutzt die letzten sieben Tage.
+
+**Ein Zähler je Energie.** EOS zählt alle Zähler einer Energie zusammen. Kommen die Werte schon aus
+einer anderen Quelle (Automation, Node-RED, der EOS-Adapter `HomeAssistant`), würde derselbe Verbrauch
+doppelt zählen. Die Energiezentrale prüft das in beiden Assistenten und danach alle 15 Minuten. Findet sie
+mehrere Zähler, erscheint ein Hinweis in den **Einstellungen** des Panels und unter **Einstellungen → System →
+Reparaturen**. Von selbst ändert sie nichts; du entscheidest unter **Energiezähler in EOS**:
+
+| Auswahl | Wirkung |
 |---|---|
-| PV-Energie (bei mehreren Geräten jeder Zähler einzeln) | `pv_production_emr_entity_ids` |
-| Netzbezug | `grid_import_emr_entity_ids` |
-| Netzeinspeisung | `grid_export_emr_entity_ids` |
-| Hausverbrauch ohne Auto und, falls EOS sie plant, ohne Wärmepumpe | `load_emr_entity_ids` |
+| Energiezentrale sendet | Die anderen Zähler werden aus EOS ausgetragen, auch aus `adapter.homeassistant`. |
+| Nur die anderen Zähler | Der Schlüssel der Energiezentrale wird ausgetragen; sie sendet den Wert nicht mehr. |
+| So lassen | Nichts ändert sich. Richtig, wenn der andere Zähler eine zweite Anlage misst, die die Energiezentrale nicht kennt. Der Hinweis kommt erst wieder, wenn ein Zähler dazukommt oder wegfällt. |
 
-Mit dem PV-Zähler kann EOS seine PV-Prognose kalibrieren (`PVForecastAkkudoktorLocal`, in EOS
-einzuschalten), mit dem Verbrauch die Lastprognose (`LoadAkkudoktorAdjusted`, in EOS zu wählen);
-die Netzzähler speichert EOS nur.
+Steht für eine Energie nur ein fremder Zähler in EOS, ist das kein Fehler: Er bleibt, bis du etwas anderes
+wählst. Die Änderung geht auch bei eingeschalteter Steuerung. Eine Automation, die den anderen
+Zähler sendet, läuft weiter, wirkt aber nicht mehr; du kannst sie löschen.
 
-**Ohne Zähler** nimmt der Assistent die Energie, die die Energiezentrale aus den Leistungswerten
-berechnet: die Sensoren „PV-Energie (berechnet)“, „Netzbezug (berechnet)“, „Netzeinspeisung
-(berechnet)“, „Verbrauch ohne Auto (berechnet)“ und „Hausverbrauch ohne Auto und Wärmepumpe
-(berechnet)“. Sie sind aus, bis der Assistent sie einträgt,
-zählen ab dem ersten Lauf dieser Version und laufen nach einem Neustart weiter. Der Verbrauch
-ohne Auto enthält die Wärmepumpe; plant EOS sie selbst, trägt der Assistent den Hausverbrauch ohne
-sie ein. Dafür muss die Leistung der Wärmepumpe gemessen werden (`heat_entity`).
+Nicht erkennen lässt sich, ob ein fremder Verbrauchszähler Auto oder Wärmepumpe mitzählt, ob zwei fremde Zähler
+dasselbe messen und ob eine Automation unter dem Schlüssel der Energiezentrale sendet.
 
-**Hausverbrauch.** Was EOS selbst plant, darf der Zähler nicht enthalten, sonst zählt es doppelt.
-Einen Zähler ohne Auto und Wärmepumpe gibst du unter **Konfigurieren → Messwerte des Hauses** an
-(`load_energy_entity`); der Assistent reicht ihn durch. Ohne ihn trägt er den berechneten Wert ein
-und ersetzt damit auch einen Zähler, der in EOS schon steht, sobald EOS ein Auto oder die
-Wärmepumpe plant: Ob dieser sie mitzählt, ist ihm nicht anzusehen. Weitere Messschlüssel unter
-`measurement.load_emr_keys` entfernt er dabei, weil EOS alle addiert. Die Vorschau zeigt beides.
+**Hausverbrauch.** Was EOS selbst plant, darf der Zähler nicht enthalten, sonst zählt es doppelt. Die
+Energiezentrale zieht das Auto ab und, wenn EOS sie plant, auch die Wärmepumpe; dafür muss deren Leistung
+gemessen werden (`heat_entity`). Hast du einen eigenen Zähler ohne beides, gib ihn unter **Konfigurieren →
+Messwerte des Hauses** an (`load_energy_entity`): Dann sendet sie dessen Stand.
 
-- Sonst ersetzen berechnete Werte keinen Zähler: Liest EOS für eine Energie schon einen anderen Zähler
-  oder steht dort ein anderer Messschlüssel, bleibt er. Ein später eingetragener Zähler ersetzt
-  den berechneten Wert beim nächsten Durchlauf.
-- Fehlt eine Leistung, ist der Sensor nicht verfügbar, statt stillzustehen; angeboten wird nur, was
-  gerade gemessen wird. Die Energie einer Lücke über 10 Minuten fehlt im Stand.
+- Fehlt eine Leistung, sendet die Energiezentrale für diese Energie nichts. Antwortet die Wallbox nicht,
+  fehlt auch der Verbrauch, weil das Auto darin stecken könnte; eine mobile Wallbox, die nicht angeschlossen ist, zählt als 0 W.
+- Eine Lücke bis 10 Minuten wird überbrückt. Nach einer längeren beginnt der Stand bei null: EOS lässt diese
+  Stunde aus, statt zu wenig Verbrauch zu lernen.
 - Die Werte folgen der Messung um etwa eine bis drei Minuten, mit Zählern bis zehn Minuten.
+- Misst die Solaranlage ihre Leistung auf der Gleichstromseite, stecken die Verluste des Wechselrichters
+  im Hausverbrauch.
+- Speicher, Wallbox und Wärmepumpe haben in EOS keine eigene Zählerliste.
 
 **Geänderte Quellen.** Setzt sich ein Gesamtzähler anders zusammen, etwa durch einen weiteren
-PV-Wechselrichter, Speicher, eine weitere Wallbox oder eine andere Netz- oder Wärmepumpenmessung,
-legt die Energiezentrale dafür einen neuen Sensor an: mit einer Nummer im Namen („… (berechnet) 2“) und
-bei null. EOS lernt so neu, statt alte und neue Werte zu vermischen. Das gilt für die berechneten
-Werte und für „Netzbezug (Zähler)“ und „Netzeinspeisung (Zähler)“. Der bisherige Sensor wird deaktiviert,
-und unter **Einstellungen → System → Reparaturen** erscheint der Hinweis, den Assistenten erneut
-auszuführen; bis dahin bekommt EOS für diese Energie keine neuen Werte. Eine neue IP-Adresse, ein
-Passwort oder ein ergänzter Energiezähler gelten nicht als andere Quelle. Einen Zähler, den du
-selbst angibst, benennt die Energiezentrale nicht um.
+PV-Wechselrichter, Speicher, eine weitere Wallbox oder eine andere Netz- oder Wärmepumpenmessung, beginnt er
+unter einem neuen Schlüssel mit Nummer (`…-2`) bei null, damit EOS alte und neue Werte nicht
+vermischt. Derselbe Hinweis bittet dich, ihn in EOS zu übernehmen; bis dahin bekommt EOS für diese Energie
+keine neuen Werte. Auch der Sensor bekommt eine Nummer im Namen; nutzt du ihn im Energie-Dashboard, wähle dort
+den neuen. Eine neue IP-Adresse, ein Passwort oder ein ergänzter Energiezähler gelten nicht als andere Quelle.
 
-Für alle Zähler gilt:
-
-- Voraussetzung ist, dass EOS Home Assistant erreicht: als Add-on von selbst, sonst mit Adresse und
-  langlebigem Zugriffstoken. Beides nimmt der Assistent im Panel im Schritt **Planung** entgegen und
-  gibt es an EOS weiter (`base_url`, `token` unter `adapter.homeassistant`); die Energiezentrale
-  prüft den Token und speichert ihn nicht. Die Zähler trägt er im selben Durchlauf ein. Einen Zähler, den EOS dort nicht
-  sieht, trägt der Assistent nicht ein (`eos_meters_not_visible` im Log).
-- Nach dem Eintragen oder Wechseln eines Zählers den Assistenten erneut ausführen. Er ersetzt
-  den bisherigen Zähler derselben Art, damit EOS nichts doppelt zählt. Ohne eigenen Zähler
-  bleiben die Zähler, die EOS schon liest.
-- Eigene Sensoren gibt es erst nach der Ersteinrichtung: Für Zähler eines Plugins und berechnete Werte danach
-  einmal **Einrichtung erneut ausführen** oder den Assistenten im Panel nutzen. Nach dem
-  Einschalten lädt Home Assistant die Integration nach etwa 30 Sekunden neu. Einen Sensor, den
-  du selbst deaktiviert hast, lässt der Assistent aus und trägt ihn nicht ein.
-- Speicher, Wallbox und Wärmepumpe haben in EOS keine eigene Zählerliste.
+**Zugriff von EOS auf Home Assistant** ist nur nötig, wenn EOS Zähler weiter selbst lesen soll: als
+Add-on von selbst, sonst mit Adresse und langlebigem Zugriffstoken. Beides nimmt der Assistent im Panel im
+Schritt **Planung** entgegen und gibt es an EOS weiter (`base_url`, `token` unter `adapter.homeassistant`); die
+Energiezentrale prüft den Token und speichert ihn nicht.
 
 ### Optionaler Speicher-SoC-Faktor für einen EOS-Eingang
 

@@ -25,6 +25,7 @@ from homeassistant.helpers import selector
 from ..bridge.configuration import APPLIANCE, ENTRY_VERSION, GUIDED_TARIFF, STORAGE, VEHICLE, options_from
 from ..energy.control.appliances import validate as validate_appliance
 from ..energy.eos import guided
+from ..energy.eos.meters import CHOICES, KEEP, LEAVE, SEND, default_choice
 from ..energy.sdk.failures import BackendError
 from .plugin_forms import FoldedSchema, needed
 from .subentry_flows import ApplianceFlow, StorageFlow, VehicleFlow, number, option_texts
@@ -230,6 +231,8 @@ class GuidedSetupMixin:
     outcome = None
     # What the tries of this setup wrote for each inverter, and its power before (``guided.power_before_setup``).
     own_inverters = None
+    # The energy meters EOS had at the start (``eos/meters.py``).
+    eos_meters = MappingProxyType({})
 
     def location(self):
         return {'latitude': self.hass.config.latitude, 'longitude': self.hass.config.longitude,
@@ -321,6 +324,7 @@ class GuidedSetupMixin:
         self.token_stored = bool((loaded or {}).get('tibber_token_stored'))
         self.tibber_token = ''
         self.own_inverters = {}
+        self.eos_meters = (loaded or {}).get('meters') or {}
 
     def exchange_provider(self):
         """The price provider an exchange tariff is written with, else None."""
@@ -639,6 +643,9 @@ class GuidedSetupMixin:
         if planes:
             lines.append(texts['line_feedin'].format(feedin=words['feedin']))
         lines += self.house_lines(texts)
+        if sent := [name for name, source in (self.answers.get('meter_sources') or {}).items() if source == SEND]:
+            names = await self.hass.async_add_executor_job(option_texts, language, 'meter_names')
+            lines.append(texts['line_meters'].format(names=', '.join(names[name] for name in sent)))
         return {'summary': decimal(language, '\n'.join('- ' + line for line in lines))}
 
     def device_lines(self, texts):
@@ -649,10 +656,34 @@ class GuidedSetupMixin:
         """What the setup took over without asking (measurements of the house)."""
         return []
 
+    def foreign_meters(self):
+        """The energies EOS already gets from elsewhere, where the user decides who sends them."""
+        return {name: row for name, row in self.eos_meters.items() if row['state'] in ('other', 'parallel') and row['available']}
+
+    async def async_step_meters(self, user_input=None):
+        """EOS already gets energy meters from elsewhere, e.g. an automation: who sends them from now on."""
+        found = self.foreign_meters()
+        if user_input is not None:
+            self.answers['meter_sources'] = {name: user_input[name] for name in found if user_input.get(name) in CHOICES}
+            return await self.async_step_summary()
+        chosen = self.answers.get('meter_sources') or {}
+        language = flow_language(self)
+        names = await self.hass.async_add_executor_job(option_texts, language, 'meter_names')
+        lines = [f"- {names[name]}: {', '.join(f'`{key}`' for key in row['others'])}" + (f" {names['parallel']}" if row['state'] == 'parallel' else '')
+                 for name, row in found.items()]
+        return self.async_show_form(step_id='meters', last_step=False, data_schema=FoldedSchema({
+            # Two meters side by side need an answer, a single one from elsewhere stays unless the user says otherwise.
+            vol.Required(name, **({'default': chosen.get(name) or default_choice(row)} if name in chosen or row['state'] != 'parallel'
+                                  else {})): choice(
+                (SEND, KEEP, LEAVE) if row['state'] == 'parallel' else (SEND, LEAVE), 'meter_source') for name, row in found.items()}),
+            description_placeholders={'meters': '\n'.join(lines)})
+
     async def async_step_summary(self, user_input=None):
         if user_input is not None:
             self.apply_task = None
             return await self.async_step_apply()
+        if 'meter_sources' not in self.answers and self.foreign_meters():
+            return await self.async_step_meters()
         return self.async_show_form(step_id='summary', last_step=True, data_schema=FoldedSchema({}),
                                     description_placeholders=await self.summary_placeholders())
 

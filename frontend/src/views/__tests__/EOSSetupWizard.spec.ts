@@ -176,8 +176,9 @@ describe('EOS setup wizard', () => {
 
   it('passes a Home Assistant token on with the review and forgets it once EOS has it', async () => {
     const access = { url: '', token_stored: false, connected: false }
+    const meters = { load: { state: 'other', others: ['sensor.house'], available: true } }
     request.mockImplementation(async (_action: string, values: Record<string, unknown> = {}) => values['operation'] === 'load'
-      ? { ...structuredClone(response), homeassistant: access, draft: { ...structuredClone(response.draft), ha_url: 'http://ha:8123', ha_token: '' } }
+      ? { ...structuredClone(response), homeassistant: access, meters, draft: { ...structuredClone(response.draft), meter_sources: { load: 'leave' }, ha_url: 'http://ha:8123', ha_token: '' } }
       : values['operation'] === 'preview' ? { token: 'review-token', changes: [], expires_seconds: 600 } : { ok: true })
     mount()
     await click(host.t('wizard.start'))
@@ -197,12 +198,44 @@ describe('EOS setup wizard', () => {
   })
 
   it('asks an EOS add-on that already reaches Home Assistant for no token', async () => {
-    request.mockImplementation(async () => ({ ...structuredClone(response), homeassistant: { url: '', token_stored: false, connected: true } }))
+    request.mockImplementation(async () => ({ ...structuredClone(response), homeassistant: { url: '', token_stored: false, connected: true },
+      meters: { load: { state: 'other', others: ['sensor.house'], available: true } }, draft: { ...structuredClone(response.draft), meter_sources: { load: 'leave' } } }))
     mount()
     await click(host.t('wizard.start'))
     for (let index = 0; index < 4; index++) await submit()
     expect(root.querySelector('[data-ha-access]')!.textContent).toContain(host.t('wizard.ha_connected'))
     expect(root.querySelector('[name="ha_token"]')).toBeNull()
+  })
+
+  it('asks who sends a doubled meter and needs no access to Home Assistant once the Energiezentrale does', async () => {
+    const load = { ...structuredClone(response), homeassistant: { url: '', token_stored: false, connected: false },
+      meters: { solar: { state: 'own', others: [], available: true }, load: { state: 'parallel', others: ['sensor.house'], available: true } } }
+    load.draft = { ...load.draft, meter_sources: { solar: 'send' } }
+    request.mockImplementation(async (_action: string, values: Record<string, unknown> = {}) => values['operation'] === 'load' ? structuredClone(load)
+      : { token: 'review-token', changes: [], expires_seconds: 600 })
+    mount()
+    await click(host.t('wizard.start'))
+    for (let index = 0; index < 4; index++) await submit()
+    expect(root.querySelector('[name="meter_solar"]')).toBeNull()
+    const choice = root.querySelector<HTMLSelectElement>('[name="meter_load"]')!
+    await submit()
+    // Without an answer nothing is sent.
+    expect(request).toHaveBeenCalledTimes(1)
+    choice.value = 'send'; choice.dispatchEvent(new Event('change')); await flush()
+    expect(root.querySelector('[data-ha-access]')).toBeNull()
+    await submit()
+    expect(request.mock.calls.at(-1)![1]['draft']['meter_sources']).toEqual({ solar: 'send', load: 'send' })
+  })
+
+  it('offers the PV calibration only for the provider that has it', async () => {
+    request.mockImplementation(async () => ({ ...structuredClone(response), draft: { ...structuredClone(response.draft), pv_calibration: false } }))
+    mount()
+    await click(host.t('wizard.start'))
+    await submit()
+    expect(root.querySelector('[name="pv_calibration"]')).toBeNull()
+    const provider = root.querySelector('select')!
+    provider.value = 'PVForecastAkkudoktor'; provider.dispatchEvent(new Event('change')); await flush()
+    expect(root.querySelector('[name="pv_calibration"]')).not.toBeNull()
   })
 
   it('renders the same guided steps in English', async () => {

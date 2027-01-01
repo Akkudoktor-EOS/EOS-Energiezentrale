@@ -1,9 +1,6 @@
 """Energy counters of device plugins, combined over several devices, with the identity of their source."""
-from dataclasses import dataclass
-
 from ..sdk.contracts import Measurement
 from ..sdk.energy_counters import COUNTER_MAX_AGE_S
-from ..sdk.measurements import SITE_COUNTER_OPTIONS
 from ..sdk.states import reading as sensor_reading, report_time
 
 GRID = ('grid_import', 'grid_export')
@@ -64,33 +61,6 @@ def fleet_counters(boxes, states, now):
 def counter_values(counters):
     """{name: kWh or None} of ``plugin_counters``, for the entities."""
     return {name: item.value if item is not None else None for name, (_, item) in counters.items()}
-
-
-@dataclass(frozen=True)
-class OwnCounter:
-    """A counter a plugin reads: the Energiezentrale shows it as a sensor of its own (``CounterSensor``)."""
-    name: str
-    device: str | None = None  # The storage or PV inverter it belongs to; None for the grid meter of the house.
-
-
-def site_meters(driver, options):
-    """{'solar', 'grid_import', 'grid_export', 'load': [counter sensor or OwnCounter]}, chosen as ``slice_inputs``
-    does: the sensor of the house wins, and the PV of the devices needs a counter at every device. Only the user
-    can name a counter for the load, as no device counts it."""
-    groups, pv = getattr(driver, 'counter_drivers', None), options.get('pv_entity') or ''
-    rows = {id(item): row['id'] for row, item in _listed(driver)}
-    result = {}
-    for name in ('solar', *GRID):
-        if options.get(SITE_COUNTER_OPTIONS[name]):
-            result[name] = [options[SITE_COUNTER_OPTIONS[name]]]
-        elif name in _keys(driver) and not (name == 'solar' and pv and not pv.startswith('@')):
-            members = groups[name] if isinstance(groups, dict) else [driver]
-            sensors = getattr(driver, 'sensors', {}) if isinstance(groups, dict) else {}
-            result[name] = [sensors.get(id(item), {}).get(name) or OwnCounter(name, None if name in GRID else rows[id(item)])
-                            for item in members]
-    if options.get(SITE_COUNTER_OPTIONS['load']):
-        result['load'] = [options[SITE_COUNTER_OPTIONS['load']]]
-    return result
 
 
 def _keys(driver):
