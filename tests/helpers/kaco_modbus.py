@@ -162,6 +162,8 @@ def kaco(holdings=None, *, soc=50, solar=0, house=1000, name=NAME, **options):
         driver = driver_for(server, **options)
         try:
             yield driver, server
+            # Never any other register, such as 41122 to 41129, the limits of the battery in other devices of KACO.
+            assert {register for function, register, _ in server.requests if function not in (3, 4)} <= {UPPER, LOWER}
         finally:
             driver.close()
             server.shutdown()

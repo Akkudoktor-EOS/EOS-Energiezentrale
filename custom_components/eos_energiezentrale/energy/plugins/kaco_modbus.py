@@ -8,8 +8,9 @@ measurements of owners in its issues.
 Control (off by default) leaves self-consumption to the inverter and only moves its two limits of the state of charge:
 the lower one raised to the present state of charge keeps the battery from discharging, the upper one lowered to it
 keeps it from charging. The inverter keeps these limits until they are changed (see ``_transport/kept_settings.py``).
-It has no power limits: while the battery would exceed one, that direction is blocked. Charging from the grid is not
-offered.
+It has no power limits: while the battery would exceed one, that direction is blocked. In a group of storages every
+inverter goes on regulating itself and is only limited while the group allots it nothing or less than its part of the
+demand. Charging from the grid is not offered.
 """
 from dataclasses import dataclass
 import logging
@@ -18,7 +19,7 @@ from time import monotonic
 from zlib import crc32
 
 from ._transport.kept_settings import KeptSettings
-from ._transport.modbus_device import ModbusDevice, connection_fields, refused
+from ._transport.modbus_device import ModbusDevice, ModbusReadError, connection_fields, refused
 from ._transport.modbus_tcp import ModbusError
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, GridChargeUnavailable, Measurement,
@@ -44,7 +45,7 @@ FULL = 10000
 NAN_16 = 0xFFFF
 # Exceptions by which the inverter says that it does not know a register.
 NO_REGISTER = (1, 2, 3)
-# Voltage of a battery that is not there, and what its signed registers show.
+# A word that is not available, such as the voltage of a battery that is not there, and what its signed registers show.
 ABSENT, NOTHING = (0, NAN_16), {0, 0x8000, NAN_16}
 
 # A command uses the measurements of the same control cycle; older ones are read again.
@@ -106,7 +107,7 @@ class KacoConnection(ModbusDevice):
         """Rarely changes, so it is asked again only when it was read before ``since``."""
         if self.mode is None or self.mode[1]<since:
             mode=self.holdings(MODE,1,'operating_mode')[0]
-            if not mode: self.unread('operating_mode',MODE)
+            if mode in ABSENT: self.unread('operating_mode',MODE)
             self.mode=mode,monotonic()
         return self.mode[0]
 
@@ -214,6 +215,10 @@ class SocLimits(KeptSettings):
     def device(self,since):
         return self.connection.serial(since)
 
+    def _invalid(self,own):
+        self.shown=None  # Asked again as soon as the user has corrected it.
+        super()._invalid(own)
+
 
 class KacoModbus(BatteryDriver):
     info=PluginInfo('kaco_modbus','KACO blueplanet hybrid NH3 / Modbus TCP','battery')
@@ -246,6 +251,8 @@ class KacoModbus(BatteryDriver):
         self.limits=SocLimits(self,self.connection)
         # Until when a direction stays blocked because the battery has exceeded a power limit.
         self.blocked_until=dict.fromkeys(self.highest,0)
+        self.charging=False  # Whether the last command allowed charging.
+        self.nothing=None  # Whether the house needed power when the last share in a group was nothing.
         self.noted=False
 
     @property
@@ -299,10 +306,8 @@ class KacoModbus(BatteryDriver):
         if connection.second:
             connection.fail('second_battery',SECOND_BATTERY,'The limits apply to only one battery','two_batteries')
         if connection.second is None:
-            connection.fail('second_battery',SECOND_BATTERY,'Unclear whether there is a second battery',
-                            'telemetry_missing',BATTERY_COUNT)
-        if look.watts is None:
-            connection.fail('battery',BATTERY,'No state of the battery','telemetry_missing',BATTERY_COUNT)
+            connection.unread('second_battery',SECOND_BATTERY,BATTERY_COUNT)
+        if look.watts is None: connection.unread('battery',BATTERY,BATTERY_COUNT)
         return look
 
     def _check(self,since):
@@ -314,8 +319,23 @@ class KacoModbus(BatteryDriver):
             self.connection.fail('operating_mode',MODE,'The inverter does not regulate self-consumption',
                                  'forcible_foreign' if mode==GIVEN_POWER else 'storage_mode')
 
+    def _share(self,charge,discharge,demand):
+        """What the share of a group allows: for both limits the power and how much of it is asked for, in W.
+
+        The group cuts a share to the ``demand`` of the house, in one direction at most. That says whether the battery
+        may go that way, not how far: only for discharging the part of the demand comes with it. None: nothing is said
+        about this direction, and as the limits are stored, it stays as it is.
+        """
+        most_in,most_out=self.highest[UPPER],self.highest[LOWER]
+        if demand is None:  # Not cut to it: a zero is one of the plan.
+            return {UPPER:(most_in if charge else 0,0),LOWER:(most_out if discharge else 0,0)}
+        if discharge: return {UPPER:(None,0),LOWER:(max(discharge,FLOW_W),demand)}
+        if charge: return {UPPER:(most_in,0),LOWER:(None,0)}
+        return {UPPER:(None if demand>=0 else 0,0),LOWER:(None if demand<=0 else 0,0)}
+
     def _blocked(self,limit,watts,flow):
-        """Whether to block a direction in which ``watts`` are allowed."""
+        """Whether to block a direction in which ``watts`` are allowed; None leaves it as it is."""
+        if watts is None: return self.limits.limit(limit) is not None
         clock=monotonic()
         if not FLOW_W<=watts<self.highest[limit]-FLOW_W:
             self.blocked_until[limit]=0
@@ -337,22 +357,44 @@ class KacoModbus(BatteryDriver):
                 self._loose(limit,level)<FOLLOW or look.flow(limit)<=FLOW_W): return self.limits.limit(limit)
         return max(own[LOWER],level) if limit==LOWER else min(own[UPPER],max(own[LOWER],level))
 
+    def _asking(self,action,*arguments):
+        """Run ``action``; a question the inverter refuses, or any request while it is busy, only pauses control.
+
+        It may work the next time, as after no answer. A limit that is refused stays a refusal.
+        """
+        try: action(*arguments)
+        except ModbusError as error:
+            if (error.exception_code is None
+                    or refused(error) and error._plugin_failure_context['stage'] in SocLimits.SETTINGS.values()): raise
+            raise ModbusReadError(
+                str(error),exception_code=error.exception_code,reason='invalid_response') from error
+
     @plugin_operation('apply')
     def _apply(self,command,states):
         if command.mode=='grid_charge': raise GridChargeUnavailable('Charging from the grid is not offered')
-        allowed={UPPER:floor(command.charge_w),
-                 LOWER:0 if command.mode=='block_discharge' else floor(command.discharge_w)}
+        charge,discharge=floor(command.charge_w),0 if command.mode=='block_discharge' else floor(command.discharge_w)
+        # That a vehicle waits for the battery shows only in this change; it would give up before the rest is over.
+        if self.charging and not charge: self.blocked_until[LOWER]=0
+        self.charging=charge>0
+        share=None
+        if command.min_soc is not None:
+            # Only a group tells it. Before the direction changes all storages get nothing; the share follows at once.
+            demand,before=command.net_demand_w,self.nothing
+            self.nothing=None if charge or discharge else (demand or 0)>0
+            if self.nothing not in (None,before): return
+            share=self._share(charge,discharge,demand)
 
         def wanted(own):
             look=self._look()
-            return {limit:self._word(limit,own,look) if self._blocked(limit,watts,look.flow(limit)) else own[limit]
-                    for limit,watts in allowed.items()}
-        self.limits.command(self._check,wanted)
+            allowed=share or {UPPER:(charge,look.flow(UPPER)),LOWER:(discharge,look.flow(LOWER))}
+            return {limit:self._word(limit,own,look) if self._blocked(limit,watts,flow) else own[limit]
+                    for limit,(watts,flow) in allowed.items()}
+        self._asking(self.limits.command,self._check,wanted)
 
     @plugin_operation('release')
     def _release(self,states):
         """Back to the user's limits; without a command of this plugin nothing is written."""
-        self.limits.give_back()
+        self._asking(self.limits.give_back)
 
 
 PLUGINS=(KacoModbus,)

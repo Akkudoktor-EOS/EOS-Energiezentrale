@@ -872,8 +872,8 @@ erst einschalten, wenn Ladestand und Leistungen mit der Anzeige des Geräts übe
 - Die AC-Leistung ist nur durch ein Dokument des Elektronik-Herstellers belegt. Den Hausverbrauch bitte
   mit der App vergleichen.
 - Mit zwei Akkus ist der Ladestand der Mittelwert beider und die Leistung ihre Summe. Meldet der zweite
-  Leistung oder Ladestand, aber keine Spannung, fehlen beide Werte, und das Plugin steuert solange nicht
-  (`telemetry_missing`).
+  Leistung oder Ladestand, aber keine Spannung, fehlen beide Werte, und die Steuerung pausiert solange
+  (`invalid_response`).
 
 **Steuerung** (`remote_control`)
 
@@ -908,6 +908,17 @@ Ladestandsgrenzen; die Eigenverbrauchsregelung bleibt beim Gerät.
   ändert; bei einer Teilgrenze sind das je Richtung in der Regel höchstens zwei Schreibvorgänge in
   30 Minuten. Eine Sperre zieht es erst nach, wenn sich der Ladestand um 2 % von der Grenze entfernt hat
   und der Akku in die gesperrte Richtung arbeitet.
+- **Hilfe des Speichers fürs E-Auto:** Solange der Speicher beim PV-Laden des Autos aushilft, sperrt ein
+  einzelner Speicher das Laden. Jeder Beginn und jedes Ende der Hilfe ändert dafür eine Grenze, bei
+  wechselnder Bewölkung also öfter. Hat eine Teilgrenze das Entladen gerade für 30 Minuten gesperrt, gibt das
+  Plugin es zu Beginn der Hilfe wieder frei. **Bekannte Grenze:** War das Laden schon vorher gesperrt, erkennt
+  es den Beginn nicht; dann bleibt das Entladen bis zum Ablauf der 30 Minuten gesperrt.
+- **Kurze Ausfälle:** Fehlen Ladestand, Akkuleistung, Betriebsart oder Grenzen, lehnt der Stick eine Abfrage
+  vor einem Befehl ab oder ist er ausgelastet (Modbus-Ausnahme 5 und 6), pausiert die Steuerung
+  (`invalid_response`). Danach macht sie von selbst weiter. Fehlen nur Betriebsart, Zustand, Seriennummer oder Grenzen, während
+  Ladestand und Akkuleistung ankommen, schaltet sie sich nach 30 Minuten aus und stellt die eigenen Grenzen
+  zurück. Lehnt der Stick das Schreiben einer Grenze ab, schaltet sie sich sofort aus. Betrifft das die
+  Hilfe fürs E-Auto, endet nur diese Hilfe, und nach 15 Minuten folgt der nächste Versuch.
 - Zeigt das Gerät nach fünf Minuten noch einen früheren Wert, schreibt das Plugin den aktuellen erneut,
   höchstens dreimal: eine Sperre nur mit dem nächsten Befehl, die eigenen Grenzen von selbst. Danach
   meldet es `settings_unconfirmed`. Solange es sperrt, versucht es das alle 6 Stunden wieder, nach dem
@@ -932,13 +943,19 @@ Ladestandsgrenzen; die Eigenverbrauchsregelung bleibt beim Gerät.
 - Bei 0 % Ladestand und einer eigenen unteren Grenze von 0 % sperrt das Plugin das Laden nicht
   (`limit_not_returnable`): Eine obere Grenze von 0 könnte es nicht von einer leeren Antwort unterscheiden.
 - Meldet der Wechselrichter eine Störung (Register 1308, Funktion 4), sendet das Plugin keine neuen
-  Befehle und meldet `storage_fault`. Danach macht die Steuerung von selbst weiter. Das Register ist nur
+  Befehle und meldet `storage_fault`. Danach macht die Steuerung von selbst weiter; dauert die Störung
+  länger als 30 Minuten, schaltet sie sich aus. Das Register ist nur
   durch das Dokument des Elektronik-Herstellers belegt; kennt der Stick es nicht, entfällt die Prüfung. Hat
   das Gerät seinen Zustand schon einmal gemeldet und fehlt er dann fünf Minuten lang, sendet das Plugin
   ebenfalls keine neuen Befehle (`invalid_response`).
 - Beim Ruhen können beide Grenzen gleich sein. Wie sich das Gerät genau dann verhält, ist nicht belegt.
-- Spitzenkappung und Speichergruppen arbeiten mit wechselnden Teilgrenzen. Sie sind mit diesem Gerät nur
-  eingeschränkt sinnvoll, weil eine Richtung dann oft gesperrt ist.
+- **Speichergruppen:** Jeder Wechselrichter regelt weiter selbst und sperrt nur eine Richtung, die der Plan
+  nicht erlaubt. Beim Eigenverbrauch mit voller Leistung ändert das Plugin deshalb keine Grenze. Eine
+  Entladegrenze der Gruppe vergleicht es je Gerät mit dessen Anteil am Verbrauch; ist der um mehr als 300 W
+  größer, sperrt es das Entladen für 30 Minuten. **Bekannte Grenze:** Eine Ladegrenze über 0 W hält es in der
+  Gruppe nicht ein, denn die Gruppe nennt keinem Gerät seinen Anteil am Überschuss.
+- Spitzenkappung arbeitet mit wechselnden Teilgrenzen. Sie ist mit diesem Gerät nur eingeschränkt sinnvoll,
+  weil das Entladen dann oft gesperrt ist.
 
 Entladen ins Netz und eine Einspeisesperre bietet das Plugin nicht an.
 

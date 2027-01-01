@@ -261,8 +261,9 @@ wieder angenommen wird oder nicht mehr geplant ist; Beginn und Ende stehen im Lo
 
 Ist ein Gerät während der Steuerung nicht erreichbar (auch Modbus-Ausnahme 10 oder 11
 eines Gateways wie des Victron GX, ein Gerätename wie `wechselrichter.local`, den das
-Netzwerk gerade nicht findet, oder ein ausgelasteter Sungrow WiNet-S, der anhaltend mit Ausnahme 4 oder nur mit Nullen antwortet),
-erscheint statt `runtime`
+Netzwerk gerade nicht findet, ein ausgelasteter Sungrow WiNet-S, der anhaltend mit Ausnahme 4 oder
+nur mit Nullen antwortet, oder ein KACO NH3, der eine Abfrage ablehnt, ausgelastet ist oder keinen
+Akkuzustand nennt), erscheint statt `runtime`
 die Warnung `control_resume`: Die Steuerung ist pausiert und wird jede Minute
 wieder aufgenommen. Gelingt ein Regelzyklus, wird `control_resume` als behoben
 protokolliert. Nach 30 Minuten ohne Verbindung wird daraus der Fehler `runtime`,
@@ -637,8 +638,9 @@ meanwhile, for at most 15 minutes.
 
 A device that cannot be reached during control (timeout, refused or dropped
 connection, Modbus gateway exception 10/11, a device name such as `inverter.local` that the
-network does not find at the moment, or a busy Sungrow WiNet-S that keeps answering with
-exception 4 or only zeros) raises the warning `control_resume` instead of `runtime`: control is
+network does not find at the moment, a busy Sungrow WiNet-S that keeps answering with exception 4
+or only zeros, or a KACO NH3 that refuses a question, is busy or tells no battery state)
+raises the warning `control_resume` instead of `runtime`: control is
 paused, not stored as switched off, and taken back every minute once readings and
 an EOS plan are valid. After 30 minutes it becomes the `runtime` error and control
 stays off. Refusals and wrong confirmations of a device still switch control off.
