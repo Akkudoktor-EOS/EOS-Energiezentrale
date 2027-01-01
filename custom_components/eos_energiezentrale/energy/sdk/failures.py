@@ -22,7 +22,9 @@ TRANSPORT_REASONS = frozenset({'rejected', 'not_acknowledged', 'readback_mismatc
 # (ModbusError.reason of a plugin's precondition check). Retrying at once does not help.
 DEVICE_STATE_REASONS = frozenset({'device_identity', 'telemetry_missing', 'storage_mode', 'forcible_foreign',
                                   'power_limits_invalid', 'remote_block_unreadable', 'ess_service_missing',
-                                  'limit_unit_missing', 'limit_range_unsuitable'})
+                                  'limit_unit_missing', 'limit_range_unsuitable', 'protocol_unsupported'})
+# Those of them that already refuse the read; the source diagnostics of the panel name them.
+READ_REASONS = frozenset({'device_identity', 'protocol_unsupported'})
 # Those that can end on their own, e.g. a service of the device that starts late: control
 # pauses with the cause as its notice and checks again, as for an unreachable device.
 AWAITED_REASONS = frozenset({'ess_service_missing'})
