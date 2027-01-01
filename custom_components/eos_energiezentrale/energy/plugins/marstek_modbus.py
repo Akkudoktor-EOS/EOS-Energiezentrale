@@ -662,8 +662,9 @@ class MarstekModbus(BatteryDriver):
             return limit is not None and watts>limit+(EFFECT_MARGIN_W if limit else IDLE_W)
         if ac is None: return self.limits.watch(None)
         # Whether the limits also count for the own PV inputs is not documented: those are left out.
-        excess=beyond(MAX_CHARGE,-ac) or power is not None and beyond(MAX_DISCHARGE,power)
-        self.limits.watch(None if power is None and not excess else excess)
+        charges=beyond(MAX_CHARGE,-ac)
+        excess=charges or power is not None and beyond(MAX_DISCHARGE,power)
+        self.limits.watch(None if power is None and not excess else excess,ac if charges else power)
 
     # Commands
 

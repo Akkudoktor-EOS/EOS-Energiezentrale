@@ -785,6 +785,39 @@ def test_a_limit_without_effect_is_sent_once_more_and_then_reported(model, ac, s
         refused(lambda: rig.wait(90, command), 'readback_mismatch')
 
 
+# Seen on an inverter of another maker: the battery power comes down by 8 W/s.
+SLOW = [('venus_e3', FREE, BatteryCommand('limits', 700, 700), 2400), ('venus_e3', FREE, REST, -2400),
+        ('venus_e3', CHARGE, REST, -2400), ('venus_d', FREE, BatteryCommand('limits', 700, 700), 2100),
+        ('venus_d', FREE, REST, -2100)]
+
+
+@pytest.mark.parametrize('model,before,command,start', SLOW)
+def test_a_battery_that_comes_down_slowly_follows_the_limit(model, before, command, start):
+    with controlled(model, battery_max_charge_w=2200, battery_max_discharge_w=2200, solar=300) as rig:
+        rig.send(before)
+        written = rig.send(command)
+        for second in range(0, 320, 10):
+            rest = max(0, abs(start) - 8 * second)
+            rig.server.forced = rest if start > 0 else -rest
+            rig.wait(10, command, step=10)
+        # Nothing is sent once more.
+        assert rig.server.forced == 0 and written and rig.server.writes == written
+
+
+@pytest.mark.parametrize('model,before,command,power', SLOW)
+def test_a_battery_whose_power_only_goes_up_and_down_ignores_the_limit(model, before, command, power):
+    with controlled(model, battery_max_charge_w=2200, battery_max_discharge_w=2200, solar=300) as rig:
+        rig.send(before)
+        rig.send(command)
+        begin = rig.server.now
+        with pytest.raises(ModbusError) as failure:
+            for turn in range(60):
+                rig.server.forced = power + (200 if turn % 2 else -200)
+                rig.wait(10, command, step=10)
+        assert failure.value.reason == 'readback_mismatch'
+        assert rig.server.now - begin <= kept_settings.EFFECT_S + 20
+
+
 @pytest.mark.parametrize('model', ['venus_e3', 'venus_d'])
 @pytest.mark.parametrize('power,reported', [(101, True), (-101, True), (100, False), (-100, False)])
 def test_a_block_without_effect_is_noticed_with_a_small_power_as_well(model, power, reported):

@@ -943,6 +943,7 @@ Der Speicher regelt weiter selbst auf Eigenverbrauch, das Plugin setzt ihm nur G
   stellt es trotzdem ein.
 - **Wirkung:** Liegt die Akkuleistung 75 s lang mehr als 300 W über der Grenze (bei einer Grenze von 0 W mehr als
   100 W), sendet das Plugin sie noch einmal, nach 150 s schaltet sich die Steuerung ab (`readback_mismatch`).
+  Solange die Leistung sinkt (um je 500 W), wartet das Plugin weiter.
 - **Leere Antworten:** Manche Geräte antworten zeitweise mit lauter Nullen. Das Plugin liest daraus erst nach 2 Minuten
   0 W oder den Modus „manuell“, auch wenn nur der Modus so aussieht. Bis dahin schreibt es nichts, und die Steuerung
   pausiert.
