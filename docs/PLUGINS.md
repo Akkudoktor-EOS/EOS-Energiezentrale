@@ -757,7 +757,7 @@ Lade- und Entladestrom des Akkus:
 - **Dass die Stromgrenzen wirken, belegt bisher nur der Bericht eines Nutzers.** Ob sie wirken,
   prüft das Plugin an der Akkuleistung: Liegt sie länger mehr als 300 W darüber, sendet es die
   Grenzen nach 75 s noch einmal. Hilft das nicht, schaltet sich die Steuerung nach drei Minuten mit
-  `readback_mismatch` ab.
+  `readback_mismatch` ab. Solange die Leistung sinkt (um je 500 W), wartet das Plugin weiter.
 - **Entladen lässt sich nicht ganz sperren.** 0,5 A ist der kleinste Wert, den ein Nutzer
   eingesetzt hat. Bei 400 V bleiben rund 200 W möglich, in zehn Stunden also bis zu 2 kWh. Auch
   das Laden sinkt nicht darunter.
@@ -850,8 +850,9 @@ Lade- und Entladestrom des Akkus:
 - Es beginnt nur, wenn der Wechselrichter einspeist (Zustand 13), den Netzbetrieb ausdrücklich meldet und
   der Akku bereit ist. Im Zustand 6, der nachts vorkommt, ignorierte ein Gerät die Vorgabe.
 - Das Plugin beendet den Versuch als Fehlschlag, wenn der Akku 180 s lang nicht lädt (unterhalb der
-  oberen Ladestandsgrenze) oder 150 s lang deutlich stärker als vorgegeben. Ebenso, wenn der
-  Wechselrichter den Zustand 13 verlässt oder einen Befehl auch nach Wiederholung nicht übernimmt.
+  oberen Ladestandsgrenze) oder 150 s lang deutlich stärker als vorgegeben, ohne dass die Leistung sinkt
+  (um je 500 W). Ebenso, wenn der Wechselrichter den Zustand 13 verlässt oder einen Befehl auch nach
+  Wiederholung nicht übernimmt.
 - Danach hält die Steuerung den Ladestand und meldet das. Das Plugin versucht es nach 15 Minuten
   erneut, nach drei Fehlschlägen in Folge alle sechs Stunden: In Bereitschaft mit leerem Akku lädt das Gerät
   nicht, später wach schon.

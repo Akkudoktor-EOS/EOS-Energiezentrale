@@ -536,7 +536,7 @@ class RctPower(BatteryDriver):
             excess = any(limit is not None and power > limit * self.voltage / 1000 + EFFECT_MARGIN_W
                          for limit, power in ((limits.limit(CHARGE_CURRENT), watts),
                                               (limits.limit(DISCHARGE_CURRENT), -watts)))
-        limits.watch(excess)
+        limits.watch(excess, watts)
         self.idle_since = (self.idle_since or monotonic()) if idle else None
 
     # Before writing
