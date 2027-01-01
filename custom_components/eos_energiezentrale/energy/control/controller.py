@@ -2473,6 +2473,8 @@ class Controller:
                 phase, amps = box.phases, lowest
         else:
             self.candidate = None
+        if supported:
+            self.pv_support.used(amps is not None, clock)
         if amps is None:
             self.note_car_pause('below_minimum_power', box)
             if restricted and (box.enabled or current or self.phase_target is not None):

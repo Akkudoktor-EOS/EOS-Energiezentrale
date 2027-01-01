@@ -99,6 +99,10 @@ The vehicle only starts if the configured discharging power of the batteries is 
 battery refuses it, e.g. because it is too cold, the vehicle pauses and control keeps running; the next attempt
 follows after 15 minutes.
 
+The same applies when the vehicle may not charge for 60 s despite the support, e.g. because the grid import limit is
+too small: the vehicle may draw from the grid until the battery follows, so limit and PV surplus together must be
+100 W above its minimum power. The battery then charges again.
+
 The goal is a grid power of 0 W. Delays in measuring and controlling can briefly cause grid import. More than
 100 W of grid import for 10 seconds stops the support as a safety stop. Missing measurements, unconfirmed device
 commands or insufficient battery power are likewise not bridged by the PV deficit waiting time. A battery without

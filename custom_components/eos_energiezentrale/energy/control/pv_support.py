@@ -1,8 +1,11 @@
 """Debounced battery assistance for a PV session below minimum EV power."""
 
 
-# The storage refused to support a vehicle, e.g. because it is too cold: only after this time is it asked again.
+# The storage refused to support a vehicle, e.g. because it is too cold, or the vehicle could not be released:
+# only after this time is it asked again.
 REFUSED_WAIT_S = 900
+# So long the support waits for a vehicle that cannot be released; late readings alone take less.
+UNUSED_S = 60
 
 
 class PVSupport:
@@ -11,20 +14,32 @@ class PVSupport:
         self.reset()
 
     def reset(self):
-        self.since = self.last = self.import_since = self.deficit_since = None
+        self.since = self.last = self.import_since = self.deficit_since = self.unused_since = None
         self.active = False
         self.session = False
         self.required_w = 0
         self.policy = None
 
     def refuse(self, clock):
-        """End the support because the storage refused it; the next update stops the vehicle.
+        """End the support because it does not work; the next update stops the vehicle.
 
         New settings of the user end the wait early.
         """
         self.active = False
         self.required_w = 0
         self.refused_until, self.refused_policy = clock+REFUSED_WAIT_S, self.policy
+
+    def used(self, released, clock):
+        """Whether the vehicle is released with the active support.
+
+        When it cannot be, e.g. because of the import limit, the support only keeps the storage from charging.
+        """
+        if released:
+            self.unused_since = None
+            return
+        self.unused_since = clock if self.unused_since is None else self.unused_since
+        if clock-self.unused_since >= UNUSED_S:
+            self.refuse(clock)
 
     def update(self, *, enabled, eligible, soc, floor, wait, clock, surplus,
                minimum, required, capacity, grid, threshold, pv_balance, running):

@@ -110,6 +110,11 @@ Das Auto startet nur, wenn die eingestellte Entladeleistung der Speicher für di
 reicht. Lehnt der Speicher sie ab, z. B. weil er zu kalt ist, pausiert das Auto und die Steuerung
 läuft weiter; der nächste Versuch folgt nach 15 Minuten.
 
+Dasselbe gilt, wenn das Auto trotz Unterstützung 60 s lang nicht laden darf, z. B. weil die
+Netzbezugsgrenze zu klein ist: Bis der Speicher nachregelt, kann das Auto kurz aus dem Netz laden,
+deshalb müssen Grenze und PV-Überschuss zusammen 100 W über seiner Mindestleistung liegen. Der
+Speicher lädt dann wieder.
+
 Ziel ist eine Netzleistung von 0 W. Mess- und Stellverzögerungen können kurzzeitig
 Netzbezug verursachen. Mehr als 100 W Netzbezug über 10 Sekunden stoppt die
 Unterstützung als Sicherheitsstopp. Fehlende Messwerte, nicht bestätigte

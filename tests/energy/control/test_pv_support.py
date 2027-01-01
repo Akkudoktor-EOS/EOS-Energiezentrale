@@ -7,10 +7,10 @@ from unittest.mock import patch
 import pytest
 
 from custom_components.eos_energiezentrale.energy.sdk.contracts import (
-    BatteryDriver, BatteryFeatures, BatteryReading, PluginInfo, WallboxFeatures, WallboxReading,
+    BatteryCommand, BatteryDriver, BatteryFeatures, BatteryReading, PluginInfo, WallboxFeatures, WallboxReading,
 )
 from custom_components.eos_energiezentrale.energy.control.controller import COMMAND_RETRY_S
-from custom_components.eos_energiezentrale.energy.control.pv_support import PVSupport, REFUSED_WAIT_S
+from custom_components.eos_energiezentrale.energy.control.pv_support import PVSupport, REFUSED_WAIT_S, UNUSED_S
 from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_tcp import ModbusError
 from custom_components.eos_energiezentrale.energy.control.settings import daily_settings
 from helpers.common import NOW, instruction
@@ -600,3 +600,78 @@ def test_a_fleet_ends_the_support_of_the_vehicle_instead_of_control():
         assert app.armed and all(value==0 for value in app.targets.values())
     finally:
         fixture.doCleanups()
+
+
+class Plant:
+    """PV surplus, storage and vehicle in cycles of ten seconds; both follow the last command."""
+
+    def __init__(self,control,limit,phases=1):
+        control.config.options.update(grid_limit_w=limit,battery_discharge_w=5000)
+        self.control,self.phases,self.second=control,phases,0
+        self.storage,self.amps=BatteryCommand('limits',5000,5000),0
+        control.plan=lambda generated=NOW:{'generated_at':generated.isoformat(),'instructions':[
+            instruction(NOW-timedelta(minutes=5),'SELF_CONSUMPTION'),
+            {**instruction(NOW-timedelta(minutes=5),'IDLE'),'resource_id':'ev1'}]}
+        control.battery.apply.side_effect=lambda command,_states:setattr(self,'storage',command)
+        control.box.charge.side_effect=lambda amps,_box:setattr(self,'amps',amps)
+        control.box.pause.side_effect=lambda _box:setattr(self,'amps',0)
+
+    def run(self,cycles,surplus):
+        """(vehicle W, storage charging W, grid W) of every cycle."""
+        seen=[]
+        for _ in range(cycles):
+            car=self.amps*230*self.phases
+            charge=min(self.storage.charge_w,max(0,surplus-car))
+            discharge=min(self.storage.discharge_w,max(0,car-surplus))
+            grid=car+charge-surplus-discharge
+            sample(self.control,self.second,grid=grid,watts=car,charge=charge,discharge=discharge,
+                   enabled=self.amps>0,phases=self.phases,amps=self.amps or 6)
+            seen.append((car,charge,grid))
+            self.second+=10
+        return seen
+
+
+@pytest.mark.parametrize('limit,starts',[(3700,False),(3739,False),(3740,True)])
+def test_an_import_limit_that_keeps_the_vehicle_from_starting_gives_the_surplus_to_the_storage(control,limit,starts):
+    seen=Plant(control,limit,phases=3).run(60,500)
+    assert seen[-1]==((4140,0,0) if starts else (0,500,0))
+    assert control.app.pv_support.active is starts
+    # Only while the support waited for the vehicle the surplus went to the grid.
+    assert sum(grid<0 for _,_,grid in seen)==(1 if starts else UNUSED_S//10)
+
+
+def test_after_a_support_without_a_start_the_storage_is_asked_again_only_later(control):
+    plant=Plant(control,3700,phases=3)
+    plant.run(60,500)
+    control.config.options['grid_limit_w']=11000
+    seen=plant.run(60,500)
+    started=next(index for index,(car,_,_) in enumerate(seen) if car)
+    assert REFUSED_WAIT_S<=600+started*10-60-UNUSED_S<=REFUSED_WAIT_S+100
+    assert all(charge==500 for _,charge,_ in seen[:started-1])
+
+
+def test_the_wait_for_the_vehicle_begins_anew_with_every_release(control):
+    plant=Plant(control,3700,phases=3)
+    plant.run(6+UNUSED_S//10-1,500)
+    control.config.options['grid_limit_w']=11000
+    assert plant.run(5,500)[-1]==(4140,0,0)
+    # Less import than the margin: the vehicle stops for a moment, and the support goes on waiting for it.
+    control.config.options['grid_limit_w']=50
+    assert plant.run(3,500)[-1][0]==0 and control.app.pv_support.active
+    control.config.options['grid_limit_w']=11000
+    assert plant.run(3,500)[-1]==(4140,0,0)
+
+
+def test_the_wait_for_the_vehicle_begins_anew_with_every_support():
+    support=PVSupport()
+    support.used(False,0)
+    support.reset()
+    support.used(False,UNUSED_S)
+    assert support.refused_until is None
+    support.used(False,2*UNUSED_S)
+    assert support.refused_until==2*UNUSED_S+REFUSED_WAIT_S
+
+
+def test_a_switched_socket_that_needs_more_than_the_support_gives_does_not_block_the_storage(control):
+    control.box.features=WallboxFeatures(phase_switching=False,fixed_current=True)
+    assert Plant(control,11000).run(60,500)[-1]==(0,500,0)
