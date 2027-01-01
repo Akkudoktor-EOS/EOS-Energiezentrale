@@ -172,10 +172,13 @@ def mtec(registers=None, *, solar=3000, house=500, **options):
         thread = Thread(target=server.serve_forever, kwargs={'poll_interval': .01}, daemon=True)
         thread.start()
         values = {'host': '127.0.0.1', 'port': server.server_address[1], **options}
-        driver = BATTERY_DRIVERS['mtec_modbus'](None, values)
         try:
-            yield driver, server
+            driver = BATTERY_DRIVERS['mtec_modbus'](None, values)
+            try:
+                yield driver, server
+            finally:
+                driver.client.close()
         finally:
-            driver.client.close()
+            # Also when the plugin refuses the options: a server left running keeps ports of later tests open.
             server.shutdown()
             thread.join(timeout=2)
