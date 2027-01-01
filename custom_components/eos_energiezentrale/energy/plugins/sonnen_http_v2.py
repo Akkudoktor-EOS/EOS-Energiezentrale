@@ -29,6 +29,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import ProxyHandler, Request, build_opener
 
+from ._transport.falling import Falling
 from ._transport.kept_settings import KeptSettings
 from ._transport.modbus_device import supply_alone
 from ._transport.modbus_tcp import checked_host
@@ -75,15 +76,16 @@ ABOVE = .1
 FLOW_MARGIN_W = 50
 # Rest because of a limit lasts at least this long, so that it does not flap with the house load.
 REST_MIN_S = 60
-# A vehicle that is supported draws power some time after its release and control then waits 10 s for the battery. A
+# A vehicle that is supported draws power some time after its release and control then waits 30 s for the battery. A
 # rest would run out too late for that: this long after a support none begins while PV gives more than the house needs.
 SUPPORT_S = 300
 # The reserve is a stored setting: it is filled again only this long after it was given back. A setpoint of 0 W
 # blocks the discharge until then.
 RESERVE_PAUSE_S = 900
 # A battery that refills its reserve from the grid may do so this long; one that does not follow a setpoint has failed
-# after the second time. The effect of the reserve is watched by ``KeptSettings``.
-EFFECT_W, REFILL_S, EFFECT_S = 300, 60, 120
+# after the second time. Both begin anew while its power comes down, which by 8 W/s takes 63 s for ``FALL_W``. The
+# effect of the reserve is watched by ``KeptSettings``.
+EFFECT_W, REFILL_S, EFFECT_S = 300, 75, 120
 # A charge without effect is given up and tried again later, after some in a row much later: the battery may be too
 # cold. A nearly full one takes little power.
 START_S, IDLE_W, FULL_SOC = 60, 100, 98
@@ -327,8 +329,8 @@ class SonnenHTTPv2(BatteryDriver):
         self.refills = False
         # What has been noted in the log.
         self.noted = set()
-        # Since when the battery does not follow, as (kind, time).
-        self.deviation = None
+        # Since when the battery does not follow, as (kind, time), or since its power has last come down.
+        self.deviation, self.falling = None, Falling()
         self.retry_at, self.failures = 0, 0
         self._source_problems = {}
 
@@ -476,7 +478,8 @@ class SonnenHTTPv2(BatteryDriver):
 
     def _watch(self, battery, soc):
         """Note since when the battery power (positive: charging) does not follow the command."""
-        self.limits.watch(None if battery is None else self.state == 'block' and battery <= -EFFECT_W)
+        self.limits.watch(None if battery is None else self.state == 'block' and battery <= -EFFECT_W,
+                          battery)
         if battery is None or self.state == 'block' and battery > 0 and self.need is None:
             return  # That does not tell whether it follows.
         kind = None
@@ -501,8 +504,9 @@ class SonnenHTTPv2(BatteryDriver):
                 kind = 'pv'  # That costs nothing, and an owner reports it of a 10 performance.
         if kind is None:
             self.deviation = None
-        elif self.deviation is None or self.deviation[0] != kind:
+        elif self.deviation is None or self.deviation[0] != kind or kind != 'idle' and self.falling.goes_on(battery):
             self.deviation = (kind, monotonic())
+            self.falling.start(battery)
         if self._deviates('manual', EFFECT_S):
             self._note('charges_in_manual_mode', 'the battery charges with %d W and goes on until somebody ends that '
                        'at the device', battery)

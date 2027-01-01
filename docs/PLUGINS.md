@@ -1416,12 +1416,14 @@ würde: Braucht das Haus mehr, entlädt er nicht, und liefert PV mehr Überschus
   Betriebsart „Manuell“, gilt der Sollwert unbegrenzt, und das Plugin sendet keinen anderen. Die Freigabe
   schlägt dann mit `automatic_mode_off` fehl, bis der Akku 35 s lang nicht mehr lädt: Bitte die
   Betriebsart am Gerät zurückstellen.
-- Füllt das Gerät die Reserve 60 s lang mit mindestens 300 W aus dem Netz auf, auch neben PV, stellt das
-  Plugin sie zurück und sperrt das Entladen nur noch mit Sollwerten (`reserve_refills` im Log).
+- Füllt das Gerät die Reserve 75 s lang mit mindestens 300 W aus dem Netz auf, auch neben PV, stellt das
+  Plugin sie zurück und sperrt das Entladen nur noch mit Sollwerten (`reserve_refills` im Log). Sinkt die
+  Leistung dabei, etwa nach dem Ende eines Netzladens, wartet das Plugin weiter.
 - Ob ein Befehl wirkt, prüft das Plugin an der Akkuleistung. Entlädt der Akku trotz Sperre mit mehr als
   300 W, sendet es nach 75 s erneut und meldet nach 150 s `readback_mismatch`. Dann füllt es die Reserve
   nicht mehr, sondern stellt nur noch die eigene wieder ein. Dasselbe meldet es, wenn der Akku 120 s lang
   mehr als 10 % und 100 W über dem Sollwert lädt oder trotz Ruhen mit mindestens 300 W lädt oder entlädt.
+  Solange die Leistung sinkt (um je 500 W), wartet das Plugin weiter.
   Kommt das Laden aus PV-Überschuss, meldet es nur `pv_charges_on` im Log.
 - Lädt der Akku beim Netzladen 60 s lang nicht, etwa weil er zu kalt ist, beendet das Plugin den Versuch.
   Ab 98 % Ladestand gilt das nur, wenn er dabei entlädt. Danach hält die Steuerung den Ladestand und
@@ -1437,9 +1439,9 @@ würde: Braucht das Haus mehr, entlädt er nicht, und liefert PV mehr Überschus
   erfährt es nicht.
 - **Auto mit Akku-Unterstützung:** Braucht ein Auto Leistung aus dem Akku, wiederholt das Plugin den Sollwert
   von 0 W nicht mehr. Der letzte gilt am Gerät noch bis zu 30 s; zieht das Auto schon in dieser Zeit Strom,
-  kann die Regelung es einmal stoppen und neu starten. Bis fünf Minuten nach dem letzten solchen Befehl hält
-  das Plugin keine Ladegrenze ein, auch keine von 0 W, damit der Akku bereit ist, wenn das Auto zu laden
-  beginnt.
+  kann die Regelung es einmal stoppen; es startet dann erst nach 15 Minuten neu. Bis fünf Minuten nach dem
+  letzten solchen Befehl hält das Plugin keine Ladegrenze ein, auch keine von 0 W, damit der Akku bereit
+  ist, wenn das Auto zu laden beginnt.
 - Spitzenkappung arbeitet mit wechselnden Teilgrenzen. Sie ist mit diesem Gerät nur eingeschränkt sinnvoll,
   weil es dann oft ruht.
 

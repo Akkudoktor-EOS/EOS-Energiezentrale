@@ -525,7 +525,7 @@ def test_a_full_battery_need_not_rest_to_take_no_more():
 @pytest.mark.parametrize('delay', [0, 15, 40])
 @pytest.mark.parametrize('limit', [4600, 3000])
 def test_a_vehicle_gets_its_support_without_a_rest_in_between(before, delay, limit):
-    """Control ends the support when more than 100 W come from the grid for 10 s."""
+    """Control ends the support when more than 100 W come from the grid for 30 s."""
     support = BatteryCommand('limits', 0, limit, required_discharge_w=580)
     with controlled(house=300, solar=1100) as (driver, server, advance):
         imported = []
@@ -1304,6 +1304,57 @@ def test_a_reduction_that_is_not_carried_out_is_reported(before, command, power)
         with pytest.raises(plugin.SonnenError) as caught:
             advance(10, command)
         assert caught.value.reason == 'readback_mismatch'
+
+
+# Seen on an inverter of another maker: the battery power comes down by 8 W/s.
+@pytest.mark.parametrize('before, command, start, end', [
+    (CHARGE, BatteryCommand('grid_charge', 1000), 4600, 1000), (CHARGE, REST, 4600, 0), (FREE, REST, -4600, 0),
+    (CHARGE, HOLD, 4600, 0), (FREE, HOLD, -4600, 0)])
+def test_a_battery_that_comes_down_slowly_follows_the_command(before, command, start, end, caplog):
+    with controlled() as (driver, server, advance):
+        advance(20, before)
+        for second in range(0, 600, 10):
+            rest = max(end, abs(start) - 8*second)
+            server.stuck = rest if start > 0 else -rest
+            advance(10, command)
+        assert abs(server.battery) == end and not caplog.text
+        # The reserve goes on blocking the discharge, and is not filled once more.
+        assert server.writes.count(('reserve', 100)) == (command is HOLD) and server.reserve == (
+            100 if command is HOLD else 5)
+
+
+@pytest.mark.parametrize('before, command, power', [
+    (CHARGE, BatteryCommand('grid_charge', 1000), 3000), (CHARGE, REST, 3000), (FREE, REST, -3000),
+    (FREE, HOLD, -3000)])
+def test_a_battery_whose_power_only_goes_up_and_down_does_not_follow_the_command(before, command, power):
+    with controlled() as (driver, server, advance):
+        advance(20, before)
+        begin = server.clock
+        with pytest.raises(plugin.SonnenError) as caught:
+            for turn in range(60):
+                server.stuck = power + (200 if turn % 2 else -200)
+                advance(10, command)
+        assert caught.value.reason == 'readback_mismatch'
+        assert server.clock-begin <= (EFFECT_S if command is HOLD else plugin.EFFECT_S)+20
+
+
+def test_a_reserve_that_fills_with_a_power_that_goes_up_and_down_is_given_back_in_time(caplog):
+    with controlled() as (driver, server, advance):
+        advance(20, HOLD)
+        for turn in range(plugin.REFILL_S//10 + 1):
+            assert 'reserve_refills' not in caplog.text
+            server.stuck = 2000 + (200 if turn % 2 else -200)
+            advance(10, HOLD)
+        assert 'reserve_refills' in caplog.text and server.reserve == 5
+
+
+def test_a_charge_from_pv_or_in_manual_mode_that_slowly_ends_is_not_noted(caplog):
+    for site, command in (({'house': 500, 'solar': 6000}, REST), ({'mode': 1}, None)):
+        with controlled(**site) as (driver, server, advance):
+            for second in range(0, 600, 10):
+                server.stuck = max(0, 4600 - 8*second)
+                advance(10, command)
+    assert not caplog.text
 
 
 @pytest.mark.parametrize('command', [REST, BatteryCommand('limits', 0, 4600), BatteryCommand('limits', 1000, 4600),
