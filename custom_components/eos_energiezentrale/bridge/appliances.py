@@ -521,8 +521,9 @@ class ApplianceService:
         def send():
             eos, now = self.app.config.eos, datetime.now(timezone.utc)
             eos.set_home_appliances(owned, desired)
-            for name, start in due.items():
-                eos.put_measurement(name + '.run_started_at', start.timestamp(), now)
+            if due:
+                # EOS knows these keys: the appliances are confirmed in its configuration just above.
+                eos.put_measurements({name + '.run_started_at': start.timestamp() for name, start in due.items()}, now)
         try:
             async with coordinator.work_lock:
                 if coordinator.closing:

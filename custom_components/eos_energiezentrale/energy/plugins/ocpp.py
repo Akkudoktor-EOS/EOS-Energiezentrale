@@ -39,6 +39,9 @@ class OCPPWallbox(WallboxDriver):
 
     def __init__(self, ha, params):
         self.settings = values = parameters(self.configuration, params)
+        # First: its field is always visible, those checked below may be in a folded section.
+        if values['password'] and not 16 <= len(values['password']) <= 200:
+            raise PluginParameterError('OCPP password must contain 16 to 200 characters', 'password')
         try:
             address = ipaddress.ip_address(values['bind_address'])
             if address.version != 4:
@@ -56,8 +59,6 @@ class OCPPWallbox(WallboxDriver):
                 raise PluginParameterError('Invalid OCPP identifier', field)
         if bool(values['tls_cert']) != bool(values['tls_key']):
             raise PluginParameterError('Configure both OCPP TLS certificate and key', 'tls_cert')
-        if values['password'] and not 16 <= len(values['password']) <= 200:
-            raise PluginParameterError('OCPP password must contain 16 to 200 characters', 'password')
         if not values['password'] and not values['password_env']:
             raise PluginParameterError('Configure an OCPP password or environment variable', 'password')
         self.ids = dict.fromkeys(('power','status','enable','current','phases'), '')

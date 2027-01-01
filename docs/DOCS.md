@@ -3,7 +3,7 @@
 ## EOS-Verbindung
 
 Die Basisadresse enthält nur Schema, Host und Port, zum Beispiel
-`http://homeassistant.local:8503`. Kein `/v1/config` anhängen.
+`http://homeassistant.local:8503`, beim Add-on `http://ec9bffb2-eos:8503`. Kein `/v1/config` anhängen.
 Die Verbindung wird bei der Einrichtung mit `GET /v1/config` geprüft.
 Ein Optimierungsplan darf beim Start noch fehlen; Live-Werte bleiben dann nutzbar.
 Ressourcen heißen standardmäßig `battery1` und `ev1` und müssen unterschiedlich sein.
@@ -75,8 +75,8 @@ schaltet das Plugin die PV-Einspeisung bei vollem Akku aus und wählt einen Zero
 Einzelheiten in [PLUGINS.md](PLUGINS.md#einspeisesperre).
 
 Nicht abgedeckt: ein Preis- oder Einspeisemodell (nur die eingestellten Arbeitsmodi), eine Regel
-„nur mit frischem Ladestand über dem Minimum entladen“ (ohne Plan oder bei veraltetem Ladestand
-gibt der Kern den Speicher an die Automatik zurück) und eine Korrektur der Uhr des Wechselrichters
+„nur mit frischem Ladestand über dem Minimum entladen“ (ohne Plan oder bei unbekanntem
+Ladestand arbeitet der Speicher im [Ausfallschutz](#ladestand-halten-und-ausfallschutz-des-speichers)) und eine Korrektur der Uhr des Wechselrichters
 (nur der Abstand `window_margin_min` an der Fenstergrenze).
 
 ## Regelung
@@ -142,12 +142,18 @@ Grund (EOS nicht erreichbar, kein gültiger Plan, Ladestand unbekannt), das Prot
 Änderung. Der Ausfallschutz wechselt nur mit seiner Ursache; solange sie besteht, bleibt der
 Befehl gleich. Ausschalten der Speicherregelung gibt den Speicher weiterhin ganz zurück.
 
+Ein Plan, den EOS ohne den Ladestand des Speichers gerechnet hat, obwohl die Regelung ihn
+kennt, wird nicht übernommen. Der letzte gültige Plan läuft bis zu seinem Ablauf weiter, danach
+greift der Ausfallschutz.
+
 ## Netzbezugsgrenze
 
 `grid_limit_w` begrenzt den gesamten Netzbezug. Fahrzeuge und das Netzladen des Speichers
 teilen sich die Grenze. EOS kennt sie nicht und plant das Netzladen weiter mit voller
 Leistung; die Energiezentrale kürzt den Befehl auf das, was die übrigen Lasten übrig lassen.
-Ohne frischen Netzmesswert wird der Speicher nicht aus dem Netz geladen.
+Bleibt für das Netzladen nichts übrig, hält der Speicher: Er entlädt nicht, PV darf ihn aber weiter
+laden, wie EOS es plant. Fehlt während einer geplanten Netzladung ein frischer Messwert von Netz oder
+Speicher, wird der Speicher gar nicht geladen, auch nicht aus PV.
 
 Geräte und Netzzähler melden zu verschiedenen Zeiten. Kurz nach einem Befehl kann das Gerät
 schon die neue Leistung zeigen und der Zähler noch die alte, oder umgekehrt. Damit dieselbe
@@ -171,7 +177,7 @@ Für Fahrzeuge gilt dasselbe mit dem freigegebenen Ladestrom; ein Befehl, der we
 Lesefehlers nicht gesendet wurde (`DeviceReadError`), reserviert nichts; startet ein Plugin ein Fahrzeug
 neu (`WallboxDriver.restarts`, siehe [PLUGINS.md](PLUGINS.md)), zählt das wie eine neue Freigabe.
 
-Haushaltsgeräte mit automatischem Start (siehe [README.md](../README.md), auch mit Programmauswahl wie bei
+Haushaltsgeräte mit automatischem Start (siehe [Geräte](de/devices.md#haushaltsgeräte-anlegen-und-einplanen), auch mit Programmauswahl wie bei
 Home Connect, die zusätzlich auf Fernstart und Bereitschaft des Geräts wartet und es auf Wunsch einmal je Start
 einschaltet) starten nur, wenn ihre
 mittlere Leistung noch in die Grenze passt. Wartet ein Start oder ist ein gestartetes Gerät noch
@@ -191,15 +197,17 @@ mehrere Schreibzugriffe. Deshalb gilt eine Hysterese (`energy/model/domain.py`):
 - Außerdem muss die Erhöhung mindestens 500 W betragen, oder danach müssen noch mindestens
   500 W bis zur Grenze frei bleiben (`GRID_CHARGE_STEP_W`).
 
-Bei 20 s Regelintervall, 5 kW geplantem Netzladen knapp über der freien Leistung und einer
+Der Speicher wird in jedem Zyklus (alle 5 s) geregelt, das Regelintervall bremst nur die Wallbox.
+Bei 5 kW geplantem Netzladen knapp über der freien Leistung und einer
 gleichverteilt um ±300 W (±800 W) schwankenden Hauslast ändert sich die Ladeleistung so etwa
-23-mal (26-mal) pro Stunde statt etwa 45-mal (110-mal) ohne Haltezeit. Dafür bleibt nach
+33-mal (37-mal) pro Stunde statt etwa 195-mal (450-mal) ohne Haltezeit. Dafür bleibt nach
 einer Kürzung bis zu 5 Minuten Ladeleistung ungenutzt.
 
 Für Fahrzeuge beim Schnell- und Planladen gilt dieselbe Haltezeit (`vehicle_within_import_limit`):
 Kürzen, Stoppen und der Wechsel auf eine Phase wirken sofort. Hat die Grenze die Ladeleistung
 verändert, folgen Erhöhung und Neustart frühestens 300 s später und bleiben 300 W unter der Grenze
-(`VEHICLE_IMPORT_MARGIN_W`). Hat sie auf eine Phase gekürzt, kommen drei Phasen beim Schnell- und
+(`VEHICLE_IMPORT_MARGIN_W`). Der Abstand gilt nur zur Netzbezugsgrenze: Ist genug Leistung frei, lädt
+das Auto wieder mit voller Leistung. Hat die Grenze auf eine Phase gekürzt, kommen drei Phasen beim Schnell- und
 Planladen frühestens nach 15 Minuten zurück (`THREE_PHASES_HOLD_S`), weil jeder Wechsel das Laden
 unterbricht. Bei im Mittel 4,5 kW freier Leistung, 4,14 kW dreiphasiger Mindestleistung und einer um
 ±800 W schwankenden Hauslast startet die Wallbox so in der Simulation etwa 12- bis 16-mal statt rund
@@ -212,7 +220,12 @@ Maßgeblich ist die zuletzt befohlene Leistung, auch wenn die Wallbox ihre Freig
 meldet. Ist auch ihr Leistungswert noch älter als der letzte Befehl, kürzt die Regelung das eigene
 Laden bis zu 90 s lang (`VEHICLE_READING_WAIT_S`) nicht, nur weil der Netzzähler es schon enthält;
 liegt der Netzbezug über der Grenze, kürzt sie sofort. Bei einer Wallbox, die nur ein- und
-ausschalten kann, zählt ihre volle Leistung, sobald der Plan sie einschaltet.
+ausschalten kann, zählt ihre volle Leistung, sobald der Plan sie einschaltet. Stoppt die Grenze sie
+weniger als 5 Minuten nach dem Start, startet sie erst nach 15 statt 5 Minuten wieder
+(`SHORT_CHARGE_HOLD_S`), sonst würde eine schnell schwankende Hauslast nahe der Grenze das Schütz alle
+paar Minuten für wenige Sekunden Laden schalten. In der Simulation (17.250 W Grenze, 5,9 kW ± 800 W
+Hauslast alle 5 s) sind es so etwa 4 statt 11 Starts pro Stunde. Dafür wartet das Auto auch dann bis zu
+15 Minuten, wenn vorher wieder genug Leistung frei ist.
 
 ## Einspeisesperre bei negativem Preis
 
@@ -222,8 +235,8 @@ Energiezentrale liest dafür den Einspeisetarif aus EOS (feste Vergütung oder d
 wird (auch im Probebetrieb). Ist der Preis im aktuellen Zeitabschnitt negativ, oder beginnt in
 den nächsten 120 Sekunden ein negativer Abschnitt (der Speicher-Baustein braucht Zeit zum
 Umschalten), trägt der Speicherbefehl `export_allowed=False`; ein geplantes Entladen ins Netz
-wird zu `limits`. Die Sperre endet am ersten Abschnitt, der nicht negativ ist. Bei einer festen,
-nicht negativen Vergütung sperrt sie nie.
+wird zu `limits`. Die Sperre endet am ersten Abschnitt, der nicht negativ ist. Bei einer festen
+Vergütung sperrt sie nur, wenn diese nach Abzug der in EOS eingetragenen Einspeisegebühr negativ ist.
 
 - Ein Speicher-Baustein, der die Einspeisung sperren kann (derzeit `solarassistant`), setzt dafür
   seine Einstellungen. Alle anderen Bausteine bekommen den Befehl nie; das Panel zeigt dann den
@@ -350,7 +363,7 @@ mit dem festen Grund `eos_external_planning` ab, die Aufrufer überspringen ihn 
 `energy/eos/measurements.py`); die Einrichtung (`EOSSetup.preview`/`apply`) und `guided.run`
 lehnen ab. Der Profil-Editor (`energy/adapters/eos_profiles.py`) bleibt unverändert. Fahrzeug
 und Haushaltsgeräte folgen allein dem Plan (`vehicle_plan_ready`, `Appliances._follow_plan`);
-siehe [README](../README.md#eos-wird-von-außen-geplant).
+siehe [Steuerung](de/control.md#eos-wird-von-außen-geplant).
 
 ## Probebetrieb
 
@@ -360,7 +373,7 @@ in einem Ringpuffer (100 je Bereich, nur im Arbeitsspeicher) und im Diagnosesens
 `shadow_battery` bzw. `shadow_vehicle`. Der Probebetrieb steht getrennt in
 `control_shadow.json`; `control_scope.json` zeigt den Bereich als aus, eine fehlende
 oder defekte Datei bedeutet aus. Beschreibung, Vergleich und Umstieg stehen in der
-[README](../README.md#probebetrieb-mitrechnen-ohne-zu-schreiben).
+[Steuerung](de/control.md#probebetrieb-mitrechnen-ohne-zu-schreiben).
 
 Technisch hält der Adapter je Bereich Schreibzugriffe zurück
 (`energy/control/shadow.py`); Treiber, Bestätigungen und Wiederholungen bleiben

@@ -51,8 +51,8 @@ def test_the_log_tells_the_import_limit_from_the_hold_time_after_it(case, caplog
     cycle(case, 70, 17250, charge)
     cycle(case, 140, 1000)
     assert [(line['mode'], line['charge'], line['cut']) for line in lines(caplog)] == [
-        ('grid_charge', 'allowed', 'none'), ('limits', 'blocked', 'import_limit'),
-        ('limits', 'blocked', 'import_limit_hold')]
+        ('grid_charge', 'allowed', 'none'), ('block_discharge', 'allowed', 'import_limit'),
+        ('block_discharge', 'allowed', 'import_limit_hold')]
 
 
 def test_a_reserved_appliance_start_is_named_with_the_cut(case, caplog):
@@ -83,7 +83,7 @@ def test_a_grid_charge_for_which_eos_gives_no_power_is_named(case, caplog, thres
     case.app.eos_powers = {'eos_grid_charge_w': 0}
     cycle(case, 0, 1000, peak_shaving_threshold_w=threshold)
     assert [(line['mode'], line['charge'], line['cut']) for line in lines(caplog)] == [
-        ('limits', 'blocked', 'eos_grid_power')]
+        ('block_discharge', 'allowed', 'eos_grid_power')]
 
 
 @pytest.mark.parametrize(('threshold', 'house', 'cut'),

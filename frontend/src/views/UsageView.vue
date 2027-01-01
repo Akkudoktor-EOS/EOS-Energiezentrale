@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import GridMonitor from '@/components/device/GridMonitor.vue'
 import KpiCards from '@/components/device/KpiCards.vue'
 import SimulationReport from '@/components/usage/SimulationReport.vue'
 import SourceBar from '@/components/usage/SourceBar.vue'
@@ -148,6 +149,7 @@ function centerChip() {
       <div><p class="eyebrow">{{ eyebrow }}</p><h1>{{ key === 'total' ? t('usage.total_title') : text.name(key) }}</h1><p class="lead">{{ figures.lead }}</p></div>
       <a v-if="device" class="plan-link" :href="`#${device}`">{{ t('usage.device_link') }}</a>
     </div>
+    <GridMonitor v-if="key === 'grid'" :tick="tick" />
     <p role="status">{{ error ?? (loading ? t('billing.loading') : '') }}</p>
     <SimulationReport v-if="simulation" />
     <template v-else>

@@ -27,7 +27,8 @@ DEVICE_READ_GRACE_S = 30
 DEVICE_FAILURE_GAP_S = DEVICE_READ_GRACE_S + 120
 TRANSIENT_HTTP_STATUSES = frozenset({408, 409, 423, 429, 500, 502, 503, 504})
 TRANSIENT_EXCEPTIONS = frozenset({'TimeoutError', 'URLError', 'ConnectionError', 'ConnectionRefusedError',
-    'ConnectionResetError', 'ConnectionAbortedError', 'BrokenPipeError', 'RemoteDisconnected', 'IncompleteRead'})
+    'ConnectionResetError', 'ConnectionAbortedError', 'BrokenPipeError', 'RemoteDisconnected', 'IncompleteRead',
+    'gaierror'})  # A host name that is not resolved, e.g. while the router restarts.
 
 
 def failure_details(error):
