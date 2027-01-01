@@ -2,7 +2,9 @@
 """Check the self-review declaration of agent-assisted pull requests.
 
 Taken over from Akkudoktor-EOS/EOS (``scripts/check_pr_self_review.py``, Apache-2.0), so both
-repositories use the same format. Only the links and the steps in the report differ.
+repositories use the same format. Beyond the links and the steps in the report it differs in this:
+fenced code blocks do not count as content, the heading may be written in any case, and only
+``Release <version>`` titles are skipped, because titles like "Releases: ..." are common here.
 
 A pull request is agent-assisted when any of its commits carries an
 ``Assisted-by:`` trailer (or Claude Code's ``Co-Authored-By: ... <noreply@anthropic.com>``),
@@ -19,10 +21,11 @@ when present but malformed they are only noted:
 
 - ``Base:`` a non-empty ref,
 - ``Standards: <n> hard, <m> judgement`` with numbers,
-- ``Spec: <k> open (source: ...)`` with a number and a non-empty source.
+- ``Spec: <k> open (source: ...)`` with a number and a non-empty source,
+- ``Bug review: <r> rounds, <f> fixed, <u> unproven`` with numbers.
 
 Open findings do not fail the check. Pull requests by dependabot and titles starting with
-``Release`` are skipped.
+``Release <version>`` are skipped.
 
 The check does not verify the review itself; see ``docs/CI.md``.
 
@@ -57,6 +60,7 @@ Reviewed: <full 40-character SHA of the reviewed HEAD commit>
 Base: <base branch or commit>
 Standards: <n> hard, <m> judgement
 Spec: <k> open (source: <#issue | task | none>)
+Bug review: <r> rounds, <f> fixed, <u> unproven
 """
 
 COMMENT_MARKER = "<!-- ai-self-review -->"
@@ -66,6 +70,7 @@ DOCS_URL = (
 )
 
 _HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+_CODE_BLOCK = re.compile(r"^ {0,3}(`{3,}|~{3,})[^\n]*\n.*?^ {0,3}\1[`~]*[ \t]*$", re.DOTALL | re.MULTILINE)
 _ASSISTED_BY = re.compile(r"^Assisted-by:[ \t]*\S", re.IGNORECASE | re.MULTILINE)
 _ANTHROPIC_CO_AUTHOR = re.compile(
     r"^Co-Authored-By:.*<noreply@anthropic\.com>", re.IGNORECASE | re.MULTILINE
@@ -74,20 +79,25 @@ _ANTHROPIC_CO_AUTHOR = re.compile(
 # once it is known; do not guess.
 _AGENT_BODY_FOOTERS = (re.compile(r"Generated with \[Claude Code\]", re.IGNORECASE),)
 _AI_CHECKBOX = re.compile(r"^[ \t]*[-*][ \t]*\[([ xX])\][ \t]*AI-assisted\b", re.MULTILINE)
-_SELF_REVIEW_HEADING = re.compile(r"^##[ \t]+Self-review[ \t]*$", re.MULTILINE)
+_SELF_REVIEW_HEADING = re.compile(r"^##[ \t]+Self-review[ \t]*$", re.IGNORECASE | re.MULTILINE)
 _NEXT_HEADING = re.compile(r"^#{1,2}[ \t]+\S", re.MULTILINE)
 _REVIEWED = re.compile(r"^Reviewed:[ \t]*(\S+)[ \t]*$", re.MULTILINE)
 _BASE = re.compile(r"^Base:[ \t]*(\S.*?)[ \t]*$", re.MULTILINE)
 _STANDARDS = re.compile(r"^Standards:[ \t]*\d+[ \t]+hard,[ \t]*\d+[ \t]+judgement[ \t]*$", re.MULTILINE)
 _SPEC = re.compile(r"^Spec:[ \t]*\d+[ \t]+open[ \t]+\(source:[ \t]*[^)\s][^)]*\)[ \t]*$", re.MULTILINE)
+_BUG_REVIEW = re.compile(
+    r"^Bug review:[ \t]*\d+[ \t]+rounds?,[ \t]*\d+[ \t]+fixed,[ \t]*\d+[ \t]+unproven[ \t]*$",
+    re.MULTILINE,
+)
 _OPTIONAL_LINES = (
     ("Base", _BASE, "Base: <ref>"),
     ("Standards", _STANDARDS, "Standards: <n> hard, <m> judgement"),
     ("Spec", _SPEC, "Spec: <k> open (source: ...)"),
+    ("Bug review", _BUG_REVIEW, "Bug review: <r> rounds, <f> fixed, <u> unproven"),
 )
 _FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
 _SKIPPED_AUTHORS = re.compile(r"^dependabot(\[bot\])?$", re.IGNORECASE)
-_SKIPPED_TITLES = re.compile(r"^Release")
+_SKIPPED_TITLES = re.compile(r"^Release v?\d")
 
 
 @dataclass
@@ -137,6 +147,18 @@ def strip_html_comments(text: str) -> str:
         The text without ``<!-- ... -->`` comments.
     """
     return _HTML_COMMENT.sub("", text)
+
+
+def strip_code_blocks(text: str) -> str:
+    """Remove fenced code blocks, so a quoted example never counts as content.
+
+    Args:
+        text: Markdown text with ``\\n`` line endings.
+
+    Returns:
+        The text without closed fenced code blocks.
+    """
+    return _CODE_BLOCK.sub("", text)
 
 
 def has_agent_trailer(message: str) -> bool:
@@ -254,7 +276,7 @@ def check_pull_request(
         result.skipped_reason = "release pull request"
         return result
 
-    body = strip_html_comments(normalize_newlines(body))
+    body = strip_code_blocks(strip_html_comments(normalize_newlines(body)))
     trailer = any(has_agent_trailer(normalize_newlines(message)) for message in commit_messages)
     body_marker = has_agent_body_marker(body)
     box_ticked = is_ai_box_ticked(body)
@@ -295,7 +317,7 @@ def read_commit_messages(path: Path) -> list[str]:
         ValueError: If a line is not a JSON string.
     """
     messages: list[str] = []
-    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+    for number, line in enumerate(path.read_text(encoding="utf-8").split("\n"), start=1):
         if not line.strip():
             continue
         message = json.loads(line)

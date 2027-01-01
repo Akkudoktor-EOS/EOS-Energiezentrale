@@ -30,10 +30,11 @@ Reviewed: <git rev-parse HEAD>
 Base: main
 Standards: 0 hard, <m> judgement
 Spec: <k> open (source: <#Issue | task | none>)
+Bug review: <r> rounds, <f> fixed, <u> unproven
 
 - <eine Zeile je offenem Punkt mit Grund>
 
 Assisted-by: <Werkzeug> (<Modell-ID>)
 ```
 
-Reihenfolge: prüfen, committen, pushen, PR-Text sofort ersetzen (`gh pr edit <nr> --body-file …`).
+Reihenfolge: committen, diesen Commit prüfen, pushen, PR-Text sofort ersetzen (`gh pr edit <nr> --body-file …`).

@@ -45,7 +45,8 @@ jobs:
     - name: Check out the base branch (not the pull request)
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
-        ref: ${{ github.event.pull_request.base.sha }}
+        # Not base.sha: for a pull request opened earlier it names an old commit, maybe without the script.
+        ref: ${{ github.event.pull_request.base.ref }}
         persist-credentials: false
     - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
@@ -96,9 +97,13 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
         STATUS: ${{ steps.check.outputs.status }}
+        PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        PR_URL: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}
         ISSUE_URL: repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}
         COMMENTS_URL: repos/${{ github.repository }}/issues/comments
       run: |
+        # A rerun for an older commit must not replace the result of the current head.
+        [ "$(gh api "$PR_URL" --jq .head.sha)" = "$PR_HEAD_SHA" ] || exit 0
         comment_id=$(gh api --paginate "$ISSUE_URL/comments" --jq \
           '.[] | select(.user.login == "github-actions[bot]")
                | select(.body | startswith(env.COMMENT_MARKER)) | .id' | head -n 1)

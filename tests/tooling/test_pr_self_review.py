@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 import pytest
+import yaml
 
 from tools import check_pr_self_review as self_review_check
 
@@ -29,7 +30,8 @@ class TestPrSelfReviewCheck:
                 f"Reviewed: {cls.HEAD_SHA}\n"
                 "Base: main\n"
                 "Standards: 0 hard, 2 judgement\n"
-                "Spec: 1 open (source: task)\n\n"
+                "Spec: 1 open (source: task)\n"
+                "Bug review: 2 rounds, 1 fixed, 0 unproven\n\n"
                 "- judgement: possible Feature Envy, left as is\n"
             )
         return (
@@ -166,8 +168,9 @@ class TestPrSelfReviewCheck:
             ),
             ("Spec: 1 open (source: task)", "Spec: 1 open", "Spec:"),
             ("Base: main", "Base:", "Base:"),
+            ("Bug review: 2 rounds, 1 fixed, 0 unproven", "Bug review: done", "Bug review:"),
         ],
-        ids=["standards-word", "standards-short", "spec-empty-source", "spec-no-source", "base"],
+        ids=["standards-word", "standards-short", "spec-empty-source", "spec-no-source", "base", "bug-review"],
     )
     def test_malformed_optional_lines_are_noted(self, good: str, bad: str, key: str) -> None:
         """A present but malformed optional line passes with a note."""
@@ -190,12 +193,34 @@ class TestPrSelfReviewCheck:
 
     def test_section_ends_at_next_heading(self) -> None:
         """Fields after the next heading do not belong to the self-review."""
-        body = self.body(review=f"Reviewed: {self.HEAD_SHA}\n\n## Other\n\nBase: main\n")
+        body = self.body(review=f"Reviewed: {self.HEAD_SHA}\n\n## Other\n\nBase:\n")
 
         result = self.check(body, [self.AGENT_COMMIT])
 
         assert result.passed
         assert result.notes == []
+
+    def test_a_title_about_releases_is_checked(self) -> None:
+        """Only a release itself is skipped, not a change whose title starts with "Releases:"."""
+        result = self.check("", [self.AGENT_COMMIT], title="Releases: other default (#197)")
+
+        assert not result.skipped_reason
+        assert not result.passed
+
+    def test_code_blocks_do_not_count(self) -> None:
+        """An example in a code block is neither a section nor an agent marker."""
+        example = f"```markdown\n## Self-review\n\nReviewed: {self.OTHER_SHA}\n```\n\n"
+        quote = "- [ ] AI-assisted\n\n~~~\nGenerated with [Claude Code]\n~~~\n"
+
+        assert self.check(example + self.body(), [self.AGENT_COMMIT]).passed
+        assert not self.check(example, [self.AGENT_COMMIT]).passed
+        assert not self.check(quote, [self.HUMAN_COMMIT]).agent_assisted
+
+    def test_heading_in_other_case_passes(self) -> None:
+        """"## Self-Review" is the same section."""
+        body = self.body().replace("## Self-review", "## Self-Review")
+
+        assert self.check(body, [self.AGENT_COMMIT]).passed
 
     def test_windows_line_endings_pass(self) -> None:
         """A body and commits saved with CRLF line endings are checked like LF ones."""
@@ -323,6 +348,29 @@ class TestPrSelfReviewCheck:
         assert f'COMMENT_MARKER: "{self_review_check.COMMENT_MARKER}"' in workflow
         assert "github.event.pull_request.body" not in workflow
         assert "github.event.pull_request.title" not in workflow
+
+    def test_workflow_runs_only_trusted_code_with_few_rights(self) -> None:
+        """The script comes from the target branch as it is now; the result decides the job."""
+        text = (ROOT / ".github" / "workflows" / "ai-self-review.yml").read_text(encoding="utf-8")
+        workflow = yaml.safe_load(text)
+        steps = workflow["jobs"]["self-review"]["steps"]
+
+        # YAML 1.1 reads the key "on" as True.
+        assert list(workflow[True]) == ["pull_request"]
+        assert {"opened", "edited", "synchronize"} <= set(workflow[True]["pull_request"]["types"])
+        assert workflow["permissions"] == {"contents": "read", "pull-requests": "write"}
+        assert steps[0]["with"] == {
+            "ref": "${{ github.event.pull_request.base.ref }}", "persist-credentials": False}
+        assert steps[-1]["if"] == "always()"
+        assert steps[-1]["run"].rstrip().endswith('exit "${STATUS:-1}"')
+        assert '= "$PR_HEAD_SHA" ] || exit 0' in steps[-2]["run"]
+
+    def test_read_commit_messages_keeps_unicode_line_separators(self, tmp_path: Path) -> None:
+        """A commit message with U+2028 stays one line of the file."""
+        commits_file = tmp_path / "commits.jsonl"
+        commits_file.write_text('"a\u2028b"\n', encoding="utf-8")
+
+        assert self_review_check.read_commit_messages(commits_file) == ["a\u2028b"]
 
     def test_report_for_failure_links_the_docs(self) -> None:
         """The failure comment links the docs and covers the push."""

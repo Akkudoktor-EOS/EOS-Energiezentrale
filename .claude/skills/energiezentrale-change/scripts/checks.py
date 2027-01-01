@@ -9,7 +9,7 @@ pytest runs the tests of the changed areas (changed test files, tests/energy/<ar
 energy/<area>, tests/integration for the HA layer, tests/tooling for tools/, and the tests
 of documentation, texts and workflows changed along with the code), without coverage. The
 full suite with coverage, as in the CI, runs with --all or when a change cannot be narrowed
-down (energy/sdk, energy/model, conftest.py, tests/helpers, tests/fixtures, requirements,
+down (energy/sdk, model, control and adapters, conftest.py, tests/helpers, tests/fixtures, requirements,
 pytest.ini, other Python files). The CI runs the full suite on every push anyway.
 """
 import argparse
@@ -42,9 +42,9 @@ def changed(base):
     return sorted(names)
 
 
-# energy/sdk and energy/model are used by the tests of every area.
+# Used by the tests of other areas as well: a fault there shows outside the tests of its own area.
 FULL_SUITE = re.compile(r'(^|/)conftest\.py$|^tests/(helpers|fixtures)/|^requirements|^pytest\.ini$|'
-                        rf'^{INTEGRATION}/energy/(sdk|model)/.*\.py$')
+                        rf'^{INTEGRATION}/energy/(sdk|model|control|adapters)/.*\.py$')
 TEST_FILE = re.compile(r'^tests/(.*/)?(test_[^/]*|[^/]*_test)\.py$')
 
 
@@ -52,6 +52,7 @@ TEST_FILE = re.compile(r'^tests/(.*/)?(test_[^/]*|[^/]*_test)\.py$')
 OTHER_TESTS = (
     (re.compile(r'^docs/|^README'), ('tests/tooling/test_docs.py',)),
     (re.compile(r'^\.github/workflows/'), ('tests/tooling',)),
+    (re.compile(r'^\.claude/skills/energiezentrale-change/scripts/'), ('tests/tooling/test_change_checks.py',)),
     (re.compile(rf'^{INTEGRATION}/(energy/i18n/|translations/|strings\.json$)'),
      ('tests/energy/plugins/test_plugin_translations.py', 'tests/energy/views', 'tests/integration')),
 )
@@ -99,23 +100,20 @@ def plan(files, everything):
         ('release metadata', [PY, 'tools/release.py', 'validate', '--check-local-tag', '--commit', head], ROOT),
         ('whitespace', ['git', 'diff', '--check', 'HEAD'], ROOT),
     ]
+    targets = None if everything else pytest_targets(files)
+    if targets is None:
+        checks.append(('pytest (full suite)', [PY, '-m', 'pytest', '-q', '-n', 'auto', '-p', 'no:cacheprovider',
+                                               '--cov=custom_components.eos_energiezentrale', '--cov-branch',
+                                               '--cov-report=term'], ROOT))
+    elif targets:
+        checks.append(('pytest (changed areas)', [PY, '-m', 'pytest', '-q', '-n', 'auto', '-p', 'no:cacheprovider',
+                                                  '--no-cov', *targets], ROOT))
     if python:
-        targets = None if everything else pytest_targets(files)
-        if targets is None:
-            checks.append(('pytest (full suite)', [PY, '-m', 'pytest', '-q', '-n', 'auto', '-p', 'no:cacheprovider',
-                                                   '--cov=custom_components.eos_energiezentrale', '--cov-branch',
-                                                   '--cov-report=term'], ROOT))
-        elif targets:
-            checks.append(('pytest (changed areas)', [PY, '-m', 'pytest', '-q', '-n', 'auto', '-p', 'no:cacheprovider',
-                                                      '--no-cov', *targets], ROOT))
         checks += [
             ('ruff', [PY, '-m', 'ruff', 'check', 'custom_components', 'tools'], ROOT),
             ('mypy', [PY, '-m', 'mypy'], ROOT),
             ('bandit', [PY, '-m', 'bandit', '-q', '-r', 'custom_components', 'tools', '-ll'], ROOT),
         ]
-    elif any_(r'^docs/|^README'):
-        checks.append(('docs tests', [PY, '-m', 'pytest', '-q', '--no-cov', '-p', 'no:cacheprovider',
-                                      'tests/tooling/test_docs.py'], ROOT))
     if any_(r'^requirements'):
         checks.append(('pip-audit (network)', [PY, '-m', 'pip_audit', '-r', 'requirements-dev.txt', '-r',
                                                'requirements-test.txt', '--strict'], ROOT))

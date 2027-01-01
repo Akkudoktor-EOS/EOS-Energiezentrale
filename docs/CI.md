@@ -40,12 +40,15 @@ Reviewed: <vollständige SHA des geprüften Kopf-Commits>
 Base: main
 Standards: <n> hard, <m> judgement
 Spec: <k> open (source: <#Issue | task | none>)
+Bug review: <r> rounds, <f> fixed, <u> unproven
 ```
 
 `Standards` zählt Verstöße gegen Projektregeln und Ermessensfragen, `Spec` offene Punkte
-gegenüber dem Auftrag. Die Prüfung schlägt nur fehl, wenn der Abschnitt fehlt oder `Reviewed:`
+gegenüber dem Auftrag, `Bug review` die Runden des unabhängigen Prüfers, behobene und nicht
+belegte Fehler. Die Prüfung schlägt nur fehl, wenn der Abschnitt fehlt oder `Reviewed:`
 nicht der aktuelle Kopf-Commit ist. Offene Punkte und fehlerhafte weitere Zeilen erscheinen nur
-als Hinweis. Dependabot-PRs sind ausgenommen.
+als Hinweis. Codeblöcke zählen nicht. Ausgenommen sind Dependabot-PRs und Titel
+der Form `Release <Version>`.
 
 Jeder Push ändert den Kopf-Commit, auch **Update branch**: Der Agent wiederholt die Prüfung und
 ersetzt den PR-Text direkt nach dem Push. Bei einem Fehler kommentiert der Workflow im PR, was zu
