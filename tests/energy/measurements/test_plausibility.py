@@ -1,8 +1,9 @@
 from dataclasses import replace
+from datetime import timedelta
 
 import pytest
 
-from custom_components.eos_energiezentrale.energy.measurements.plausibility import Frame, Hour, check
+from custom_components.eos_energiezentrale.energy.measurements.plausibility import Frame, Hour, battery_direction, check
 
 from helpers.measurement_week import FRAME, START, scaled, week
 
@@ -116,3 +117,33 @@ def test_the_report_can_be_stored_as_plain_data():
     data = check(scaled(week(), grid=-1), FRAME).to_dict()
     assert data['status'] == 'finding' and data['findings'][0]['code'] == 'grid_sign'
     assert data['findings'][0]['severity'] == 'warning' and isinstance(data['checks'], list)
+
+
+def charged(hours, capacity_wh=10000):
+    """The state of charge [%] of a battery in the middle of each hour of the week."""
+    result, energy = {}, 0.
+    for hour in hours:
+        result[hour.start] = (energy + hour.battery / 2) / capacity_wh * 100
+        energy += hour.battery
+    return result
+
+
+@pytest.mark.parametrize('sign', (1, -1))
+def test_the_state_of_charge_tells_the_sign_of_the_battery_power(sign):
+    hours = week(battery=True)
+    assert battery_direction(charged(hours), {hour.start: sign * hour.battery for hour in hours}) == sign
+
+
+def test_an_unclear_or_short_history_tells_no_sign():
+    hours = week(battery=True)
+    soc, power = charged(hours), {hour.start: hour.battery for hour in hours}
+    assert battery_direction({}, power) is None and battery_direction(soc, {}) is None
+    # A few hours are no proof, a gap between two hours is no step, and a battery at rest says nothing.
+    assert battery_direction(dict(list(soc.items())[:4]), power) is None
+    assert battery_direction({start: level for start, level in soc.items() if start.hour % 2}, power) is None
+    assert battery_direction(soc, dict.fromkeys(power, 20.)) is None
+    # The power of something else, for example of the house: always positive.
+    assert battery_direction(soc, dict.fromkeys(power, 800.)) is None
+    # Half of the days the other way round.
+    mixed = {start: value * (1 if start < START + timedelta(days=3, hours=12) else -1) for start, value in power.items()}
+    assert battery_direction(soc, mixed) is None
