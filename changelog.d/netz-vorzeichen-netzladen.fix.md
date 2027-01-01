@@ -1,0 +1,1 @@
+Prüfung der Messwerte: Lädt der Speicher mittags aus dem Netz, meldet die Energiezentrale nicht mehr fälschlich, das Vorzeichen der Netzleistung sei vermutlich umgekehrt. Betroffen waren Anlagen ohne eigenen Sensor für den Hausverbrauch. Ein wirklich umgekehrtes Vorzeichen wird weiter erkannt.
