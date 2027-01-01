@@ -56,7 +56,8 @@ def wallbox_reading(value, now=None):
     return replace(value,watts=watts,status=status,phases=value.phases if type(value.phases) is int and value.phases in (1,3) else None,
                    amps=amps,step=step,maximum=maximum,sample=sample,
                    max_phases=value.max_phases if type(value.max_phases) is int and value.max_phases in (1,3) else None,
-                   nominal_voltage=bounded(value.nominal_voltage,100,260))
+                   nominal_voltage=bounded(value.nominal_voltage,100,260),
+                   switched_off=value.switched_off is True)
 
 
 def battery_command(value):
@@ -68,13 +69,15 @@ def battery_command(value):
     minimum = bounded(value.min_soc,0,100) if value.min_soc is not None else None
     maximum = bounded(value.max_soc,0,100) if value.max_soc is not None else None
     demand = bounded(value.net_demand_w,-1000000,1000000) if value.net_demand_w is not None else None
+    target = bounded(value.grid_target_w,-1000000,1000000) if value.grid_target_w is not None else None
     required = bounded(value.required_discharge_w,0,1000000)
     if ((value.min_soc is not None and minimum is None) or (value.max_soc is not None and maximum is None)
-            or (value.net_demand_w is not None and demand is None) or required is None or required>discharge):
+            or (value.net_demand_w is not None and demand is None)
+            or (value.grid_target_w is not None and target is None) or required is None or required>discharge):
         raise PluginContractError('Invalid battery dispatch context')
     if type(value.export_allowed) is not bool:
         raise PluginContractError('Invalid battery export permission')
-    return BatteryCommand(value.mode,charge,discharge,minimum,maximum,demand,required,value.export_allowed)
+    return BatteryCommand(value.mode,charge,discharge,minimum,maximum,demand,required,value.export_allowed,target)
 
 
 def charging_current(value,state):

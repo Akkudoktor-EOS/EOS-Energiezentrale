@@ -82,6 +82,37 @@ def sent(server, driver, command):
     return list(server.writes)
 
 
+# Seen on an inverter of another maker: the battery power comes down by 8 W/s.
+@pytest.mark.parametrize('slow,start', [(8, 5000), (-8, -5000)], ids=['charge', 'discharge'])
+def test_a_battery_that_comes_down_slowly_follows_the_limit(slow, start):
+    with controlled(solar=0) as (driver, server, advance):
+        command = BatteryCommand('limits', 1000, 1000)
+        server.forced = start
+        driver.apply(command, {})
+        for _ in range(70):
+            server.forced = start - slow * server.now
+            if abs(server.forced) <= 1000:
+                break
+            advance(10)
+            driver.apply(command, {})
+        assert abs(server.forced) <= 1000
+
+
+@pytest.mark.parametrize('step', [-5, 0, 1])
+def test_a_battery_that_hardly_comes_down_ignores_the_limit(step):
+    with controlled(solar=0) as (driver, server, advance):
+        command = BatteryCommand('limits', 1000, 1000)
+        server.forced = 5000
+        driver.apply(command, {})
+        with pytest.raises(ModbusError) as failure:
+            for _ in range(40):
+                # Up and down by more than it falls.
+                server.forced = 5000 - step * server.now + (200 if server.now % 20 else -200)
+                advance(10)
+                driver.apply(command, {})
+        assert failure.value.reason == 'readback_mismatch' and server.now <= 200
+
+
 # Reading
 
 def test_a_hybrid_inverter_reports_battery_pv_grid_ac_and_house():
@@ -2178,6 +2209,40 @@ def test_an_own_charge_whose_end_was_carried_out_in_part_only_is_not_somebody_el
         advance(10)
         driver.apply(HOLD, {})
         assert server.holdings[13050] == 0 and limits(server) == (1060, 1)
+
+
+def test_after_a_restart_the_own_end_of_a_charge_with_a_raised_heartbeat_is_not_somebody_elses():
+    with controlled(solar=0) as (driver, server, advance):
+        driver.apply(CHARGE, {})
+        advance(10)
+        server.holdings[13080] = 600
+        server.refused[13050] = 6
+        with pytest.raises(ModbusError):
+            driver.apply(HOLD, {})
+        assert server.holdings[13051] == 0xCC and server.holdings[13050] == 3
+        server.refused.clear()
+        after = restarted(driver)
+        after.apply(HOLD, {})
+        assert server.holdings[13050] == 0 and limits(server) == (1060, 1)
+        after.client.close()
+
+
+def test_the_former_charge_a_stick_still_shows_does_not_end_the_next_one():
+    with controlled(solar=0) as (driver, server, advance):
+        server.lag = 130
+        server.slow.update((13051, 13052, 13080))
+        for step in range(24):
+            driver.apply(CHARGE, {})
+            if step % 6 == 0:
+                server.holdings[13080] = 600
+                server.shown(13080)
+            advance(10)
+        driver.apply(HOLD, {})
+        advance(10)
+        for _ in range(12):
+            driver.apply(BatteryCommand('grid_charge', 2500), {})
+            assert server.holdings[13050] == 3 and server.holdings[13052] == 2500
+            advance(10)
 
 
 def test_a_charge_from_before_a_restart_a_stick_shows_late_with_a_raised_heartbeat_is_not_somebody_elses():

@@ -1,5 +1,6 @@
 """Structured failure reasons; never expose user values or raw responses."""
 import errno
+import socket
 
 REASONS = frozenset({'unknown_fields', 'invalid_type', 'out_of_range', 'battery_bounds',
     'invalid_schedule', 'invalid_departure', 'invalid_departure_time', 'invalid_weekdays',
@@ -13,14 +14,18 @@ REASONS = frozenset({'unknown_fields', 'invalid_type', 'out_of_range', 'battery_
     'invalid_appliance', 'invalid_entity', 'entity_unavailable', 'entity_required', 'entity_in_use', 'window_too_short', 'appliance_running',
     'appliance_missing', 'too_many_appliances', 'appliances_unsupported', 'appliances_unreadable',
     'program_required', 'program_missing', 'release_missing', 'appliance_not_ready', 'power_on_unanswered',
-    'planning_failed', 'no_plan', 'run_timeout', 'goals_conflict', 'measurement_check_unconfirmed', 'eos_external_planning'})
+    'planning_failed', 'no_plan', 'run_timeout', 'goals_conflict', 'measurement_check_unconfirmed', 'eos_external_planning',
+    'no_controllable_device'})
 # Fixed causes of a failed Modbus request (_modbus_tcp.ModbusError.reason).
 TRANSPORT_REASONS = frozenset({'rejected', 'not_acknowledged', 'readback_mismatch', 'invalid_response', 'connection_closed'})
 # Fixed causes of a device state that forbids a command, found before anything is written
 # (ModbusError.reason of a plugin's precondition check). Retrying at once does not help.
 DEVICE_STATE_REASONS = frozenset({'device_identity', 'telemetry_missing', 'storage_mode', 'forcible_foreign',
                                   'power_limits_invalid', 'remote_block_unreadable', 'ess_service_missing',
+                                  'limit_unit_missing', 'limit_range_unsuitable', 'protocol_unsupported',
                                   'limit_not_returnable'})
+# Those of them that already refuse the read; the source diagnostics of the panel name them.
+READ_REASONS = frozenset({'device_identity', 'protocol_unsupported'})
 # Those that can end on their own, e.g. a service of the device that starts late or a battery too cold: control
 # pauses with the cause as its notice and checks again, as for an unreachable device.
 AWAITED_REASONS = frozenset({'ess_service_missing', 'limit_not_returnable'})
@@ -86,7 +91,8 @@ class DeviceReadError(HardwareAPIError):
 
 # Network errors of an unreachable device or service (connect, route, reset).
 _NETWORK_ERRNOS = frozenset(getattr(errno, name) for name in (
-    'ENETUNREACH', 'EHOSTUNREACH', 'ENETDOWN', 'EHOSTDOWN', 'ECONNREFUSED', 'ECONNRESET', 'ECONNABORTED', 'ETIMEDOUT')
+    'ENETUNREACH', 'EHOSTUNREACH', 'ENETDOWN', 'EHOSTDOWN', 'EADDRNOTAVAIL', 'ECONNREFUSED', 'ECONNRESET',
+    'ECONNABORTED', 'ETIMEDOUT')
     if hasattr(errno, name))
 
 
@@ -134,7 +140,8 @@ def pauses_control(error):
 
 def connection_lost(error):
     """True when a device or service could not be reached: timeout, refused or dropped
-    connection, a Modbus gateway that cannot reach its target device, or a device too busy to answer.
+    connection, a host name that is not resolved, a Modbus gateway that cannot reach its target
+    device, or a device too busy to answer.
 
     An empty answer to a reading (DeviceReadError with 'invalid_response') counts as too busy.
     A device that answered with a refusal or a wrong confirmation (other Modbus
@@ -155,7 +162,7 @@ def connection_lost(error):
             return True
         if isinstance(reason, str) and reason in TRANSPORT_REASONS | DEVICE_STATE_REASONS:
             return False
-        if isinstance(error, (TimeoutError, ConnectionError)):
+        if isinstance(error, (TimeoutError, ConnectionError, socket.gaierror)):
             return True
         if isinstance(error, OSError) and error.errno in _NETWORK_ERRNOS:
             return True

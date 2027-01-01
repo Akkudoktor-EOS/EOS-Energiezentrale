@@ -35,8 +35,8 @@ onBeforeUnmount(() => observer?.disconnect())
       <a href="#appliances" data-route="appliances" :aria-current="section === 'appliances' ? 'page' : undefined">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0V8M12 17v4" /></svg><span>{{ t('nav.appliances') }}</span>
       </a>
-      <a href="#notices" data-route="notices" :aria-current="section === 'notices' ? 'page' : undefined">
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 16v-5a6 6 0 1 1 12 0v5l2 2H4l2-2M10 21h4" /></svg><span>{{ t('nav.notices') }}</span><NavBadge />
+      <a href="#check" data-route="check" :aria-current="section === 'check' ? 'page' : undefined">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3 5 6v5c0 4.5 3 8.2 7 10 4-1.8 7-5.5 7-10V6l-7-3ZM9 12l2 2 4-4" /></svg><span>{{ t('nav.check') }}</span><NavBadge />
       </a>
       <a href="#settings" data-route="settings" :aria-current="section === 'settings' ? 'page' : undefined">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3" /><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z" /></svg><span>{{ t('nav.settings') }}</span>
