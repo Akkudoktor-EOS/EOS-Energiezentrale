@@ -212,7 +212,9 @@ custom_components/eos_energiezentrale/
 ├── bridge/       HA-Seite des Kerns: Zustands-/Dienstzugriff für Treiber, Wettervorhersage und
 │                 die Dienste des Coordinators: EOS-Abgleich (eos_sync), Inbetriebnahme
 │                 (commissioning), Energiebilanz (accounting), Startseite (overview), Verlauf (history),
-│                 Haushaltsgeräte (appliances), Geräte in der HA-Geräteliste (devices)
+│                 Haushaltsgeräte (appliances), Geräte in der HA-Geräteliste (devices),
+│                 Anlagen-Check (plant_check), „Was wäre, wenn?“ (what_if) mit seinen Daten aus Home
+│                 Assistant und EOS (what_if_data) und den Börsenpreisen (market_prices)
 ├── flow/         Hilfsmodule des Config-Flows: Formulare, Menüs, Übersetzungen,
 │                 Validierung, Protokollierung von Konfigurationsfehlern
 ├── panel/        Panel: Registrierung in HA, authentifizierte Websocket-API (frontend.py)
@@ -226,6 +228,9 @@ custom_components/eos_energiezentrale/
     ├── measurements/ Messquellen, Schätzungen, Verbrauch
     ├── eos/          EOS-Preise, -Messwerte, -Status, -Inbetriebnahme, Geräteprofile
     ├── accounting/   Energiebilanz, Tarife, Ersparnis, CO2, Berichtswerte
+    ├── checks/       Prüfungen des Anlagen-Checks: reine Berechnungen ohne Ein-/Ausgabe
+    ├── whatif/       Rechnung hinter „Was wäre, wenn?“ und „Mein Tarif“: reine Berechnungen ohne
+    │                 Ein-/Ausgabe
     ├── views/        reine Anzeigedaten und Backend-Status für das Panel
     ├── adapters/     EOS- und InfluxDB-Client, atomares Speichern, lokale Historie
     ├── plugins/      Geräte-Plugins; `_transport/` enthält gemeinsame Transporte (kein Plugin)
@@ -245,6 +250,8 @@ auf die gemeinsame Arbeitssperre des Coordinators und verwirft veraltete Ergebni
 - `sdk/` ist in sich geschlossen; Plugins importieren nur `energy.sdk` und `energy.plugins`
   (z. B. `_transport`). Eigene Plugins verwenden `from ..sdk import …`.
 - `model/` hängt nur von `sdk/` ab.
+- `checks/` importiert nur `checks/`, `model/`, `sdk/` und `measurements/`.
+- `whatif/` importiert nur `whatif/` und `sdk/`.
 - Konkrete Plugins kennt nur `control.plugin_registry`; alle anderen nutzen die Registry.
 - `views/` liest nur und importiert weder `control/`, Plugins noch EOS-/Influx-Clients.
 
@@ -256,7 +263,7 @@ tests/
 ├── helpers/      Testdaten, Emulatoren und Vertrags-Mixins; enthält selbst keine Tests
 ├── fixtures/     statische Testdaten
 ├── energy/       Regelungskern, gespiegelt zum Quellbaum: sdk, model, control, vehicles,
-│                 measurements, eos, accounting, views, adapters, plugins
+│                 measurements, eos, accounting, checks, whatif, views, adapters, plugins
 ├── integration/  Home-Assistant-Schnittstellen (Config-Flow, Entitäten, Frontend)
 ├── tooling/      Release-, Sicherheits- und Repository-Werkzeuge, Architekturregeln
 └── js/           node --test für Panel-Brücke und Loader (backend.cjs ruft das Backend)

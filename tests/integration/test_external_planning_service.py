@@ -17,7 +17,7 @@ from helpers.homeassistant import HomeAssistantCase
 from test_appliance_service import DISHWASHER, PLUG, ApplianceCase
 
 PACKAGE = Path(const.__file__).parent
-WRITES = ('put_measurement', 'set_battery_limits', 'set_vehicle_charging_limits', 'set_vehicle_goal', 'set_home_appliances')
+WRITES = ('put_measurements', 'set_battery_limits', 'set_vehicle_charging_limits', 'set_vehicle_goal', 'set_home_appliances')
 PLAN_RESOURCE = 'dishwasher_plan'
 
 

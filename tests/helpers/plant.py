@@ -40,6 +40,8 @@ class Plant:
         self.start_report_s, self.started_at = 0, None
         # Age of the power reading of the wallbox.
         self.power_report_s, self.car_powers = 0, []
+        # Seconds between two reports of an entity that does not report in every cycle.
+        self.report_every_s, self.reports = {}, {}
 
     def value(self, entity):
         state = self.ha.rows[entity]['state']
@@ -98,6 +100,10 @@ class Plant:
             self.ha.rows[entity]['state'] = str(value)
         self.report_start()
         self.report_power(car, now)
+        for entity, seconds in self.report_every_s.items():
+            if self.seconds % seconds == 0 or entity not in self.reports:
+                self.reports[entity] = dict(self.ha.rows[entity])
+            self.ha.rows[entity].update(self.reports[entity])
         self.app.config.eos.plan.return_value = self.plan(now)
         before = len(self.ha.writes)
         PlantClock.current = now

@@ -209,11 +209,23 @@ class BatteryDriver(ABC):
     write_durability: ClassVar[WriteDurability] = WriteDurability()
     #: Set by the write monitor: called with (setting, value) for every command sent to the device.
     write_listener = None
+    #: Whether the device may still hold limits of this installation (``hold_limits``), also from
+    #: before a restart; None: unknown.
+    limits_held: bool | None = False
+    #: Set by control: called with every ``hold_limits``; never raises.
+    held_listener = None
 
     def written(self, setting: str, value) -> None:
         """A command reached, or may have reached, the device. Entity writes are reported by the
         adapter; a plugin with a transport of its own calls this after each write. Observation only."""
         report_write(self.write_listener, setting, value)
+
+    def hold_limits(self, held: bool) -> None:
+        """For a plugin that cannot always give its limits back: call it with True before the first
+        write and with False after a complete release. Control keeps it across restarts."""
+        self.limits_held = held
+        if self.held_listener is not None:
+            self.held_listener(held)
 
     def write_sources(self):
         """(name or None, driver) of every device this driver writes to; one for most plugins."""
