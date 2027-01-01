@@ -555,6 +555,9 @@ def test_a_storage_with_another_interface_is_offered_with_its_plugin_but_not_as_
                 EntityRecord('sensor.storage_battery_power', 'storage', platform, 'power', 'W', 'Battery Power')]
     (storage,) = detect(devices, entities, registries=PLUGINS)[STORAGE]
     assert (storage.plugin, storage.values) == (plugin, {}) and storage.confidence != HIGH
+    # The battery of the energy dashboard is meant for sure.
+    (storage,) = detect(devices, entities, {'battery_soc': entities[0].entity_id}, registries=PLUGINS)[STORAGE]
+    assert storage.confidence == HIGH
     # A PV inverter without battery is no storage.
     pv = [EntityRecord('sensor.storage_grid_power', 'storage', platform, 'power', 'W', 'Grid Power')]
     assert detect(devices, pv, registries=PLUGINS)[STORAGE] == []
