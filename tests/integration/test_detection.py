@@ -564,6 +564,9 @@ def test_an_e3dc_known_to_home_assistant_is_offered_with_its_plugin():
                 EntityRecord('sensor.s10_e_battery_power', 'e3dc', 'e3dc', 'power', 'W', 'Battery power')]
     (storage,) = detect(devices, entities, registries=PLUGINS)[STORAGE]
     assert storage.plugin == 'e3dc_modbus' and storage.confidence != HIGH
+    # The battery of the energy dashboard is meant for sure.
+    (storage,) = detect(devices, entities, {'battery_soc': entities[0].entity_id}, registries=PLUGINS)[STORAGE]
+    assert storage.confidence == HIGH
 
 
 @pytest.mark.parametrize('domain', ['sungrow', 'sungrow_modbus'])
