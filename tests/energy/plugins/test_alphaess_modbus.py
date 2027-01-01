@@ -1392,14 +1392,14 @@ def test_far_more_power_is_noticed_at_once_after_a_failed_reading_too():
     # Beyond the command by more than 1 kW, drawn from or fed into the grid.
     (('grid_charge', 3000), 4100, 0), (('limits', 0, 1000), -2100, 0), (('limits', 0, 0), 1100, 0),
     # The wrong way or a little too much, but lasting.
-    (('grid_charge', 3000), -400, 90), (('grid_charge', 3000), 3400, 90), (('limits', 0, 0), -400, 90),
+    (('grid_charge', 3000), -400, 150), (('grid_charge', 3000), 3400, 150), (('limits', 0, 0), -400, 150),
     (('limits', 0, 0), 250, None), (('grid_charge', 3000), 3250, None), (('grid_charge', 3000), 0, None)])
 def test_a_power_beyond_the_command_ends_control_the_sooner_the_larger_it_is(command, forced, seconds):
     with controlled(solar=0, house=0) as plant:
         plant.send(*command, net_demand_w=1000)
         plant.server.forced = forced
         plant.advance(5)
-        for second in range(0, 170, 5):
+        for second in range(0, 175, 5):
             if second == seconds:
                 assert plant.refused(*command, net_demand_w=1000) == 'power_not_followed'
                 assert plant.server.dispatch == IDLE
@@ -1487,6 +1487,20 @@ def test_a_battery_that_comes_down_slowly_follows_the_command(command, low, sign
         for second in range(0, 800, 5):
             # As fast as a real hybrid inverter of another maker.
             plant.server.forced = max(low, 5000 - 8 * second)
+            plant.advance(5)
+            plant.send(*command)
+        assert plant.server.battery == low
+
+
+@pytest.mark.parametrize('command', [('grid_charge', 1000), ('limits', 0, 0), ('block_discharge', 1000)])
+@pytest.mark.parametrize('sign_known', [True, False])
+def test_a_battery_that_reacts_late_and_then_comes_down_slowly_follows_the_command(command, sign_known):
+    with controlled(solar=0, house=500) as plant:
+        plant.run(30, 'grid_charge', 5000)
+        plant.driver.connection.sign = plugin.SIGN_PROOF if sign_known else 0
+        low = 1000 if command[0] == 'grid_charge' else 0
+        for second in range(0, 800, 5):
+            plant.server.forced = max(low, 5000 - 8 * max(0, second - 30))
             plant.advance(5)
             plant.send(*command)
         assert plant.server.battery == low

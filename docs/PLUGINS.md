@@ -824,8 +824,8 @@ Akkuleistung mit der Vorgabe:
 
 - Mehr als 1000 W darüber oder in der falschen Richtung, und mindestens die Hälfte davon kommt aus dem
   Netz oder geht dorthin: Es beendet den Befehl sofort. Die Leistungen der Befehle davor dürfen noch
-  90 s nachlaufen, weil manche Geräte verspätet messen.
-- Mehr als 300 W darüber oder in der falschen Richtung, 90 s ohne Unterbrechung: Es beendet den Befehl
+  150 s nachlaufen, weil manche Geräte verspätet messen oder reagieren.
+- Mehr als 300 W darüber oder in der falschen Richtung, 150 s ohne Unterbrechung: Es beendet den Befehl
   ebenso. Zeigt das Gerät fünf Minuten nach einer Änderung noch den Befehl davor, genügen 100 W.
 - Solange die Leistung sinkt (um je 500 W), wartet das Plugin weiter: Manche Wechselrichter brauchen nach einem
   Netzladen oder einer kleineren Vorgabe Minuten. Was von der früheren Leistung noch übrig ist, zählt dann auch

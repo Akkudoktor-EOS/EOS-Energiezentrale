@@ -56,10 +56,10 @@ STEP_W = 100
 # A battery of a group that is this far from its share for SHARE_S gets it as a command for GUIDE_S.
 SHARE_MARGIN_W, SHARE_S, GUIDE_S = 300, 30, 900
 # Battery power beyond a command: this much for this long means that it has no effect.
-EFFECT_MARGIN_W, EFFECT_S = 300, 90
+EFFECT_MARGIN_W, EFFECT_S = 300, 150
 # This much, felt at the grid, ends control at once: a user saw 4.9 kW instead of 100 W. The power from before
-# a new command may last a moment.
-RUNAWAY_W, SETTLE_S = 1000, 90
+# a new command may last a moment: some inverters react late and then come down slowly.
+RUNAWAY_W, SETTLE_S = 1000, 150
 # A charge from the grid without effect is given up and tried again after a pause, after so many in a row only every
 # LATE_S.
 IDLE_W, START_S, RETRY_S, ATTEMPTS, LATE_S, FULL_SOC = 100, 180, 900, 3, 6*3600, 95
