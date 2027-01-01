@@ -3148,6 +3148,8 @@
       "reason_inverter": "A device has no inverter in EOS.",
       "reason_weather": "The weather forecast is missing.",
       "reason_load": "The consumption forecast is missing. Please enter the yearly consumption.",
+      "reason_planning": "The planning times in EOS do not fit. Please shorten the planning horizon (horizon_hours) or its tail (tail_horizon_hours) in EOS.",
+      "reason_fields": "Settings concerned: {fields}",
       "advanced_invalid": "A value under \"Advanced\" does not fit. Please check it there; empty fields and the defaults work.",
       "enter_number": "Please enter a number.",
       "enter_text": "Please enter 1 to 200 characters.",
@@ -3628,6 +3630,8 @@
       "reason_inverter": "A device has no inverter in EOS.",
       "reason_weather": "The weather forecast is missing.",
       "reason_load": "The consumption forecast is missing. Please enter the yearly consumption.",
+      "reason_planning": "The planning times in EOS do not fit. Please shorten the planning horizon (horizon_hours) or its tail (tail_horizon_hours) in EOS.",
+      "reason_fields": "Settings concerned: {fields}",
       "tibber_token_invalid": "This does not look like a Tibber token. Copy it without spaces.",
       "tibber_token_missing": "Please enter your Tibber token.",
       "tibber_home_invalid": "The home ID consists of letters, digits and hyphens only.",
@@ -4505,7 +4509,9 @@
         "no_wallbox": "{name}: is not controlled, only shown (no wallbox entered)",
         "on_request": "{name}: EOS looks for the best start time once the Energiezentrale runs",
         "no_devices": "No devices set up: EOS plans the electricity for your home.",
-        "price_forecast": "About the price forecast: on a freshly set up EOS it first loads weather data and learns. This can take more than half an hour. Until then EOS uses the usual extrapolation of the prices. You do not need to do anything."
+        "price_forecast": "About the price forecast: on a freshly set up EOS it first loads weather data and learns. This can take more than half an hour. Until then EOS uses the usual extrapolation of the prices. You do not need to do anything.",
+        "planning_limited": "EOS had planning times outside the permitted range. The setup changed them there: {changes}.",
+        "planning_change": "{name} from {before} to {after}"
       }
     },
     "storage_maker": {
