@@ -172,6 +172,8 @@ python -m pytest -q -n auto --cov=custom_components.eos_energiezentrale --cov-br
 node --check custom_components/eos_energiezentrale/panel/web/loader.js
 node --check custom_components/eos_energiezentrale/panel/web/panel.js
 node --test tests/js/*.test.cjs
+python -m ruff check custom_components tools
+python -m mypy
 python -m bandit -r custom_components tools -ll
 python -m pip_audit -r requirements-dev.txt -r requirements-test.txt --strict
 cd frontend
@@ -184,6 +186,8 @@ npm audit --audit-level=moderate
 
 Unter Windows Vitest aus einem Pfad mit großem Laufwerksbuchstaben starten
 (`C:\...`); mit `c:\...` findet Vitest seinen Runner nicht.
+
+`noqa` und `type: ignore` nur mit Regelkennung und Grund verwenden.
 
 Neue Verhaltenstests bei fachlichen Änderungen und Regressionen ergänzen.
 Für reine Dokumentations- oder Versionsänderungen keine künstlichen Tests bauen.
