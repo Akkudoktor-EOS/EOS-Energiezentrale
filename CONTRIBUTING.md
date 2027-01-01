@@ -20,7 +20,9 @@ einschließlich der Nachbearbeitung von Dependabot-PRs.
    auf Arbeitsbranches `dev` (`devN`). Veröffentlicht wird nur ein Kopf-Commit,
    dessen CI **Required checks** bestanden hat. Ohne Start kein Release.
    Siehe `docs/CI.md`.
-5. Pull Request nach `main`; alle Pflichtprüfungen müssen erfolgreich sein.
+5. Pull Request nach `main` mit der Vorlage; alle Pflichtprüfungen müssen erfolgreich sein.
+   Hat ein KI-Agent mitgeschrieben, „AI-assisted“ ankreuzen; der PR braucht dann den Abschnitt
+   `## Self-review`, siehe [CI.md](docs/CI.md#selbstprüfung-von-pull-requests-mit-ki).
 
 Die CI erhöht Patch, auch bei Features. Minor oder Major wählt, wer den Release startet
 (Input **bump**); neue Breaking Changes erhöhen immer Major.
