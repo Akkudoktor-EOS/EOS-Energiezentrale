@@ -552,6 +552,9 @@ def test_an_alphaess_storage_is_offered_with_its_plugin_but_not_as_a_sure_match(
     entities = [EntityRecord('sensor.smile_battery_soc', 'smile', 'alphaess', 'battery', '%', 'Battery SOC')]
     (storage,) = detect(devices, entities, registries=PLUGINS)[STORAGE]
     assert (storage.plugin, storage.values) == ('alphaess_modbus', {}) and storage.confidence != HIGH
+    # The battery of the energy dashboard is meant for sure.
+    (storage,) = detect(devices, entities, {'battery_soc': entities[0].entity_id}, registries=PLUGINS)[STORAGE]
+    assert storage.confidence == HIGH
 
 
 def test_an_sma_storage_is_offered_with_its_plugin_but_not_as_a_sure_match():
