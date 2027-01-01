@@ -1,0 +1,13 @@
+# Rules that find errors; formatting and import order are not checked.
+target-version = "py314"
+
+[lint]
+select = [
+    "F",      # Pyflakes: unknown names, unused imports and variables
+    "B",      # flake8-bugbear: likely bugs
+    "ASYNC",  # blocking calls in async functions
+    "DTZ",    # date-times without a time zone
+]
+ignore = [
+    "B905",  # zip() without strict=
+]

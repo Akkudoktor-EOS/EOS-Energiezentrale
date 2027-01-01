@@ -9,7 +9,7 @@ and a dynamic electricity tariff. Every two-minute step satisfies the AC balance
 (grid is positive for import and negative for export). Weather, appliances and trips come
 from a seeded random generator per day, so every run produces the same values.
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import math
 import random

@@ -13,7 +13,7 @@ from ..sdk.states import reading
 from ..measurements.consumption import ConsumptionBalance, apply_balance
 from ..sdk.contracts import BatteryCommand, STOPPED_IDLE_W
 from ..model.domain import (
-    battery_command, current_for_power, current_instruction, estimate_soc, house_only, plan_series,
+    battery_command, current_for_power, current_instruction, estimate_soc, plan_series,
     plan_valid, pv_budget, vehicle_within_import_limit, within_import_limit,
     GRID_CHARGE_HOLD_S, SHORT_CHARGE_HOLD_S, THREE_PHASES_HOLD_S, VEHICLE_READING_WAIT_S,
 )
@@ -757,7 +757,7 @@ class Controller:
                 return value
             supply = checked_supply(value.power_supply, now) if isinstance(value, BatteryReading) else None
             # Only the missing numbers are bridged, never a fresh report of the power supply.
-            return replace(held, power_supply=supply) if supply is not None and supply.mode != 'unknown' else held
+            return replace(held, power_supply=supply) if supply is not None and supply.sample is not None else held
         self.valid_reads[area] = (value, now)
         self.read_hold.discard(area)
         self.note_hold_end(area, 'valid_reading')
@@ -1616,7 +1616,6 @@ class Controller:
         if self.external_eos():
             # The goal lives in the other tool; the plan alone decides.
             return True
-        daily = self.config.daily
         ready = (not optional_charger(self.config.wallbox) or
                  self.vehicle_profile is not None and self.vehicle_profile[-1])
         # Goal charging needs a vehicle SoC; without one EOS gets no goal.

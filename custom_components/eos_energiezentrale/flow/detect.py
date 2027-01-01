@@ -72,7 +72,9 @@ INTEGRATIONS = {
     'solarman': Integration(STORAGE, None, True),
     'growatt_server': Integration(STORAGE, None, True),
     'goodwe': Integration(STORAGE, None, True),
-    'sungrow': Integration(STORAGE),
+    # Only hybrid inverters answer the plugin, and only with Modbus TCP switched on.
+    'sungrow': Integration(STORAGE, 'sungrow_modbus', sure=False),
+    'sungrow_modbus': Integration(STORAGE, 'sungrow_modbus', sure=False),
     'deye': Integration(STORAGE),
     # Battery packs: one BMS per pack behind the storage
     'bms_ble': Integration(PACK, seen=True),
@@ -219,7 +221,7 @@ FOREIGN = (*VEHICLES, *WALLBOXES, *HEATERS, *APPLIANCES, *W('miner', 'pool'))
 SETTINGS = W('limit', 'grenz', 'max', 'min', 'maxim', 'minim', 'mindest', 'target', 'ziel', 'soll', 'setpoint',
              'set_point', 'vorgabe', 'threshold', 'schwelle', 'reserve', 'setzen', 'health', 'soh', 'gesundheit')
 OTHER_POWER = W('pv', 'solar', 'grid', 'netz', '=haus', '=house', '=load', 'verbrauch', 'consum', 'l1', 'l2', 'l3',
-                'phase')
+                'phase', '=rated', 'nominal', 'nenn')
 NETWORK = W('mqtt', 'ethernet', 'wifi', 'wlan', 'cloud', 'network', 'netzwerk', 'online', 'firmware', 'update')
 WATTS = ('W', 'kW')
 
