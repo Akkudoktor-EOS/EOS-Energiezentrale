@@ -664,6 +664,18 @@ describe('source diagnostics', () => {
     expect(root.querySelector('#source-diagnostics')?.textContent).toContain('Stand 18:50:00')
   })
 
+  it('name the known cause of a failed device read, otherwise the error class', async () => {
+    const device = (read_reason: string | null) => ({ battery_group: { devices: [{ name: 'Deye', battery: true, available: false, read_error: 'ModbusError', read_reason, plugin: { name: 'Deye' }, measurements: {} }] } })
+    open({ source_diagnostics: backend('sourceDiagnostics', { ...data, ...device('protocol_unsupported') }, { now }) })
+    await flush()
+    expect(root.querySelector('#source-diagnostics')?.textContent).toContain('Die Protokollversion des Geräts ist zu alt')
+    expect(root.querySelector('#source-diagnostics')?.textContent).not.toContain('ModbusError')
+    reset()
+    open({ source_diagnostics: backend('sourceDiagnostics', { ...data, ...device(null) }, { now }) })
+    await flush()
+    expect(root.querySelector('#source-diagnostics')?.textContent).toContain('Lesefehler: ModbusError')
+  })
+
   it('show the AC balance against the measured house total and estimated values with their reason', async () => {
     open({ source_diagnostics: backend('balancedDiagnostics', data, { now }) })
     await flush()

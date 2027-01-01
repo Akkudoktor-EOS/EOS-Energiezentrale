@@ -9,7 +9,7 @@ from ..energy.adapters.eos_api import EOS, EOS_TIMEOUT_S, eos_timeout
 from ..energy.adapters.influx import Influx
 from ..energy.sdk.values import number
 from ..energy.sdk.energy_counters import CounterReused
-from ..energy.control.drivers import BATTERY_DRIVERS, WALLBOX_DRIVERS
+from ..energy.control.drivers import WALLBOX_DRIVERS
 from ..energy.sdk.planning import EOS_PLANNING_OPTION, EOS_PLANNINGS
 from ..energy.sdk.measurements import COUNTER_OPTIONS, SITE_COUNTER_OPTIONS, GRID_SIGN_OPTION, GRID_SIGNS, SENSOR_OPTIONS
 from ..energy.control.resources import validate_resources

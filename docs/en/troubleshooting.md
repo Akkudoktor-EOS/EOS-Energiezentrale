@@ -69,6 +69,11 @@ The reports book these values as estimated (`≈`). Overview and local history o
 measurements; estimated house consumption does not appear there. "Unknown" only remains if several sources
 are missing for more than 120 seconds and no balance is possible. Control still uses measured values only.
 
+Exception: if the switch of a [switchable socket](../PLUGINS.md#schaltbare-steckdose-einaus-fester-ladestrom)
+reports "off" and its current power reading is missing, the socket counts as 0 W. This is not an estimate:
+overview and history show this value and the house consumption calculated from it without `≈`. Control does
+not use the 0 W and does not switch the socket on without a current reading.
+
 For groups of devices the individual values of each device follow (e.g. PV, grid, house consumption, battery
 SoC, charging and discharging power), and with several vehicles charging power and SoC per vehicle. The
 display is updated with every snapshot and contains no credentials.

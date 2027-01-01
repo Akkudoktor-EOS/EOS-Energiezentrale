@@ -20,24 +20,21 @@ bei der Nachbearbeitung von Dependabot-Updates.
 ## Vollständigkeit und Releases
 
 Jeder zur Veröffentlichung bestimmte PR, einschließlich CI- und
-Abhängigkeitsupdates, ergänzt `CHANGELOG.md`:
+Abhängigkeitsupdates, beschreibt seine Änderungen in `changelog.d/`:
 
-1. Nur den obersten Abschnitt `## New Version` pflegen, mit allen vier Kategorien
-   `Features`, `Bugfixes`, `Breaking Changes` und `Security`; ohne Änderung
-   `- Keine.` verwenden. Bestehende veröffentlichte Einträge erhalten.
+1. Je Eintrag eine Datei `changelog.d/<name>.<feature|fix|breaking|security>.md`, nur der
+   Text ohne Aufzählungszeichen und Überschrift; Regeln in `changelog.d/README.md`.
+   `CHANGELOG.md` nicht bearbeiten: PRs, die denselben Abschnitt ändern, geraten in Konflikt.
+   Vorhandene Stichpunkte unter `## New Version` zählen weiter, bis sie veröffentlicht sind.
 2. Die Manifest-Version im Quellbranch bleibt `0.0.0`. Version und Datum werden
    ausschließlich von der CI im veröffentlichten Tag gesetzt. Keine manuellen
    Versionsbumps oder datierten Abschnitte für neue Änderungen anlegen.
-3. Die CI berücksichtigt nur neue/geänderte Stichpunkte gegenüber dem letzten
-   stabil veröffentlichten Quellstand. Erhöht wird Patch, auch bei Features;
-   Minor oder Major nur über den Input **bump** beim Start des Release-Workflows,
-   Breaking Changes erhöhen immer Major. Die stabile Release-Historie verhindert
-   Wiederholungen auch nach der Bereinigung des Entwurfs. Bereits veröffentlichte
-   Stichpunkte entfernt die CI bei erfolgreichen Push-Läufen auf Arbeitsbranches
-   durch einen Bot-Commit und übernimmt dabei die nummerierte Historie des letzten
-   stabilen Release-Tags; diesen Commit vor weiteren Änderungen mit
-   `git pull --ff-only` übernehmen. Ein neuer Release braucht neue Einträge.
-   Details stehen in `docs/CI.md`.
+3. Die CI berücksichtigt nur neue/geänderte Einträge gegenüber der Historie des letzten
+   stabilen Releases; veröffentlichte Dateien dürfen liegen bleiben. Erhöht wird Patch,
+   auch bei Features; Minor oder Major nur über den Input **bump** beim Start des
+   Release-Workflows, Breaking Changes erhöhen immer Major. Ein neuer Release braucht neue
+   Einträge. Nach einem stabilen Release räumt `python tools/release.py clean-draft` in
+   einem eigenen PR auf. Details stehen in `docs/CI.md`.
 4. Das tatsächliche Verhalten beschreiben. Bei Dependency-Updates Abhängigkeit,
    bisherige und neue Version bzw. Commit sowie den betroffenen Einsatz nennen.
    Ein normales Versionsupdate nicht ohne Beleg als behobene Sicherheitslücke
@@ -56,18 +53,9 @@ bestanden hat; sonst bricht der Workflow ohne Release ab. Ohne Start kein Releas
 Agents starten den Release-Workflow nur im ausdrücklich beauftragten Rahmen; ein
 Auftrag zur Änderung der CI ist keine Release-Freigabe. Details stehen in `docs/CI.md`.
 Die Pipeline erzeugt einen Metadatencommit mit dem geprüften Quellcommit als
-direktem Elterncommit. Zusätzlich bereinigt sie `New Version` auf Arbeitsbranches
-nach erfolgreichen Tests, Sicherheits- und Integrationsprüfungen durch einen
-Fast-Forward-Bot-Commit und startet für dessen HEAD die Prüfungen ohne weitere
-Veröffentlichung. Weist `tools/release.py reuse-checks` nach, dass der Commit nur
-veröffentlichte Stichpunkte entfernt, die Historie höchstens um veröffentlichte
-Abschnitte davor ergänzt und Tests sowie Integration des Elterncommits
-erfolgreich waren, übernimmt der Folgelauf diese Ergebnisse; Security und
-Release-Metadaten laufen immer. `main` bleibt von Bot-Commits ausgenommen. Neue
-Arbeitsbranches vor dem ersten Push mit `python tools/release.py clean-draft`
-bereinigen; dann entsteht kein Bot-Commit.
-Die nummerierte Historie steht vollständig im Changelog des Release-Tags und
-gelangt über die Bereinigung der Arbeitsbranches mit dem nächsten Merge nach `main`.
+direktem Elterncommit. In Quellbranches schreibt sie nicht.
+Die nummerierte Historie steht vollständig im Changelog des Release-Tags und gelangt mit
+dem Aufräumen nach einem stabilen Release nach `main`.
 Agents dürfen Tags und Releases
 nicht als Ersatz für die Pipeline manuell erzeugen oder veröffentlichte Tags
 verschieben.
@@ -92,7 +80,7 @@ Die folgenden Aufgaben übernimmt der Agent, der einen Dependabot-PR fertigstell
   und die verwendete Python-Version berücksichtigen. Keine zusätzlichen
   Laufzeitabhängigkeiten oder Lockdatei-Formate ohne konkreten Bedarf einführen.
 - Erforderliche Code-, Konfigurations-, Dokumentations- und Testanpassungen sowie
-  den Abschnitt `New Version` im selben PR ergänzen. Unterschiedliche Updates nicht
+  den Eintrag in `changelog.d/` im selben PR ergänzen. Unterschiedliche Updates nicht
   beiläufig bündeln. Für ein reines Patch- oder Minor-Update gepinnter
   Requirements oder Actions ergänzt die Versionsplanung automatisch einen
   `Bugfixes`-Eintrag (siehe `docs/CI.md`). Für unversionierte Action-Pins ohne
@@ -175,8 +163,18 @@ git diff --check
 Die vollständige HEAD-SHA mit `git rev-parse HEAD` ermitteln. Der lokale
 Tag-Check kennt nur vorhandene lokale Tags; er ersetzt nicht die CI-Prüfung.
 
-Bei Code-, Dependency- und Workflow-Änderungen die relevanten Prüfungen aus
-`.github/workflows/ci.yml` ausführen, insbesondere:
+Die CI führt bei jedem Push auf einen PR die vollständige Testsuite und alle Prüfungen aus
+`.github/workflows/ci.yml` aus; sie nicht lokal wiederholen. Lokal nur prüfen, was eine
+Änderung betrifft: `checks.py --run` des Projekt-Skills wählt die Prüfungen nach dem Diff
+aus, bei Python-Änderungen die Tests der geänderten Bereiche. Die volle Suite lokal nur auf
+Wunsch oder wenn sich die Wirkung nicht eingrenzen lässt (`energy/sdk`, `model`,
+`control`, `adapters`, `eos`, `views` und `measurements`, gemeinsame Fixtures, `conftest.py`, Abhängigkeiten, Testinfrastruktur), mit `checks.py --run --all`. Bei Reviews
+das CI-Ergebnis lesen (`gh pr checks <pr>`, `gh run view <run> --log-failed | tail`) und
+lokal nur gezielt prüfen: eine Aussage des PR, einen vermuteten Fehler (als fehlschlagender
+Test), eine eigene Korrektur oder einen CI-Fehler. CI-Ergebnisse als solche berichten, nicht
+als eigenen Lauf.
+
+Die Prüfungen der CI, etwa zum Nachstellen eines CI-Fehlers:
 
 ```sh
 python -m pip install -r requirements-dev.txt -r requirements-test.txt
@@ -184,6 +182,8 @@ python -m pytest -q -n auto --cov=custom_components.eos_energiezentrale --cov-br
 node --check custom_components/eos_energiezentrale/panel/web/loader.js
 node --check custom_components/eos_energiezentrale/panel/web/panel.js
 node --test tests/js/*.test.cjs
+python -m ruff check custom_components tools
+python -m mypy
 python -m bandit -r custom_components tools -ll
 python -m pip_audit -r requirements-dev.txt -r requirements-test.txt --strict
 cd frontend
@@ -197,11 +197,33 @@ npm audit --audit-level=moderate
 Unter Windows Vitest aus einem Pfad mit großem Laufwerksbuchstaben starten
 (`C:\...`); mit `c:\...` findet Vitest seinen Runner nicht.
 
+`noqa` und `type: ignore` nur mit Regelkennung und Grund verwenden.
+
 Neue Verhaltenstests bei fachlichen Änderungen und Regressionen ergänzen.
 Für reine Dokumentations- oder Versionsänderungen keine künstlichen Tests bauen.
 Die CI prüft zusätzlich Trivy, SARIF-Verarbeitung/-Upload, hassfest und HACS.
 Nicht lokal ausführbare Prüfungen und fehlenden Netzwerkzugriff konkret benennen;
 nie einen nicht ausgeführten Check als erfolgreich ausgeben.
+
+## Selbstprüfung
+
+Vor der Übergabe eines PR, Ablauf im Projekt-Skill unter `references/self-review.md`:
+
+- Bei Codeänderungen sucht ein **unabhängiger Prüfer** nach Fehlern: ein Sub-Agent mit frischem
+  Kontext, der nur Diff und Zielbranch erhält, nicht die eigene Begründung. Er belegt jeden
+  Fehler durch einen fehlschlagenden Test oder einen Lauf. Belegte Fehler beheben und einen neuen
+  Prüfer starten, bis eine Runde keine findet; nach drei Runden mit neuen Fehlern den Nutzer
+  fragen. Ohne Sub-Agents in einer neuen Sitzung prüfen. Fehler, die auch die Zielbranch hat,
+  nur melden.
+- Danach die **Selbstprüfung** des Diffs gegen die Zielbranch: Hält er `AGENTS.md`,
+  `CONTRIBUTING.md` und den Projekt-Skill ein, und tut er genau das Beauftragte? Regelverstöße
+  beheben, Ermessensfragen im PR nennen.
+- Den PR-Text nach `.github/pull_request_template.md` schreiben, „AI-assisted“ ankreuzen und mit
+  `## Self-review` abschließen; `Reviewed:` nennt die vollständige SHA des geprüften Kopf-Commits.
+- Vor jedem weiteren Push die Selbstprüfung wiederholen, den Abschnitt neu schreiben (nicht nur
+  die SHA ändern) und den PR-Text direkt nach dem Push ersetzen.
+- Commits, an denen ein Agent mitgeschrieben hat, enden mit
+  `Assisted-by: <Werkzeug> (<Modell-ID>)`.
 
 ## Übergabe und PR-Beschreibung
 

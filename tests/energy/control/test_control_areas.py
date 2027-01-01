@@ -9,6 +9,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from custom_components.eos_energiezentrale.energy.sdk.failures import BackendError
 from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryFeatures
 from custom_components.eos_energiezentrale.energy.control.settings import daily_settings, load_control_scope
 from helpers.common import NOW
@@ -92,8 +93,9 @@ def test_unconfirmed_area_release_stays_visible_and_is_retried(control):
 def test_read_only_storage_offers_only_vehicle_control(control):
     # Issue #33: Victron without ESS control reports no charge/discharge limits.
     control.battery.features = BatteryFeatures(False, False, False, False)
-    with pytest.raises(ValueError):
+    with pytest.raises(BackendError) as refused:
         control.app.set_control(battery=True)
+    assert refused.value.reason == 'no_controllable_device'
     control.app.set_armed(True)
     snapshot = poll(control, 0)
     assert snapshot['control']['battery'] == {'available': False, 'enabled': False, 'release_pending': False}

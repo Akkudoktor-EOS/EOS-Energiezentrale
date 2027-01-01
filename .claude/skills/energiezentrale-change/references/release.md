@@ -2,10 +2,10 @@
 
 Ausführlich in `AGENTS.md` und `docs/CI.md`; hier die Kurzfassung für die Umsetzung.
 
-## Changelog (`CHANGELOG.md`)
-- Nur `## New Version` mit allen vier Kategorien `Features`, `Bugfixes`, `Breaking Changes`,
-  `Security`; leer bleibt `- Keine.`. Veröffentlichte Abschnitte nie anfassen.
-- Ein Stichpunkt je zusammenhängender Änderung, im tatsächlichen Verhalten beschrieben
+## Changelog (`changelog.d/`)
+- Je Eintrag eine Datei `<name>.<feature|fix|breaking|security>.md` mit reinem Text, siehe
+  `changelog.d/README.md`. `CHANGELOG.md` nicht bearbeiten.
+- Ein Eintrag je zusammenhängender Änderung, im tatsächlichen Verhalten beschrieben
   (was Nutzer/Installation merken, was gleich bleibt). Deutsch.
 - Versionssprung: Patch, auch für Features; Minor/Major wählt der Release-Start (Input `bump`),
   Breaking Changes erhöhen immer Major.
@@ -16,12 +16,12 @@ Ausführlich in `AGENTS.md` und `docs/CI.md`; hier die Kurzfassung für die Umse
 
 ## Branch und Push
 - Arbeitsbranch `feature/`, `bug/` oder `bugfix/` von aktuellem `main`.
-- Vor dem ersten Push: `python tools/release.py clean-draft`.
-- Nach einem Bot-Commit der CI vor weiteren Änderungen `git pull --ff-only`.
 - Commit/Push/PR nur auf Auftrag; Merge, Start des Release-Workflows (`release.yml`), Tags und Releases
   nie eigenmächtig.
 
 ## PR-Beschreibung
-Problem → Verhalten → Änderungen → Kompatibilität/Migration → Prüfungen mit Ergebnis →
-Einschränkungen. Vor dem Merge müssen `tests`, `frontend`, `security`, `integration`,
+Aufbau nach `.github/pull_request_template.md`, bei Änderungen durch Agents mit `## Self-review`
+(siehe [self-review.md](self-review.md)). Kompatibilität und Migration unter **Breaking:**,
+Prüfungen mit Ergebnis unter `## Evidence`, Einschränkungen nennen.
+Vor dem Merge müssen `tests`, `frontend`, `security`, `integration`,
 `release_metadata` und `required` für den aktuellen Stand grün sein (`gh pr checks <nr>`).

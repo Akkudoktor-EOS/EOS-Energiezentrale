@@ -51,7 +51,8 @@ elements; a new tile shows its value even before saving, calculated by the backe
 **Cancel** discards it, **Restore default** resets the previous start page. The layout applies to the whole installation and is stored in the
 integration's folder (`overview.json`); like all settings, only administrators may change it.
 
-- **Full-width areas:** energy flow and EOS plan, each at most once and as large as before.
+- **Full-width areas:** energy flow, EOS plan and the card **System check**, each at most once. The card shows how many things stand out and which, and the savings per year; a click opens the **Check** tab. In the
+  default layout it comes before the energy flow. A layout saved before the card existed gets it once before the first area; once removed, it does not come back.
 - **Tiles with current values:** PV today, grid connection, battery, electricity price now, consumption now (house including car and heat pump) and heat
   pump now.
 - **Tiles from forecast and plan:**
@@ -189,6 +190,66 @@ energy-weighted average of PV, battery and grid for the chosen period. The sourc
 </details>
 
 <details>
+<summary><strong>Grid monitor (Alpha)</strong></summary>
+
+Tap **Grid** on the overview and expand **Grid monitor** in the **Grid & feed-in**
+report. You can also open it under **Grid & tariff**. The monitor is read-only and
+does not affect EOS optimisation or device control.
+
+**Voltage sensors.** Check the automatic selection or choose one to three sensors at
+the grid connection (one per phase, measured to neutral in V). Select **Show history**
+to save the selection in this browser. The timeline uses five-minute statistics from
+the Home Assistant Recorder for the seven days up to the last completed quarter-hour.
+If you see gaps, check that the sensors are enabled and provide statistics.
+
+**Grid status.** The voltage index compares each quarter-hour mean with the first six days.
+−2 and −1 indicate unusually low voltage, +1 and +2 unusually high voltage.
+At 0, the voltage is within the usual range at your connection. The thresholds
+are the 1st, 5th, 95th and 99th percentiles. The index requires at least 461 of 576
+reference values and a difference of at least 0.2 V between the 5th and 95th percentiles.
+Otherwise it stays blank. Grid frequency in Hz does not affect the index.
+The displayed limits refer to 230 V and 50 Hz. The EN 50160 lines are for guidance only.
+
+- With three phases and grid power (W or kW), the monitor uses large changes in load
+  to estimate how much your own imports or exports affect voltage. If later readings
+  confirm the adjustment, the dashed line shows measured voltage and the solid line
+  adjusted voltage. Otherwise the index uses measured voltage. Open **Calculation**
+  to inspect the method and thresholds.
+- Open **Events** to compare consecutive five-minute readings. This requires all
+  three phases and grid power. By default the voltages must change in the same
+  direction by at least 1 V each and
+  2 V on average, with a change in total grid power of at most 200 W. Voltage can
+  step even when the index is 0. A match proves neither a transformer tap change
+  nor an overload. Averaging can hide brief changes.
+  Open **Index & KIT · Home Assistant · 5 min** to compare index levels before,
+  during and after the matches. The timestamp identifies the second interval.
+  One step may produce several matches. Under **Before**, each following quarter
+  with at least one match counts once. Only following quarters with three valid
+  transitions are included. This also shows how often an unusual index level is
+  followed by no detected step.
+- **Scientific analysis** compares readings from the same quarter-hours and shows
+  recurring patterns (Fourier) and shared changes across phases (PCA). The index row
+  uses adjusted values only. PV output and import prices come from the sensors
+  configured for them. The price is the last recorded state before the interval ends,
+  at most one hour old. Missing readings stay blank. Correlation does not establish cause.
+
+**Tap changes? · 1 min** reads minute data from a Shelly Pro 3EM on demand. The grid
+power sensor must measure this meter's total active power. Enable phase voltage sensors
+A, B and C in Home Assistant. All four sensors must provide readings. The monitor
+uses the Shelly integration's registry entries regardless of language or entity names.
+This requires local HTTP read access on port 80 at a private IPv4 address without
+authentication. The five-minute timeline remains available without this access.
+The first weekly download may take a few minutes.
+
+The separate example under **Index & KIT** uses data from
+[Marvin Dorn et al., KIT, 2026](https://doi.org/10.5281/zenodo.22826984), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The chart shows one minute of selected channels, averaging 100 ms samples over each
+second and expressing changes relative to the median of the first ten seconds of
+each channel. The 400 V trace uses the three-phase mean.
+
+</details>
+
+<details>
 <summary><strong>Total report: average price and base fee</strong></summary>
 
 The total report breaks down grid import, direct PV consumption and battery energy by origin. Base fee and feed-in credit are separate items; they are not part of the average price of the energy consumed. A daily
@@ -227,6 +288,21 @@ The panel adapts to narrow screens. This is the upper part of the overview; the 
 Many inverters store every changed setting permanently, and this memory only tolerates a limited number of changes. The page **Write commands** (linked from the battery page, from **Appliances** and from the
 settings) shows how often the Energiezentrale switches battery, wallbox and household appliances: per hour, day or month, per setting and extrapolated to a year. It only counts and changes nothing about control.
 [What exactly is counted](../DOCS.md#schreibbefehle-zählen).
+
+### System check
+
+The **Check** tab (also reachable through the card on the overview and from the settings) opens the **System check**. It looks at the values Home Assistant already stores and shows at the top what the system saves, and below that
+four areas:
+
+- **All working?** What stands out (mostly with a picture per finding), what is in order, what cannot be checked yet, and the open notices. It also shows when the solar system was curtailed according to the estimate and what of it
+  was presumably not intended.
+- **Base load:** what is always running, and what less consumption, feeding in or balcony solar would bring.
+- **What if?** What more solar or more battery would have brought, even if it were a loss, with the years until it is paid for, and how much more or less the battery would work.
+- **My tariff:** the electricity costs of the house with other tariffs, including what selling at the exchange brings compared with the feed-in payment. The integration loads exchange prices for this only after a click.
+
+The number on the tab counts the warnings of the check and the open notices from the level warning upwards. The check changes nothing on the system. So that it can compare single solar systems, each one belongs in the Energy
+Dashboard with its own yield sensor and should carry the same name in EOS.
+[What is checked and calculated](../DOCS.md#anlagen-check) (German).
 
 ## Panel and native entities
 

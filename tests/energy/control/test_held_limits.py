@@ -194,3 +194,24 @@ def test_a_configuration_without_the_mark_starts_as_before():
         app = Controller(Mock(), Configuration(dict(DEFAULTS), Mock(), directory))
         assert not app.owned and 'held_limits' not in app.visible_errors(NOW)
         assert not (directory / 'held_limits.json').exists()
+
+
+def test_the_settings_a_device_had_before_come_back_after_a_restart_until_the_release(plant):
+    driver = plant.start().config.battery
+    driver.hold_limits(True, {'max_charge_power': 1060})
+    driver.hold_limits(True)  # Repeated without settings: the known ones stay.
+    assert json.loads(plant.file.read_text(encoding='utf-8')) == {
+        'devices': [driver.device_key], 'settings': {driver.device_key: {'max_charge_power': 1060}}}
+    again = plant.start().config.battery
+    assert again.limits_held and dict(again.held_settings) == {'max_charge_power': 1060}
+    again.hold_limits(False)
+    assert not again.held_settings and json.loads(plant.file.read_text(encoding='utf-8')) == {'devices': []}
+
+
+@pytest.mark.parametrize('settings', ['[]', '{"KEY": []}', '{"KEY": {"max_charge_power": "1060"}}',
+                                      '{"KEY": {"max_charge_power": true}}'])
+def test_unusable_settings_are_dropped_and_the_mark_stays(plant, settings):
+    key = plant.start().config.battery.device_key
+    plant.file.write_text(f'{{"devices": ["{key}"], "settings": {settings.replace("KEY", key)}}}', encoding='utf-8')
+    driver = plant.start().config.battery
+    assert driver.limits_held is True and not driver.held_settings

@@ -95,9 +95,32 @@ For example, a deficit of 149 W is still bridged with the default threshold; at 
 timer starts. The lower SoC limit remains an immediate reason to stop where battery support is needed. A new
 start after a stop again needs the full waiting time and the SoC buffer.
 
+The vehicle only starts if the configured discharging power of the batteries is enough for the support. If the
+battery refuses it, e.g. because it is too cold, the vehicle pauses and control keeps running; the next attempt
+follows after 15 minutes.
+
+The same applies when the vehicle may not charge for 60 s despite the support, e.g. because the grid import limit is
+too small: the vehicle may draw from the grid until the battery follows, so limit and PV surplus together must be
+100 W above its minimum power. The battery then charges again.
+
 The goal is a grid power of 0 W. Delays in measuring and controlling can briefly cause grid import. More than
-100 W of grid import for 10 seconds stops the support as a safety stop. Missing measurements, unconfirmed device
-commands or insufficient battery power are likewise not bridged by the PV deficit waiting time. A battery without
+100 W of grid import or too little battery power for 30 seconds stops the support as a safety stop; late
+measurements or a battery that follows slowly already cause shorter outliers. If the charging vehicle no longer fits
+into the grid import limit, it stops at once when the measured grid import is above the limit, otherwise after
+30 seconds. Missing measurements and unconfirmed device commands are not bridged.
+
+To spare the contactor of the wallbox, the vehicle starts with battery support no earlier than 15 minutes after its
+last start, whatever stopped it. With a load that switches on again and again, e.g. an oven, it therefore charges
+less; meanwhile the PV surplus goes into the battery. This wait does not apply when the PV surplus alone is enough.
+
+When the PV surplus alone is enough, it must last for `phase_wait_s` (default 60 s) before every start, also while the
+wallbox still reports its release for a moment after the last stop. If the grid meter shows the charging vehicle earlier
+than the wallbox does, it looks like another load and no longer seems to fit into the grid import limit. A stop or a
+change to one phase then waits for up to 30 seconds while the measured grid import keeps the limit. Above the limit the
+vehicle stops at once. If somebody else started the wallbox, e.g. in its app, control regulates the charge as soon as
+the vehicle draws power.
+
+A battery without
 charging and discharging limits that can be confirmed cannot allow the supported start. The function also works
 with several vehicles, with common battery limits and a conservative reservation of grid power.
 
@@ -284,8 +307,8 @@ You can go back at any time with **Off**.
 ## Keeping the control permission across restarts
 
 In the panel, the control state is in the status bar at the top of every page, together with cause, consequence and the matching action **Take control** or
-**Release control**. Both actions are confirmed directly in the bar; the confirmation says what happens to battery and wallbox. Open notices are shown as
-separate cards under **Notices**, sorted by severity, with the same identifier as in the integration log (for example `system/eos` or `vehicle/2/goal`) and
+**Release control**. Both actions are confirmed directly in the bar; the confirmation says what happens to battery and wallbox. Open notices are shown in the
+**Check** tab (some at the bottom of the page, all under **All notices**) as separate cards, sorted by severity, with the same identifier as in the integration log (for example `system/eos` or `vehicle/2/goal`) and
 the time since the notice exists. Notices resolved in the last 24 hours stay visible there briefly. Errors that only occur in the browser (such as an
 interrupted connection) are marked "this browser only" and are not reported to the backend.
 
@@ -305,7 +328,7 @@ vehicle still waiting only releases its own wallbox. Failed releases stay visibl
 repeats it in every cycle until the devices confirm it.
 
 A switch turned off deliberately stays off. A control error also disables control permanently; it must be enabled explicitly to resume. A mere loss of connection is an exception:
-if a device cannot be reached (timeout, refused or aborted connection, or a Modbus gateway such as the Victron GX reports its target device as unreachable), the Energiezentrale
+if a device cannot be reached (timeout, refused or aborted connection, or a Modbus gateway such as the Victron GX reports its target device as unreachable, or a busy Sungrow WiNet-S keeps refusing everything or answers only with zeros), the Energiezentrale
 releases the devices as far as possible and pauses control (notice `control_resume`). Every minute it takes over the previously controlled areas again, and, as after turning control
 on by hand, only with valid measurements and EOS plan. If the failure lasts longer than 30 minutes, it turns control off permanently as with every other control error. If, however, a
 device answers with a rejection or a wrong confirmation, control is turned off immediately as before. If a Victron GX offers no ESS control, for example shortly after it

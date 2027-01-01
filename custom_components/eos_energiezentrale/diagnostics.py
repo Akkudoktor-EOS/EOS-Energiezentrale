@@ -4,6 +4,8 @@
 from .bridge.configuration import entry_options
 from .energy.control.drivers import PLUGIN_ERRORS
 from .energy.control.shadow import ShadowState
+from .bridge.plant_check import PlantCheck
+from .bridge.what_if import WhatIf
 from .bridge.write_monitor import WriteMonitorService
 from .energy.sdk.issues import IssueLog
 from .const import DOMAIN
@@ -74,6 +76,8 @@ async def async_get_config_entry_diagnostics(hass, entry):
     monitor = getattr(coordinator, 'write_monitor', None)
     writes = (await hass.async_add_executor_job(monitor.diagnostics)
               if isinstance(monitor, WriteMonitorService) else {})
+    check = getattr(coordinator, 'plant_check', None)
+    calculation = getattr(coordinator, 'what_if', None)
     data = coordinator.data or {}
     return {"plugin_errors":dict(PLUGIN_ERRORS),"plugins":data.get("plugins",{}),"devices":device_diagnostics(data),
             "version": entry.version, "armed": bool(data.get("armed")), "control": data.get("control", {}),
@@ -90,6 +94,8 @@ async def async_get_config_entry_diagnostics(hass, entry):
             # Waits for the controller lock, which a running cycle may hold: never in the event loop.
             "shadow": await hass.async_add_executor_job(shadow_diagnostics, coordinator),
             "write_monitor": writes,
+            "plant_check": check.diagnostics() if isinstance(check, PlantCheck) else {},
+            "what_if": calculation.diagnostics() if isinstance(calculation, WhatIf) else {},
             "power_supply": data.get("power_supply"),
             "energy_slices": data.get("energy_slices"),
             # Only the states: the names of other meters are the user's own.

@@ -65,8 +65,11 @@ bisherige Startseite zurück. Die Anordnung gilt für die ganze Installation und
 im Integrationsverzeichnis gespeichert (`overview.json`); ändern dürfen sie wie alle
 Einstellungen nur Administratoren.
 
-- **Bereiche in voller Breite:** Energiefluss und EOS-Plan, jeweils höchstens einmal und
-  so groß wie bisher.
+- **Bereiche in voller Breite:** Energiefluss, EOS-Plan und die Karte **Anlagen-Check**,
+  jeweils höchstens einmal. Die Karte zeigt, wie viele Dinge auffallen und welche, dazu die
+  Ersparnis im Jahr; ein Klick öffnet den Reiter **Check**. Sie steht in der Standardanordnung
+  vor dem Energiefluss. Eine vor ihrer Einführung gespeicherte Anordnung bekommt sie einmal vor
+  dem ersten Bereich; wer sie entfernt, bekommt sie nicht zurück.
 - **Kacheln mit aktuellen Werten:** PV heute, Netzanschluss, Speicher, Strompreis jetzt,
   Verbrauch jetzt (Haus inklusive Auto und Wärmepumpe) und Wärmepumpe jetzt.
 - **Kacheln aus Prognose und Plan:**
@@ -275,6 +278,66 @@ erfassten Werte.
 </details>
 
 <details>
+<summary><strong>Netzmonitor (Alpha)</strong></summary>
+
+Tippe in der Übersicht auf **Netz** und klappe im Bericht **Netz & Einspeisung** den
+**Netzmonitor** auf. Du findest ihn auch unter **Netz & Tarif**. Er zeigt Messwerte
+an und hat keinen Einfluss auf die EOS-Optimierung oder die Gerätesteuerung.
+
+**Spannungssensoren.** Prüfe die automatische Zuordnung oder wähle ein bis drei Sensoren
+am Netzanschluss (je Phase gegen Neutralleiter in V). Mit **Verlauf anzeigen** merkt
+sich dieser Browser die Auswahl. Der Verlauf nutzt die 5-Minuten-Statistik des
+Home-Assistant-Recorders der letzten sieben Tage bis zur letzten abgeschlossenen
+Viertelstunde. Prüfe bei Lücken, ob die Sensoren aktiviert sind und Statistikdaten liefern.
+
+**Netzzustand.** Der Spannungsindex vergleicht das Mittel jeder Viertelstunde mit den
+ersten sechs Tagen. −2 und −1 zeigen ungewöhnlich niedrige, +1 und +2 ungewöhnlich hohe
+Spannung. Bei 0 liegt die Spannung im üblichen Bereich am Anschluss.
+Die Grenzen sind die Perzentile 1, 5, 95 und 99. Der Index braucht mindestens 461 von
+576 Referenzwerten und mindestens 0,2 V Abstand zwischen dem 5. und 95. Perzentil.
+Andernfalls bleibt er leer. Die Netzfrequenz in Hz hat darauf keinen Einfluss.
+Die angezeigten Grenzen beziehen sich auf 230 V und 50 Hz. Die Linien für EN 50160 dienen nur zur Orientierung.
+
+- Mit drei Phasen und Netzleistung (W oder kW) schätzt der Monitor bei deutlichen
+  Lastwechseln, wie stark dein eigener Bezug oder deine Einspeisung die Spannung
+  verändert. Bestätigen spätere Messungen die Korrektur, siehst du die gemessene
+  Spannung gestrichelt und die bereinigte durchgezogen. Sonst zählt der Messwert.
+  Unter **Rechenweg** findest du die Berechnung und die Grenzen.
+- Unter **Ereignisse** siehst du die Änderungen zwischen benachbarten 5-Minuten-Werten.
+  Der Vergleich braucht alle drei Phasen und die Netzleistung. Standardmäßig
+  müssen sich die Spannungen gleichgerichtet um je mindestens 1 V und im Mittel um
+  mindestens 2 V ändern, die Netzleistung zusammen um höchstens 200 W. Auch bei Index
+  0 kann die Spannung springen. Ein Treffer belegt weder eine Trafoumschaltung noch
+  eine Überlastung. Kurze Wechsel können im Mittel verschwinden.
+  Unter **Index & KIT · Home Assistant · 5 min** siehst du die Indexstufen vor,
+  während und nach den Treffern. Der Zeitstempel gehört zum zweiten Messintervall.
+  Ein Wechsel kann im Fünfminutenraster mehrere Treffer erzeugen. Unter **Vorher**
+  zählt eine Folgeviertelstunde mit mindestens einem Treffer einmal. Der Vergleich
+  berücksichtigt nur Folgeviertelstunden mit drei prüfbaren Übergängen. So siehst
+  du auch, wie oft eine auffällige Indexstufe ohne erkannten Sprung bleibt.
+- Unter **Wissenschaftliche Analyse** vergleichst du zeitgleiche Viertelstunden,
+  wiederkehrende Muster (Fourier) und gemeinsame Spannungsänderungen der Phasen (PCA).
+  Die Indexzeile nutzt nur bereinigte Werte. PV-Leistung und Bezugspreis kommen aus
+  den dafür eingerichteten Sensoren. Beim Preis zählt der letzte aufgezeichnete Zustand
+  vor Intervallende, höchstens eine Stunde alt. Fehlende Werte bleiben offen.
+  Korrelationen belegen keine Ursache.
+
+**Trafostufen? · 1 min** liest auf Anfrage das Minutenarchiv eines Shelly Pro 3EM.
+Die konfigurierte Netzleistung muss die Gesamtwirkleistung dieses Zählers sein.
+Aktiviere seine Spannungssensoren A, B und C in Home Assistant. Alle vier Sensoren
+müssen Werte liefern. Die Zuordnung über die Shelly-Integration ist unabhängig von
+Sprache und Entitätsnamen. Erforderlich ist lokaler HTTP-Lesezugriff über eine
+private IPv4-Adresse auf Port 80 ohne Anmeldung. Ist das nicht möglich,
+bleibt der 5-Minuten-Verlauf verfügbar. Der erste Wochenabruf kann einige Minuten dauern.
+
+Das separate Messbeispiel unter **Index & KIT** stammt von
+[Marvin Dorn et al., KIT, 2026](https://doi.org/10.5281/zenodo.22826984), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Die Grafik zeigt ausgewählte Kanäle einer Minute als Sekundenmittel aus 100-ms-Werten,
+jeweils relativ zum Median der ersten zehn Sekunden. Bei 400 V zählt das Phasenmittel.
+
+</details>
+
+<details>
 <summary><strong>Gesamtbilanz: Durchschnittspreis und Grundgebühr</strong></summary>
 
 Die Gesamtbilanz schlüsselt Netzbezug, direkten PV-Verbrauch und Speicherstrom
@@ -328,6 +391,26 @@ eine begrenzte Zahl an Änderungen. Die Seite **Schreibbefehle** (verlinkt von d
 Haushaltsgeräte schaltet: je Stunde, Tag oder Monat, je Einstellung und hochgerechnet auf ein Jahr.
 Sie zählt nur und ändert nichts an der Steuerung.
 [Was genau gezählt wird](../DOCS.md#schreibbefehle-zählen).
+
+### Anlagen-Check
+
+Der Reiter **Check** (auch über die Karte auf der Übersicht und aus den Einstellungen) öffnet den
+**Anlagen-Check**. Er schaut in die Werte, die Home Assistant schon speichert, und zeigt oben, was
+die Anlage spart, darunter vier Bereiche:
+
+- **Läuft alles?** Was auffällt (meist mit einem Bild je Befund), was in Ordnung ist, was noch nicht
+  prüfbar ist und die offenen Meldungen. Hier steht auch, wann die Solaranlage nach der Schätzung
+  abgeregelt wurde und was davon vermutlich nicht gewollt war.
+- **Grundlast:** was immer läuft und was weniger Verbrauch, Einspeisen oder Balkonsolar bringt.
+- **Was wäre, wenn?** Was mehr Solar oder mehr Speicher gebracht hätte, auch wenn es ein Minus wäre,
+  mit den Jahren, bis es bezahlt ist, und was der Speicher dabei mehr oder weniger arbeitet.
+- **Mein Tarif:** die Stromkosten des Hauses bei anderen Tarifen, auch, was der Verkauf an der Börse
+  gegenüber der Vergütung bringt. Börsenpreise lädt die Integration dafür erst nach einem Klick.
+
+Die Zahl am Reiter zählt die Warnungen des Checks und die offenen Meldungen ab der Stufe Warnung. Der
+Check ändert nichts an der Anlage. Damit er einzelne Solaranlagen vergleichen kann, gehört jede mit
+eigenem Ertragssensor ins Energie-Dashboard und sollte in EOS denselben Namen tragen.
+[Was geprüft und gerechnet wird](../DOCS.md#anlagen-check).
 
 ## Oberfläche und native Entitäten
 

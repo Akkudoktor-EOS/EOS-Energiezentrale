@@ -13,20 +13,23 @@ of the integration page, ``subentry_flows.py``). The devices become subentries w
 is created; until then they can be removed again.
 """
 import asyncio
+from collections.abc import Mapping
 from functools import partial
 import logging
 import re
 from types import MappingProxyType
+from typing import Any
 
 import probatio as vol
 from homeassistant.data_entry_flow import section
 from homeassistant.helpers import selector
 
-from ..bridge.configuration import APPLIANCE, ENTRY_VERSION, GUIDED_TARIFF, STORAGE, VEHICLE, options_from
+from ..bridge.configuration import APPLIANCE, ENTRY_VERSION, STORAGE, VEHICLE, options_from
 from ..energy.control.appliances import validate as validate_appliance
 from ..energy.eos import guided
 from ..energy.eos.meters import CHOICES, KEEP, LEAVE, SEND, default_choice
 from ..energy.sdk.failures import BackendError
+from ..energy.views.localization import load_language
 from .plugin_forms import FoldedSchema, needed
 from .subentry_flows import ApplianceFlow, StorageFlow, VehicleFlow, number, option_texts
 from .translations import _translations, flow_language
@@ -232,7 +235,9 @@ class GuidedSetupMixin:
     # What the tries of this setup wrote for each inverter, and its power before (``guided.power_before_setup``).
     own_inverters = None
     # The energy meters EOS had at the start (``eos/meters.py``).
-    eos_meters = MappingProxyType({})
+    eos_meters: Mapping[str, Any] = MappingProxyType({})
+    #: {field: (before, after)} of the planning times of EOS the setup limited.
+    limited_times: dict[str, tuple[int, int]] = {}
 
     def location(self):
         return {'latitude': self.hass.config.latitude, 'longitude': self.hass.config.longitude,
@@ -315,7 +320,7 @@ class GuidedSetupMixin:
     tibber_token = ''
     token_stored = False
     # The price providers EOS lists and has now: what an exchange price is written with (``guided.market_provider``).
-    price_sources = {}
+    price_sources: dict[str, Any] = {}
 
     def start_answers(self, loaded, stored=None):
         """Answers for a new run of the setup; the Tibber token is never kept."""
@@ -699,6 +704,8 @@ class GuidedSetupMixin:
             self.outcome = self.apply_task.result()
         except (BackendError, OSError, ValueError, asyncio.CancelledError) as error:
             self.outcome = guided.failure(error)
+        # A second try finds the limited values in EOS already: the first ones are told.
+        self.limited_times = {**self.outcome.get('limited', {}), **self.limited_times}
         return self.async_show_progress_done(next_step_id='result')
 
     def planned_devices(self, outcome):
@@ -724,6 +731,9 @@ class GuidedSetupMixin:
             lines += [texts[reason].format(name=name) for name, reason in others]
             # The forecast of the residual-load price learns first on a fresh EOS: said, so nobody waits for it.
             note = '\n\n' + texts['price_forecast'] if self.exchange_provider() == guided.RESIDUAL_LOAD else ''
+            if self.limited_times:
+                note += '\n\n' + await self.hass.async_add_executor_job(
+                    limited_text, language, texts, self.limited_times)
             return self.async_show_form(step_id='result', last_step=True, data_schema=FoldedSchema({}),
                                         description_placeholders={'devices': '\n'.join('- ' + line for line in lines)
                                                                   or '- ' + texts['no_devices'], 'price_note': note})
@@ -837,6 +847,20 @@ def selector_label(language, key, option):
     return texts.get(option) or english.get(option) or option
 
 
+def field_names(language, fields):
+    """The names the setup wizard of the panel shows for these settings (file access: executor)."""
+    labels = load_language(language)['messages']
+    return [labels.get('wizard.field_' + field) or field for field in fields]
+
+
+def limited_text(language, texts, limited):
+    """One sentence on the planning times of EOS the setup changed (file access: executor)."""
+    names = field_names(language, limited)
+    return texts['planning_limited'].format(changes=', '.join(
+        texts['planning_change'].format(name=name, before=f'{before:g}', after=f'{after:g}')
+        for name, (before, after) in zip(names, limited.values())))
+
+
 def reason_text(language, outcome, names=None):
     """The reasons of a failed check as plain lines (file access: executor).
 
@@ -851,6 +875,9 @@ def reason_text(language, outcome, names=None):
             line = line.replace('{devices}', ', '.join(dict.fromkeys(
                 (names or {}).get(name) or name for name in outcome.get('missing') or ())))
         lines.append('- ' + line)
+    if outcome.get('fields'):
+        line = texts.get('reason_fields') or english['reason_fields']
+        lines.append('- ' + line.replace('{fields}', ', '.join(field_names(language, outcome['fields']))))
     if outcome.get('detail'):
         lines.append('- EOS: ' + str(outcome['detail'])[:300])
     return '\n'.join(lines)
@@ -871,7 +898,7 @@ class _SetupEntry:
     """What the device forms read of their entry: global settings and the devices so far."""
     entry_id = 'setup'
     version = ENTRY_VERSION
-    options = MappingProxyType({})
+    options: MappingProxyType[str, Any] = MappingProxyType({})
 
     def __init__(self, flow):
         self.flow = flow
@@ -942,7 +969,7 @@ class FirstSetupDevicesMixin:
     queue = None
     counter = 0
     # Found devices the list has shown: preselected only the first time, never again after a change.
-    offered = frozenset()
+    offered: frozenset[str] = frozenset()
 
     def global_values(self):
         raise NotImplementedError

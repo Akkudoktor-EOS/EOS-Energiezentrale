@@ -8,38 +8,28 @@ Mit einem Beitrag bestätigst du, dass du die erforderlichen Rechte besitzt.
 Für Coding-Agents gelten ergänzend die [Arbeitsanweisungen in AGENTS.md](AGENTS.md),
 einschließlich der Nachbearbeitung von Dependabot-PRs.
 
-1. Branch unter `feature/` oder `bug/` von einem aktuellen `main` anlegen und vor dem
-   ersten Push `python tools/release.py clean-draft` ausführen. Der Befehl entfernt
-   die Stichpunkte des letzten stabilen Releases aus `New Version` und übernimmt
-   dessen nummerierte Historie (öffentliche GitHub-API, kein Token nötig); so
-   entfällt der Bot-Commit der CI.
+1. Branch unter `feature/` oder `bug/` von einem aktuellen `main` anlegen.
 2. Änderungen klein und fachlich nachvollziehbar halten.
 3. Verhalten und relevante Fehlerfälle testen. Keine Tests schreiben, die nur die
    aktuelle Implementierungsstruktur spiegeln.
-4. Im Changelog nur `## New Version` um Features, Bugfixes, Breaking Changes
-   und Security ergänzen. Leere Kategorien mit `- Keine.` kennzeichnen.
+4. Jede Änderung in einer eigenen Datei unter [`changelog.d/`](changelog.d/README.md)
+   beschreiben, nicht in `CHANGELOG.md`.
    Die Manifest-Version bleibt im Quellbranch `0.0.0`; die CI vergibt Version
    und Datum. Einen Release startet jede Person mit Schreibrecht unter
    **Actions → Release → Run workflow**: auf `main` `stable` oder `rc` (`rcN`),
    auf Arbeitsbranches `dev` (`devN`). Veröffentlicht wird nur ein Kopf-Commit,
    dessen CI **Required checks** bestanden hat. Ohne Start kein Release.
    Siehe `docs/CI.md`.
-5. Pull Request nach `main`; alle Pflichtprüfungen müssen erfolgreich sein.
+5. Pull Request nach `main` mit der Vorlage; alle Pflichtprüfungen müssen erfolgreich sein.
+   Hat ein KI-Agent mitgeschrieben, „AI-assisted“ ankreuzen; der PR braucht dann den Abschnitt
+   `## Self-review`, siehe [CI.md](docs/CI.md#selbstprüfung-von-pull-requests-mit-ki).
 
 Die CI erhöht Patch, auch bei Features. Minor oder Major wählt, wer den Release startet
 (Input **bump**); neue Breaking Changes erhöhen immer Major.
-Bereits veröffentlichte Stichpunkte unter `New Version` entfernt die CI nach
-erfolgreichen Tests, Sicherheits- und Integrationsprüfungen beim Push auf einen
-Arbeitsbranch durch einen Bot-Commit und übernimmt dabei die nummerierte Historie
-des letzten stabilen Release-Tags. Diesen Commit mit `git pull --ff-only` übernehmen.
-Der Folgelauf für diesen Commit übernimmt die Test- und Integrationsergebnisse des
-geprüften Elterncommits, wenn nachweislich nur veröffentlichte Stichpunkte entfernt
-und höchstens veröffentlichte Abschnitte vor der Historie ergänzt wurden;
-Sicherheits- und Release-Prüfungen laufen erneut.
-Nur neue/geänderte Stichpunkte gehen in den nächsten Release ein; die stabile
-Historie verhindert Wiederholungen auch nach der Bereinigung. Die vollständige
-nummerierte Historie steht im jeweiligen Release-Tag und mit dem nächsten Merge
-auch im Changelog von `main`.
+Nur neue/geänderte Einträge gehen in den nächsten Release ein; ein Abgleich mit der Historie
+des letzten stabilen Releases verhindert Wiederholungen. Nach einem stabilen Release entfernt
+`python tools/release.py clean-draft` in einem eigenen PR die veröffentlichten Einträge und
+übernimmt die nummerierte Historie des Release-Tags.
 Veröffentlichung, Installation von Pre-Releases und technische Details: [CI.md](docs/CI.md).
 
 ## Lokale Tests
@@ -54,6 +44,8 @@ python -m venv .venv
 python -m pip install -r requirements-dev.txt -r requirements-test.txt
 python -m pytest -q -n auto --cov=custom_components.eos_energiezentrale --cov-branch
 node --test tests/js/*.test.cjs
+python -m ruff check custom_components tools
+python -m mypy
 python -m bandit -r custom_components tools -ll
 python -m pip_audit -r requirements-dev.txt -r requirements-test.txt --strict
 python tools/release.py validate
@@ -126,6 +118,8 @@ __tests__/      Tests der App: Start, Brücke und Routen
   gesperrtem Speicher gilt die Auswahl nur bis zum Neuladen.
 - Testdaten mit Backendbezug erzeugt `src/test/backend.ts` über das Python-Backend
   (`tests/js/backend.cjs`), damit Tests den echten Vertrag nutzen.
+  Ein Python-Prozess beantwortet alle Anfragen eines Testprozesses; nur importierte Module
+  bleiben zwischen den Anfragen geladen.
 - Composition API mit `<script setup lang="ts">`, `provide`/`inject` mit typisierten
   Schlüsseln; keine Options API, kein `v-html`, kein Laufzeit-Templatecompiler
   (CSP ohne `eval`). Backendtexte bleiben Text.
@@ -213,7 +207,9 @@ custom_components/eos_energiezentrale/
 │                 die Dienste des Coordinators: EOS-Abgleich (eos_sync), Inbetriebnahme
 │                 (commissioning), Energiebilanz (accounting), Energie auf Zeitscheiben (energy_slices),
 │                 Startseite (overview), Verlauf (history),
-│                 Haushaltsgeräte (appliances), Geräte in der HA-Geräteliste (devices)
+│                 Haushaltsgeräte (appliances), Geräte in der HA-Geräteliste (devices),
+│                 Anlagen-Check (plant_check), „Was wäre, wenn?“ (what_if) mit seinen Daten aus Home
+│                 Assistant und EOS (what_if_data) und den Börsenpreisen (market_prices)
 ├── flow/         Hilfsmodule des Config-Flows: Formulare, Menüs, Übersetzungen,
 │                 Validierung, Protokollierung von Konfigurationsfehlern
 ├── panel/        Panel: Registrierung in HA, authentifizierte Websocket-API (frontend.py)
@@ -227,6 +223,9 @@ custom_components/eos_energiezentrale/
     ├── measurements/ Messquellen, Schätzungen, Verbrauch, Energie auf Zeitscheiben
     ├── eos/          EOS-Preise, -Messwerte, -Status, -Inbetriebnahme, Geräteprofile
     ├── accounting/   Energiebilanz, Tarife, Ersparnis, CO2, Berichtswerte
+    ├── checks/       Prüfungen des Anlagen-Checks: reine Berechnungen ohne Ein-/Ausgabe
+    ├── whatif/       Rechnung hinter „Was wäre, wenn?“ und „Mein Tarif“: reine Berechnungen ohne
+    │                 Ein-/Ausgabe
     ├── views/        reine Anzeigedaten und Backend-Status für das Panel
     ├── adapters/     EOS- und InfluxDB-Client, atomares Speichern, lokale Historie
     ├── plugins/      Geräte-Plugins; `_transport/` enthält gemeinsame Transporte (kein Plugin)
@@ -246,6 +245,8 @@ auf die gemeinsame Arbeitssperre des Coordinators und verwirft veraltete Ergebni
 - `sdk/` ist in sich geschlossen; Plugins importieren nur `energy.sdk` und `energy.plugins`
   (z. B. `_transport`). Eigene Plugins verwenden `from ..sdk import …`.
 - `model/` hängt nur von `sdk/` ab.
+- `checks/` importiert nur `checks/`, `model/`, `sdk/` und `measurements/`.
+- `whatif/` importiert nur `whatif/` und `sdk/`.
 - Konkrete Plugins kennt nur `control.plugin_registry`; alle anderen nutzen die Registry.
 - `views/` liest nur und importiert weder `control/`, Plugins noch EOS-/Influx-Clients.
 
@@ -257,7 +258,7 @@ tests/
 ├── helpers/      Testdaten, Emulatoren und Vertrags-Mixins; enthält selbst keine Tests
 ├── fixtures/     statische Testdaten
 ├── energy/       Regelungskern, gespiegelt zum Quellbaum: sdk, model, control, vehicles,
-│                 measurements, eos, accounting, views, adapters, plugins
+│                 measurements, eos, accounting, checks, whatif, views, adapters, plugins
 ├── integration/  Home-Assistant-Schnittstellen (Config-Flow, Entitäten, Frontend)
 ├── tooling/      Release-, Sicherheits- und Repository-Werkzeuge, Architekturregeln
 └── js/           node --test für Panel-Brücke und Loader (backend.cjs ruft das Backend)

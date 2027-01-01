@@ -5,6 +5,7 @@ display and accounting use. No HA state, credentials or entity attributes beyond
 the configured entity id are exposed.
 """
 from ..model.domain import energy_balance
+from ..sdk.failures import READ_REASONS
 from ..sdk.values import instant, number
 from ..sdk.measurements import SOURCES
 
@@ -80,7 +81,8 @@ def _devices(data):
                           battery_discharge=number(device.get('discharge')))
         plugin = device.get('plugin') or {}
         result.append({'name': device.get('name'), 'plugin': plugin.get('name'), 'available': bool(device.get('available')),
-                       'read_error': device.get('read_error'), 'values': values})
+                       'read_error': device.get('read_error'),
+                       'read_reason': reason if (reason := device.get('read_reason')) in READ_REASONS else None, 'values': values})
     return result
 
 

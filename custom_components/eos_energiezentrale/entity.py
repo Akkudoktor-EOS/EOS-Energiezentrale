@@ -86,7 +86,7 @@ class ApplianceEntity(EnergyEntity):
 
     The stored appliance stays the only copy of its settings; changes go through the appliance service.
     """
-    category = None
+    category: EntityCategory | None = None
 
     def __init__(self, coordinator, row, key):
         entry_id = coordinator.entry.entry_id

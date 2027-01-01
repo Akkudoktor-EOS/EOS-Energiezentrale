@@ -23,42 +23,9 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  # A changelog cleanup commit only removes released draft bullets and adds released
-  # sections before the numbered history (from the latest stable tag); its code is that of
-  # its parent. Its dispatch run reuses the parent's test and integration results when
-  # tools/release.py verifies this and the parent's jobs succeeded; otherwise it runs all.
-  reuse:
-    name: Reuse checks of the cleaned parent
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      reuse: ${{ steps.decide.outputs.reuse }}
-      parent: ${{ steps.decide.outputs.parent }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.14"
-      - name: Verify a draft-only cleanup of a checked parent
-        id: decide
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
-          COMMIT: ${{ github.sha }}
-        run: >-
-          python tools/release.py reuse-checks --repository "$REPOSITORY" --commit "$COMMIT"
-          --job "Tests Home Assistant 2026.12" --job "Panel and frontend" --job "Home Assistant and HACS metadata"
-
   tests:
     name: Tests Home Assistant 2026.12
-    needs: reuse
-    if: ${{ !cancelled() && github.event_name != 'schedule' && needs.reuse.result != 'failure' && needs.reuse.outputs.reuse != 'true' }}
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -79,10 +46,34 @@ jobs:
       - name: Behavioral and native Home Assistant tests
         run: python -m pytest -q -n auto --cov=custom_components.eos_energiezentrale --cov-branch --cov-report=term-missing
 
+  lint:
+    name: Lint and types
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: |
+            requirements-dev.txt
+            requirements-test.txt
+      # mypy reads the types of Home Assistant.
+      - name: Install linters and Home Assistant
+        run: python -m pip install -r requirements-dev.txt -r requirements-test.txt
+      - name: Ruff
+        run: python -m ruff check --output-format github custom_components tools
+      - name: Mypy
+        if: ${{ !cancelled() }}
+        run: python -m mypy
+
   frontend:
     name: Panel and frontend
-    needs: reuse
-    if: ${{ !cancelled() && github.event_name != 'schedule' && needs.reuse.result != 'failure' && needs.reuse.outputs.reuse != 'true' }}
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -246,8 +237,7 @@ jobs:
 
   integration:
     name: Home Assistant and HACS metadata
-    needs: reuse
-    if: ${{ !cancelled() && github.event_name != 'schedule' && needs.reuse.result != 'failure' && needs.reuse.outputs.reuse != 'true' }}
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -294,44 +284,9 @@ jobs:
           python tools/release.py plan --repository "$REPOSITORY" --commit "$COMMIT"
           --channel "$CHANNEL" --build "$BUILD" --branch "$BRANCH"
 
-  clean_changelog:
-    name: Remove released entries from branch draft
-    needs: [tests, frontend, security, integration]
-    # The skipped reuse job is an ancestor; without a status function GitHub would skip
-    # this job, so the results of its direct needs are checked explicitly.
-    if: >-
-      !cancelled() && needs.tests.result == 'success' && needs.frontend.result == 'success' &&
-      needs.security.result == 'success' &&
-      needs.integration.result == 'success' &&
-      github.event_name == 'push' &&
-      github.repository == 'Akkudoktor-EOS/EOS-Energiezentrale' &&
-      (startsWith(github.ref, 'refs/heads/feature/') ||
-      startsWith(github.ref, 'refs/heads/bug/') || startsWith(github.ref, 'refs/heads/bugfix/'))
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: write
-      actions: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.14"
-      - name: Clean branch draft and check the resulting commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
-          COMMIT: ${{ github.sha }}
-          BRANCH: ${{ github.ref_name }}
-        run: >-
-          python tools/release.py clean-branch --repository "$REPOSITORY"
-          --commit "$COMMIT" --branch "$BRANCH"
-
   required:
     name: Required checks
-    needs: [reuse, tests, frontend, security, integration, release_metadata, clean_changelog]
+    needs: [tests, lint, frontend, security, integration, release_metadata]
     # The scheduled scan only refreshes Code scanning; its result is the security job's.
     if: always() && github.event_name != 'schedule'
     runs-on: ubuntu-24.04
@@ -340,39 +295,15 @@ jobs:
       - name: Require successful tests and validation
         env:
           TESTS: ${{ needs.tests.result }}
+          LINT: ${{ needs.lint.result }}
           FRONTEND: ${{ needs.frontend.result }}
           SECURITY: ${{ needs.security.result }}
           INTEGRATION: ${{ needs.integration.result }}
           RELEASE: ${{ needs.release_metadata.result }}
-          CLEANUP: ${{ needs.clean_changelog.result }}
-          REUSE: ${{ needs.reuse.result }}
-          REUSED: ${{ needs.reuse.outputs.reuse }}
-          DISPATCH: ${{ github.event_name == 'workflow_dispatch' }}
-          CLEANUP_EXPECTED: >-
-            ${{ github.event_name == 'push' &&
-            github.repository == 'Akkudoktor-EOS/EOS-Energiezentrale' &&
-            (startsWith(github.ref, 'refs/heads/feature/') ||
-            startsWith(github.ref, 'refs/heads/bug/') || startsWith(github.ref, 'refs/heads/bugfix/')) }}
         run: |
-          if [ "$DISPATCH" = true ]; then
-            test "$REUSE" = success
-          else
-            test "$REUSE" = skipped
-          fi
-          if [ "$REUSED" = true ]; then
-            # Verified draft-only cleanup: the parent's tests and integration checks apply.
-            test "$TESTS" = skipped
-            test "$FRONTEND" = skipped
-            test "$INTEGRATION" = skipped
-          else
-            test "$TESTS" = success
-            test "$FRONTEND" = success
-            test "$INTEGRATION" = success
-          fi
+          test "$TESTS" = success
+          test "$LINT" = success
+          test "$FRONTEND" = success
           test "$SECURITY" = success
+          test "$INTEGRATION" = success
           test "$RELEASE" = success
-          if [ "$CLEANUP_EXPECTED" = true ]; then
-            test "$CLEANUP" = success
-          else
-            test "$CLEANUP" = skipped
-          fi

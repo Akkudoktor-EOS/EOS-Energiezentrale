@@ -5,7 +5,6 @@ Only a server-built patch is accepted. Configuration, secrets and GPS coordinate
 never enter diagnostics; previews expire and are checked again before writing.
 """
 from collections import Counter
-from copy import deepcopy
 from hashlib import sha256
 import json
 import logging
@@ -66,6 +65,10 @@ CLOCK = re.compile(r'([0-9]{1,2}):([0-9]{2})(?::([0-9]{2})(?:\.[0-9]+)?)?\Z')
 ISO_DURATION = re.compile(r'P(?:([0-9]+)D)?(?:T(?:([0-9]+)H)?(?:([0-9]+)M)?(?:([0-9]+)S)?)?\Z')
 # A plan is valid for one hour, and EOS counts the interval from the end of a run: the rest is for the next run itself.
 MAX_INTERVAL_S = 3000
+MIN_INTERVAL_S = 60
+# Hours the setup writes: the planning horizon, and the forecasts, which have to cover the horizon and its tail.
+MAX_HORIZON_H = 48
+MAX_PREDICTION_H = 168
 DURATION_UNITS = {'week': 604800, 'day': DAY_S, 'hour': 3600, 'minute': 60, 'second': 1}
 WINDOW_FILTERS = ('date', 'month', 'day_of_week', 'locale', 'end_time')
 
@@ -284,6 +287,17 @@ def horizon_settings(optimization):
             genetic.get('tail_horizon_hours') or optimization.get('tail_horizon_hours') or 0)
 
 
+def planning_values(current):
+    """The planning settings of EOS within the limits of the setup, with forecasts that cover horizon and tail.
+
+    EOS allows a longer horizon and any interval; taken over as they are, the setup would refuse its own draft."""
+    horizon, tail = horizon_settings(current.get('optimization'))
+    horizon = min(horizon or 24, MAX_HORIZON_H)
+    return {'horizon_hours': horizon,
+            'prediction_hours': min(max(72, current.get('prediction', {}).get('hours') or 0, horizon + tail), MAX_PREDICTION_H),
+            'interval_seconds': min(max(current.get('ems', {}).get('interval') or 300, MIN_INTERVAL_S), MAX_INTERVAL_S)}
+
+
 def basis(current, patch):
     """What a preview depends on: the values it changes and which inverter holds which battery."""
     inverters = current.get('devices', {}).get('inverters') or {}
@@ -437,9 +451,7 @@ class EOSSetup:
                 'inverter_id': inverter_id,
                 'inverter_profile': inverter.get('inverter_profile', 'generic-hybrid'),
                 'inverter_power_w': inverter.get('effective_nominal_power_w') or START_INVERTER_W,
-                'horizon_hours': horizon_settings(current.get('optimization'))[0] or 24,
-                'prediction_hours': max(72, current.get('prediction', {}).get('hours') or 0),
-                'interval_seconds': min(current.get('ems', {}).get('interval') or 300, MAX_INTERVAL_S),
+                **planning_values(current),
             }
             states = meter_states(current, meters)
             # Two meters side by side need an answer: no choice is made for the user.
@@ -476,11 +488,11 @@ class EOSSetup:
             rejected('invalid_type', 'timezone')
         patch = {'general': {'latitude': numeric(d['latitude'], -90, 90, 'latitude'),
                              'longitude': numeric(d['longitude'], -180, 180, 'longitude'), 'timezone_override': d['timezone']},
-                 'ems': {'mode': 'OPTIMIZATION', 'interval': numeric(d['interval_seconds'], 60, MAX_INTERVAL_S, 'interval_seconds')},
+                 'ems': {'mode': 'OPTIMIZATION', 'interval': numeric(d['interval_seconds'], MIN_INTERVAL_S, MAX_INTERVAL_S, 'interval_seconds')},
                  'optimization': {},
-                 'prediction': {'hours': numeric(d['prediction_hours'], 24, 168, 'prediction_hours', integer=True)},
+                 'prediction': {'hours': numeric(d['prediction_hours'], 24, MAX_PREDICTION_H, 'prediction_hours', integer=True)},
                  'adapter': {'provider': []}}
-        horizon = numeric(d['horizon_hours'], 1, 48, 'horizon_hours', integer=True)
+        horizon = numeric(d['horizon_hours'], 1, MAX_HORIZON_H, 'horizon_hours', integer=True)
         if layout == 'genetic':
             patch['optimization'] = {'algorithm': 'GENETIC', 'genetic': {'horizon_hours': horizon}}
         else:

@@ -30,7 +30,7 @@ CONNECTION = (
 
 # Register 2 holds the protocol version (0x0102 means 1.2). A SUN-12K-SG04LP3-EU on V104
 # leaves register 22 (MPPT count and phases) at 0xFFFF and returns 6 in register 24 (battery
-# inputs, 0-4 in the table), see #198. Older versions stay rejected: the high words of the AC
+# inputs, 0-4 in the table), see #198. Older versions are always rejected: the high words of the AC
 # powers (687-709, read in ``read``) only came with V104, without them a feed-in reads as 64 kW import.
 PROTOCOL_V104 = 0x0104
 TWO_MPPT_THREE_PHASE = 0x0203
@@ -94,20 +94,26 @@ class DeyeConnection:
         except ValueError: pass
         return f'modbus:{host}:{self.client.port}:{self.client.unit}'
 
+    def refuse_profile(self):
+        self.diagnostics['failure']={**self.context('identity',0,25),'type':'ModbusError','reason':'device_identity'}
+        raise ModbusError('Expected Deye 12 kW three-phase LV / two-MPPT profile',reason='device_identity')
+
     def identity(self):
         data=self.registers(0,25,'identity')
         rated=(data[20] | data[21]<<16)*.1
         # Do not apply a 12 kW LV power scale to an HP3, single-phase or
         # differently rated inverter merely because some registers respond.
+        if data[0] not in (0x0005,0x0500) or data[1]!=self.client.unit or rated!=12000: self.refuse_profile()
+        # Before the other profile registers: older protocols may leave them unset.
+        if data[2]<PROTOCOL_V104:
+            self.diagnostics['failure']={**self.context('identity',2,1),'type':'ModbusError','reason':'protocol_unsupported'}
+            raise ModbusError('Expected Deye protocol V104 or later (register 2)',reason='protocol_unsupported')
         if data[2]==PROTOCOL_V104:
             # A device may still fill 22; a filled value must then match.
             profile=data[22] in (TWO_MPPT_THREE_PHASE,UNSET)
         else:
             profile=data[22]==TWO_MPPT_THREE_PHASE and data[24] in (0,1)
-        if (data[0] not in (0x0005,0x0500) or data[1]!=self.client.unit
-                or rated!=12000 or not profile):
-            self.diagnostics['failure']={**self.context('identity',0,25),'type':'ModbusError'}
-            raise ModbusError('Expected Deye 12 kW three-phase LV / two-MPPT profile')
+        if not profile: self.refuse_profile()
         return rated
 
     def read(self,now):
