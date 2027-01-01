@@ -224,7 +224,7 @@ class Orders:
         now=monotonic()
         for address in tuple(self.awaited):
             shown,watts=display[address],self.values[address]
-            def fits(power): return power>watts-STEP_W if address==SETPOINT else power<watts+STEP_W
+            def fits(power,watts=watts,address=address): return power>watts-STEP_W if address==SETPOINT else power<watts+STEP_W
             if shown is None or not fits(shown): continue
             # After a looser command in between the same power from before may only show late: that proves nothing.
             late=list(self.earlier[address])

@@ -27,6 +27,7 @@ from dataclasses import dataclass, replace
 import logging
 from math import inf
 from time import monotonic
+from typing import Any
 
 from ...sdk import HardwareAPIError, report_plugin_read
 
@@ -72,13 +73,13 @@ class KeptSettings:
     Whether it shows them ``confirm`` compares afterwards. Until then the mark stays, and the return is repeated.
     """
     #: Register -> name in the write monitor and in the values remembered for the release.
-    SETTINGS = {}
+    SETTINGS: dict[Any, str] = {}
     #: Register -> values that can be true. Others are never written, and an answer with one counts as none.
-    RANGES = {}
+    RANGES: dict[Any, Any] = {}
     #: Register -> values by which it blocks the battery. Nobody knows whether one left behind is the user's own.
-    BLOCKS = {}
+    BLOCKS: dict[Any, Any] = {}
     #: Registers written in one request; by default each on its own.
-    GROUPS = ()
+    GROUPS: tuple[tuple[Any, ...], ...] = ()
     #: Stage of the failures; '<STAGE>_invalid' is their reason without usable values of the user.
     STAGE = ''
     #: Without anything to write the settings are read this often; a written one is shown at the latest after SETTLE_S.
