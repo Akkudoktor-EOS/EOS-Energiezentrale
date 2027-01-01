@@ -194,6 +194,32 @@ class Storages(SubentryCase):
         self.assertEqual(row['parameters']['mode_map'], shown)
         validate_options(self.options())
 
+    async def test_a_controlled_storage_needs_usable_limits_and_the_modes_for_normal_and_limits(self):
+        self.hass.states.async_set('input_select.battery', 'Self-consumption', {'options': ['Self-consumption', 'Force charge']})
+        limit = {'min': 10, 'max': 10000, 'step': 10}
+        self.hass.states.async_set(GENERIC['charge_limit'], '5000', limit)
+        self.hass.states.async_set(GENERIC['discharge_limit'], '5000', {**limit, 'min': 500, 'unit_of_measurement': 'W'})
+        flow, _ = await self.through_basics('storage', 'generic')
+        await flow.async_step_measurements({'soc': GENERIC['soc'], 'inverter_values': {'grid_source': False}})
+        await flow.async_step_control_modes()
+        entered = {key: GENERIC[key] for key in ('mode', 'charge_limit', 'discharge_limit')} | {
+            'grid_charge_supported': True, 'grid_discharge_supported': False}
+        form = await flow.async_step_control_modes(entered)
+        self.assertEqual((form['step_id'], form['errors']), ('control_modes', {
+            'charge_limit': 'limit_unit_missing', 'discharge_limit': 'limit_range_unsuitable'}))
+        for key in ('charge_limit', 'discharge_limit'):
+            self.hass.states.async_set(GENERIC[key], '5000', {**limit, 'unit_of_measurement': 'W'})
+        form = await flow.async_step_control_modes(entered)
+        self.assertEqual(form['step_id'], 'mode_map')
+        # Left empty, the storage would only be shown although control was chosen.
+        chosen = {'auto': 'Self-consumption', 'grid_charge': 'Force charge'}
+        form = await flow.async_step_mode_map(chosen)
+        self.assertEqual(form['errors'], {'limits': 'mode_needed'})
+        # One option may stand for both.
+        chosen['limits'] = 'Self-consumption'
+        subentry = self.saved('storage', await flow.async_step_mode_map(chosen))
+        self.assertEqual(subentry.data['parameters']['mode_map'], chosen)
+
     async def test_a_storage_that_is_only_shown_needs_no_control_and_is_saved_from_the_menu(self):
         flow, form = await self.through_basics('storage', 'generic')
         await flow.async_step_measurements({'soc': GENERIC['soc'], 'battery_power': 'sensor.battery_power',

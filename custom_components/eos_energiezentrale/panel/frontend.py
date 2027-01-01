@@ -154,6 +154,9 @@ async def websocket_request(hass, connection, msg):
         coordinator.report_failure('api/' + action, error, code)
         if isinstance(error, BackendError):
             # Reason and field names come from fixed allow-lists, never from submitted values.
+            if error.reason == 'no_controllable_device':
+                # A text of its own: no submitted value is wrong, the setup of the device is incomplete.
+                code = error.reason
             connection.send_error(msg["id"], code, "Request rejected: " + action, translation_key=code,
                 translation_domain=DOMAIN, translation_placeholders={"reason":error.reason, "fields":",".join(error.fields)})
             return
