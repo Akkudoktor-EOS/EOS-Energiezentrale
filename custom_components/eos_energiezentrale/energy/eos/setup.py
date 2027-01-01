@@ -5,7 +5,6 @@ Only a server-built patch is accepted. Configuration, secrets and GPS coordinate
 never enter diagnostics; previews expire and are checked again before writing.
 """
 from collections import Counter
-from copy import deepcopy
 from hashlib import sha256
 import json
 import re

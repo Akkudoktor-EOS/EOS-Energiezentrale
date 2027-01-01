@@ -6,6 +6,7 @@ from threading import Lock, RLock, Thread
 from time import monotonic
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
+from typing import Any
 from weakref import WeakValueDictionary
 
 
@@ -81,11 +82,11 @@ BACKEND_DEADLINE_S = 30  # Minimum total EOS/InfluxDB/Fronius Solar API exchange
 BACKEND_TIMEOUT_S = 5  # Socket inactivity for InfluxDB and the Fronius Solar API.
 
 
-_configuration_locks = WeakValueDictionary()
+_configuration_locks: WeakValueDictionary[tuple[str, str, int], Any] = WeakValueDictionary()
 _configuration_locks_guard = Lock()
-_backend_deadlines = {}
+_backend_deadlines: dict[Any, RequestDeadline] = {}
 _backend_deadlines_guard = Lock()
-_backend_timeouts = {}
+_backend_timeouts: dict[Any, float] = {}
 _LOGGER = logging.getLogger(__name__)
 
 

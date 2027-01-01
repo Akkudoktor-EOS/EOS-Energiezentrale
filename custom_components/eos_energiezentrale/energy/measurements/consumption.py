@@ -19,7 +19,6 @@ fitted into the total; short telemetry delays after a switch are estimated:
 - ``battery_balance``: a negative total (charge reported before its supply)
   reduces the charge so the balance closes.
 """
-from datetime import timedelta
 
 from ..sdk.values import number
 
@@ -120,7 +119,7 @@ class ConsumptionBalance:
             self.previous = None
             return {**result, 'house': None, 'consumers': {'house': None, 'car': car, 'heat': heat}, 'estimated': estimates}
         unmeasured = [key for key, value in (('car', car), ('heat', heat)) if value is None]
-        for key in unmeasured:
+        if unmeasured:
             estimates['house'] = 'unmeasured_in_house'
         car_value, heat_value = car or 0., heat or 0.
         if total - car_value - heat_value < -_tolerance(total) and self.deficit is None:
