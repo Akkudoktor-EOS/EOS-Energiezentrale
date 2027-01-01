@@ -94,7 +94,7 @@ class Fronius(BatteryDriver):
             if actual is None or abs(actual - target) >= step / 2:
                 self._operation_context={'stage':'write_confirmation','parameter':key}
                 self.ha.set(entity, target)
-                confirmed_state(self.ha, entity, lambda sample:
+                confirmed_state(self.ha, entity, lambda sample, target=target, step=step:
                                 (value := number(sample.get("state"))) is not None and abs(value - target) < step / 2)
 
 
