@@ -22,7 +22,7 @@ Referenzen nur laden, wenn der Änderungsumfang sie betrifft.
    `tests/` spiegelt das; Importregeln prüft `tests/tooling/test_architecture.py`.
 3. Ändern; Fehlerfälle und Grenzen zuerst bedenken, dann den Normalfall.
 4. Tests ergänzen: zuerst den Test, der das Problem/Verhalten zeigt; gezielt laufen lassen.
-5. Changelog `New Version` und betroffene Doku im selben Schritt anpassen.
+5. Eintrag in `changelog.d/` und betroffene Doku im selben Schritt anpassen.
 6. `python .claude/skills/energiezentrale-change/scripts/checks.py --run` (Projekt-Interpreter).
 7. Übergabe: Problem, Verhalten, Prüfungen mit Ergebnis, offene Einschränkungen. Nicht
    ausgeführte Prüfungen nie als erfolgreich bezeichnen.
