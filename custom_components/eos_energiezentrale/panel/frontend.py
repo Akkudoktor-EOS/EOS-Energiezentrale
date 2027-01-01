@@ -78,7 +78,7 @@ def async_remove_panel(hass):
 
 @websocket_api.websocket_command({
     vol.Required("type"): DOMAIN + "/request",
-    vol.Required("action"): vol.In(["snapshot", "history", "language", "settings", "control", "accounting", "weather_forecast", "client_event", "eos_setup", "overview", "appliances", "forecast_overview", "profiles", "shadow", "writes"]),
+    vol.Required("action"): vol.In(["snapshot", "history", "language", "settings", "control", "accounting", "weather_forecast", "client_event", "eos_setup", "overview", "appliances", "forecast_overview", "profiles", "shadow", "writes", "plant_check", "what_if", "grid_observation"]),
     vol.Optional("values", default={}): dict,
     vol.Optional("language"): str,
 })
@@ -121,6 +121,12 @@ async def websocket_request(hass, connection, msg):
             result = await coordinator.async_shadow()
         elif action == 'writes':
             result = await coordinator.async_writes(values)
+        elif action == 'plant_check':
+            result = await coordinator.async_plant_check(values)
+        elif action == 'what_if':
+            result = await coordinator.async_what_if(values)
+        elif action == 'grid_observation':
+            result = await coordinator.async_grid_observation(values)
         elif action == "language":
             result = await hass.async_add_executor_job(partial(
                 load_language, coordinator.app.config.options["language"],
@@ -144,7 +150,7 @@ async def websocket_request(hass, connection, msg):
         coordinator.report_success('api/' + action)
         connection.send_result(msg["id"], result)
     except ValueError as error:
-        code = {"language":"language_invalid","history":"history_invalid","accounting":"invalid_report","writes":"invalid_writes_report"}.get(action,"invalid_settings")
+        code = {"language":"language_invalid","history":"history_invalid","accounting":"invalid_report","writes":"invalid_writes_report","plant_check":"invalid_plant_check","what_if":"invalid_what_if"}.get(action,"invalid_settings")
         coordinator.report_failure('api/' + action, error, code)
         if isinstance(error, BackendError):
             # Reason and field names come from fixed allow-lists, never from submitted values.
@@ -156,7 +162,7 @@ async def websocket_request(hass, connection, msg):
             return
         connection.send_error(msg["id"], code, "Request rejected: " + action)
     except (OSError, sqlite3.Error, HomeAssistantError, TimeoutError) as error:
-        code = {"language":"language_unavailable","history":"history_unavailable","accounting":"report_unavailable","writes":"writes_unavailable"}.get(action,"change_unconfirmed")
+        code = {"language":"language_unavailable","history":"history_unavailable","accounting":"report_unavailable","writes":"writes_unavailable","plant_check":"plant_check_unavailable","what_if":"what_if_unavailable"}.get(action,"change_unconfirmed")
         coordinator.report_failure('api/' + action, error, code)
         connection.send_error(msg["id"], code, "Request could not be completed: " + action)
     except Exception as error:

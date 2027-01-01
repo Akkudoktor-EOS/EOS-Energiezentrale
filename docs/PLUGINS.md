@@ -818,7 +818,7 @@ jeweils kurz geprüft. Ein Dauerbetrieb und die anderen Bauarten stehen aus.
 Dieses Plugin steuert einen Speicher über die Entitäten, die **SolarAssistant** per MQTT in
 Home Assistant anlegt. Es braucht keine eigene Verbindung zum Wechselrichter: Alles, was die
 Energiezentrale liest und setzt, sind Home-Assistant-Entitäten. Deshalb funktioniert hier auch der
-[Probebetrieb](../README.md#probebetrieb-mitrechnen-ohne-zu-schreiben).
+[Probebetrieb](de/control.md#probebetrieb-mitrechnen-ohne-zu-schreiben).
 
 ### Wie die Verbindung gedacht ist
 
@@ -1694,7 +1694,7 @@ bei direktem Zugriff aber leere Werte enthalten.
 Ein Plugin, dessen Schreibzugriffe alle über den von der Energiezentrale übergebenen
 Home-Assistant-Adapter (`self.ha.set`) laufen, setzt `writes_via_home_assistant = True` (Klassenattribut
 von `BatteryDriver` und `WallboxDriver`, Standard `False`). Nur dann bietet die Energiezentrale den
-Probebetrieb an, der Schreibzugriffe zurückhält und festhält (siehe `README.md`). Ein Plugin mit eigenem
+Probebetrieb an, der Schreibzugriffe zurückhält und festhält (siehe `docs/de/control.md`). Ein Plugin mit eigenem
 Transport (Modbus, HTTP, OCPP) lässt das Attribut auf `False`; auch ein einzelner Schreibzugriff daran
 vorbei würde den Probebetrieb unterlaufen. Bestätigungen laufen über `confirmed_state`; im Probebetrieb
 kehrt es sofort mit dem gelesenen Zustand zurück.

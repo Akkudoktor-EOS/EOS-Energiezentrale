@@ -129,7 +129,36 @@ class VictronContract:
         self.ha.writes.clear()
         self.driver.apply(self.command('block_discharge'),self.ha.rows)
         self.assertEqual(float(self.ha.rows['number.discharge']['state']),0)
-        self.assertEqual(float(self.ha.rows['number.setpoint']['state']),1000)
+        self.assertEqual(float(self.ha.rows['number.setpoint']['state']),0)
+
+    def test_blocked_discharge_holds_a_zero_setpoint_while_the_load_changes(self):
+        for mode,discharge,soc in (('block_discharge',3000,60),('limits',0,60),('limits',3000,20)):
+            with self.subTest(mode=mode,discharge=discharge,soc=soc):
+                self.ha.rows['number.setpoint']['state']='3000'  # left by an earlier grid charge
+                self.ha.rows['number.discharge']['state']='4500'
+                self.ha.rows['sensor.soc']['state']=str(soc);self.ha.writes.clear()
+                self.driver.apply(self.command(mode,5000,discharge),{})
+                self.assertEqual([row for row in self.ha.writes if row[0]!='number.charge'],
+                                 [('number.discharge',0),('number.setpoint',0)])
+                self.ha.writes.clear()
+                for grid in (300,1450,45):
+                    self.ha.rows['sensor.grid']['state']=str(grid)
+                    self.driver.apply(self.command(mode,5000,discharge),{})
+                self.assertFalse(self.ha.writes)
+
+    def test_blocked_discharge_still_charges_from_surplus_within_the_charge_budget(self):
+        self.ha.rows['sensor.grid']['state']='-1200'
+        for charge,setpoint in ((2000,0),(500,-700),(0,-1200)):
+            with self.subTest(charge=charge):
+                self.driver.apply(self.command('block_discharge',charge,3000),{})
+                self.assertEqual(float(self.ha.rows['number.setpoint']['state']),setpoint)
+
+    def test_unconfirmed_discharge_block_never_lowers_the_grid_target(self):
+        self.ha.rows['number.setpoint']['state']='3000';self.ha.rows['number.charge']['state']='100'
+        self.ha.ignore.add('number.discharge')
+        with patch('custom_components.eos_energiezentrale.energy.sdk.device_io.monotonic',side_effect=[0,6]):
+            with self.assertRaises(DeviceConfirmationError):self.driver.apply(self.command('block_discharge'),{})
+        self.assertEqual(self.ha.writes,[('number.discharge',0)])
 
     def test_forced_export_requires_explicit_opt_in(self):
         with self.assertRaises(UnsupportedFeature):self.driver.apply(self.command('grid_discharge',0,2000),self.ha.rows)
