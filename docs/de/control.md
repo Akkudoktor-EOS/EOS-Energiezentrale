@@ -391,7 +391,8 @@ Im Panel steht der Steuerzustand auf jeder Seite im Statusband oben, zusammen
 mit Ursache, Folge und der passenden Aktion **Steuerung übernehmen** oder
 **Steuerung zurückgeben**. Beide Aktionen werden direkt im Band bestätigt; die
 Bestätigung nennt, was mit Speicher und Wallbox geschieht. Offene Hinweise stehen
-als eigene Karten unter **Hinweise**, nach Schwere sortiert, mit derselben
+im Reiter **Check** (einige unten auf der Seite, alle unter **Alle Meldungen**) als eigene Karten,
+nach Schwere sortiert, mit derselben
 Kennung wie im Integrationslog (zum Beispiel `system/eos` oder `vehicle/2/goal`)
 und dem Zeitpunkt seit dem der Hinweis besteht. In den letzten 24 Stunden behobene
 Hinweise bleiben dort kurz sichtbar. Fehler, die nur im Browser auftreten (etwa

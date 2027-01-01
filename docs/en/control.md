@@ -307,8 +307,8 @@ You can go back at any time with **Off**.
 ## Keeping the control permission across restarts
 
 In the panel, the control state is in the status bar at the top of every page, together with cause, consequence and the matching action **Take control** or
-**Release control**. Both actions are confirmed directly in the bar; the confirmation says what happens to battery and wallbox. Open notices are shown as
-separate cards under **Notices**, sorted by severity, with the same identifier as in the integration log (for example `system/eos` or `vehicle/2/goal`) and
+**Release control**. Both actions are confirmed directly in the bar; the confirmation says what happens to battery and wallbox. Open notices are shown in the
+**Check** tab (some at the bottom of the page, all under **All notices**) as separate cards, sorted by severity, with the same identifier as in the integration log (for example `system/eos` or `vehicle/2/goal`) and
 the time since the notice exists. Notices resolved in the last 24 hours stay visible there briefly. Errors that only occur in the browser (such as an
 interrupted connection) are marked "this browser only" and are not reported to the backend.
 
