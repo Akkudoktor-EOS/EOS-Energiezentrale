@@ -1047,6 +1047,27 @@ def test_a_limit_the_battery_passes_is_sent_once_more_and_then_reported():
             passes(False, 1)
 
 
+@pytest.mark.parametrize('start,rate', [(5000, 8), (-5000, -8)], ids=['charge', 'discharge'])
+def test_a_battery_that_comes_down_slowly_is_waited_for(start, rate):
+    with limits() as (settings, device, run):
+        run(10, BLOCK)
+        for cycle in range(60):
+            settings.watch(True, start-rate*10*cycle)
+            run(10, BLOCK)
+        assert device.writes == [BLOCK]
+
+
+@pytest.mark.parametrize('rate', [-8, 0, 1])
+def test_a_battery_that_hardly_comes_down_ignores_the_limit(rate):
+    with limits() as (settings, device, run):
+        run(10, BLOCK)
+        with pytest.raises(Failure) as failure:
+            for cycle in range(20):
+                settings.watch(True, 5000-rate*10*cycle+(200 if cycle % 2 else -200))
+                run(10, BLOCK)
+        assert failure.value.reason == 'readback_mismatch' and device.writes == [BLOCK, BLOCK]
+
+
 def test_a_return_that_shows_no_effect_yet_is_sent_once_more_as_well():
     with limits() as (settings, device, run):
         run(2*SETTLE, {**BLOCK, **SLOW})

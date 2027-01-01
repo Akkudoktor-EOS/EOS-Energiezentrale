@@ -76,8 +76,8 @@ Auf einem neuen EOS-Server kann er bis zu drei Minuten dauern.
 |---|---|
 | An echter Hardware bestätigt | Fronius GEN24 (Modbus TCP), Victron GX (Modbus TCP), Deye mit SolarAssistant, NRGkick Gen2, go-e Charger |
 | Im Praxistest | Huawei SUN2000 mit LUNA2000 |
-| Nur kurzer Hardwaretest | SMA Smart Energy (Modbus TCP), SolarEdge über Home Assistant |
-| Noch nicht an echter Hardware bestätigt | Deye SUN-12K (Modbus-Gateway), Sigenergy SigenStor und Sigen Hybrid (Modbus TCP), Sungrow-Hybridwechselrichter (Modbus TCP), Sunsynk und Sol-Ark mit SolarAssistant, Victron über Home Assistant, Wallboxen mit OCPP 1.6J, schaltbare Steckdosen |
+| Nur kurzer Hardwaretest | SMA Smart Energy (Modbus TCP), Sungrow-Hybridwechselrichter (Modbus TCP), SolarEdge über Home Assistant |
+| Noch nicht an echter Hardware bestätigt | Deye SUN-12K (Modbus-Gateway), schaltbare Steckdosen, Sigenergy SigenStor und Sigen Hybrid (Modbus TCP), Sunsynk und Sol-Ark mit SolarAssistant, Victron über Home Assistant, Wallboxen mit OCPP 1.6J |
 
 Andere Speicher, Wechselrichter und Wallboxen lassen sich über ihre Home-Assistant-Entitäten anbinden.
 [Details und Teststand aller Plugins](docs/PLUGINS.md#teststand-der-plugins)
@@ -91,7 +91,7 @@ Andere Speicher, Wechselrichter und Wallboxen lassen sich über ihre Home-Assist
 | Speicher, Wechselrichter, Wallboxen, Fahrzeuge, Haushaltsgeräte | [Geräte](docs/de/devices.md) |
 | Steuerung, Probebetrieb, Grenzen | [Steuerung](docs/de/control.md) |
 | Verbrauch, Kosten, Ersparnis | [Verbrauch und Kosten](docs/de/costs.md) |
-| Das Panel und seine Entitäten in Home Assistant | [Oberfläche](docs/de/panel.md) |
+| Das Panel, der Anlagen-Check und die Entitäten in Home Assistant | [Oberfläche](docs/de/panel.md) |
 | Falsche oder fehlende Werte, Fehlermeldungen | [Fehler beheben](docs/de/troubleshooting.md) |
 | Unterstützte EOS-Versionen | [EOS-Versionen](docs/EOS_COMPATIBILITY.md) |
 
