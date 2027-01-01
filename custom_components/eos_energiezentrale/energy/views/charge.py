@@ -154,7 +154,7 @@ def _immediate(rows, now, need_kwh, maximum_w, pv_price, efficiency):
         return None
     left = need_kwh / efficiency
     cost = grid = pv = 0.
-    for begin, end, hours, row in rows:
+    for begin, _end, hours, row in rows:
         price = number(row.get('price'))
         energy = min(left, maximum_w * hours / 1000)
         # Only the PV generated while charging counts, not that of the whole row.
@@ -217,7 +217,7 @@ def charge_plan(data, now, pv_price_ct=None):
               'pv_price_ct':pv_price_ct, 'plan_cost':None, 'immediate_cost':None}
     if soc is not None:
         result['curve'].append({'time':now.isoformat(), 'soc':soc})
-    for begin, stop, _, row in rows:
+    for begin, _stop, _, row in rows:
         value = number(row.get('car_soc'))
         if value is not None and 0 <= value <= 100 and begin > now:
             result['curve'].append({'time':begin.isoformat(), 'soc':value})
