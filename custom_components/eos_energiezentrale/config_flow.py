@@ -29,7 +29,7 @@ from .flow.menus import show_menu
 from .flow.subentry_flows import SUBENTRY_FLOWS
 from .bridge.first_setup import eos_setup, setup_hardware
 from .energy.eos import guided
-from .energy.eos.setup import factory_location
+from .energy.eos.setup import EOSSetup, factory_location
 from .energy.sdk.failures import BackendError
 from .flow.energy_prefs import async_suggestions
 from .flow.device_pages import HINTS, best_entity, candidates
@@ -497,6 +497,12 @@ class ConfigFlow(HouseCheckMixin, FirstSetupDevicesMixin, GuidedSetupMixin, conf
         await self.run_house_check()
         return await self.house_check_form(last_step=False)
 
+    async def preview_job(self):
+        options = self.site_options()
+        hardware = await self.hass.async_add_executor_job(setup_hardware, options)
+        return await self.hass.async_add_executor_job(
+            guided.confirmable_changes, eos_setup(options), hardware, self.location(), self.run_answers())
+
     async def setup_job(self):
         options = self.site_options()
         hardware = await self.hass.async_add_executor_job(setup_hardware, options)
@@ -568,6 +574,18 @@ class OptionsFlow(HouseCheckMixin, GuidedSetupMixin, config_entries.OptionsFlow)
         except (BackendError, OSError, ValueError, KeyError, TypeError) as error:
             _LOGGER.debug('EOS configuration not read for the setup: %s', type(error).__name__)
             return None
+
+    async def preview_job(self):
+        commissioning = self.commissioning
+        app = commissioning.coordinator.app
+        location, answers = self.location(), self.run_answers()
+
+        def run():
+            with app.lock:
+                hardware = commissioning.hardware()
+            return guided.confirmable_changes(EOSSetup(commissioning.setup.eos), hardware, location, answers)
+
+        return await self.hass.async_add_executor_job(run)
 
     async def setup_job(self):
         commissioning = self.commissioning

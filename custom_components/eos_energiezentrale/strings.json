@@ -109,7 +109,7 @@
       },
       "summary": {
         "title": "Summary",
-        "description": "This is written to EOS:\n\n{summary}\n\n**Submit** writes the settings to EOS and lets EOS plan once. This takes up to three minutes. Nothing is switched."
+        "description": "This is written to EOS:\n\n{summary}\n\n{configuration_preview}\n\n**Submit** writes the settings to EOS and lets EOS plan once. This takes up to three minutes. Nothing is switched."
       },
       "result": {
         "title": "Done: EOS has a plan",
@@ -3411,7 +3411,7 @@
       },
       "summary": {
         "title": "Summary",
-        "description": "This is written to EOS:\n\n{summary}\n\n**Submit** writes the settings to EOS and lets EOS plan once. This takes up to three minutes. Nothing is switched."
+        "description": "This is written to EOS:\n\n{summary}\n\n{configuration_preview}\n\n**Submit** writes the settings to EOS and lets EOS plan once. This takes up to three minutes. Nothing is switched."
       },
       "result": {
         "title": "Done: EOS has a plan",
@@ -4390,6 +4390,16 @@
       "options": {
         "night": "Example: cheap night (e.g. Go)",
         "heat": "Example: heat pump tariff with midday and night window (e.g. Heat)"
+      }
+    },
+    "configuration_preview": {
+      "options": {
+        "heading": "Planned changes in EOS",
+        "added": "Add `{path}`",
+        "updated": "Update `{path}`",
+        "untouched": "The remaining settings and devices stay as configured.",
+        "unchanged": "The EOS settings already match this setup.",
+        "unavailable": "The preview could not be loaded. Continue to view the available recovery options."
       }
     },
     "summary_text": {

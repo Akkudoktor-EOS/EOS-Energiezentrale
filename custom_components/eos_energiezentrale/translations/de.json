@@ -109,7 +109,7 @@
       },
       "summary": {
         "title": "Zusammenfassung",
-        "description": "Das wird in EOS eingetragen:\n\n{summary}\n\n**OK** schreibt die Einstellungen in EOS und lässt EOS einmal planen. Das dauert bis zu drei Minuten. Geschaltet wird dabei nichts."
+        "description": "Das wird in EOS eingetragen:\n\n{summary}\n\n{configuration_preview}\n\n**OK** schreibt die Einstellungen in EOS und lässt EOS einmal planen. Das dauert bis zu drei Minuten. Geschaltet wird dabei nichts."
       },
       "result": {
         "title": "Fertig: EOS hat einen Plan",
@@ -3411,7 +3411,7 @@
       },
       "summary": {
         "title": "Zusammenfassung",
-        "description": "Das wird in EOS eingetragen:\n\n{summary}\n\n**OK** schreibt die Einstellungen in EOS und lässt EOS einmal planen. Das dauert bis zu drei Minuten. Geschaltet wird dabei nichts."
+        "description": "Das wird in EOS eingetragen:\n\n{summary}\n\n{configuration_preview}\n\n**OK** schreibt die Einstellungen in EOS und lässt EOS einmal planen. Das dauert bis zu drei Minuten. Geschaltet wird dabei nichts."
       },
       "result": {
         "title": "Fertig: EOS hat einen Plan",
@@ -4390,6 +4390,16 @@
       "options": {
         "night": "Beispiel: günstige Nacht (z. B. Go)",
         "heat": "Beispiel: Wärmepumpen-Tarif mit Mittags- und Nachtfenster (z. B. Heat)"
+      }
+    },
+    "configuration_preview": {
+      "options": {
+        "heading": "Geplante Änderungen in EOS",
+        "added": "`{path}` hinzufügen",
+        "updated": "`{path}` ändern",
+        "untouched": "Die übrigen Einstellungen und Geräte bleiben erhalten.",
+        "unchanged": "Die EOS-Einstellungen entsprechen bereits dieser Einrichtung.",
+        "unavailable": "Die Vorschau konnte nicht geladen werden. Mit „Weiter“ kommst du zu den verfügbaren Optionen."
       }
     },
     "summary_text": {
