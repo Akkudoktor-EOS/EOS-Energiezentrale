@@ -163,8 +163,18 @@ git diff --check
 Die vollständige HEAD-SHA mit `git rev-parse HEAD` ermitteln. Der lokale
 Tag-Check kennt nur vorhandene lokale Tags; er ersetzt nicht die CI-Prüfung.
 
-Bei Code-, Dependency- und Workflow-Änderungen die relevanten Prüfungen aus
-`.github/workflows/ci.yml` ausführen, insbesondere:
+Die CI führt bei jedem Push auf einen PR die vollständige Testsuite und alle Prüfungen aus
+`.github/workflows/ci.yml` aus; sie nicht lokal wiederholen. Lokal nur prüfen, was eine
+Änderung betrifft: `checks.py --run` des Projekt-Skills wählt die Prüfungen nach dem Diff
+aus, bei Python-Änderungen die Tests der geänderten Bereiche. Die volle Suite lokal nur auf
+Wunsch oder wenn sich die Wirkung nicht eingrenzen lässt (`energy/sdk`, `model`,
+`control`, `adapters`, `eos`, `views` und `measurements`, gemeinsame Fixtures, `conftest.py`, Abhängigkeiten, Testinfrastruktur), mit `checks.py --run --all`. Bei Reviews
+das CI-Ergebnis lesen (`gh pr checks <pr>`, `gh run view <run> --log-failed | tail`) und
+lokal nur gezielt prüfen: eine Aussage des PR, einen vermuteten Fehler (als fehlschlagender
+Test), eine eigene Korrektur oder einen CI-Fehler. CI-Ergebnisse als solche berichten, nicht
+als eigenen Lauf.
+
+Die Prüfungen der CI, etwa zum Nachstellen eines CI-Fehlers:
 
 ```sh
 python -m pip install -r requirements-dev.txt -r requirements-test.txt
@@ -194,6 +204,26 @@ Für reine Dokumentations- oder Versionsänderungen keine künstlichen Tests bau
 Die CI prüft zusätzlich Trivy, SARIF-Verarbeitung/-Upload, hassfest und HACS.
 Nicht lokal ausführbare Prüfungen und fehlenden Netzwerkzugriff konkret benennen;
 nie einen nicht ausgeführten Check als erfolgreich ausgeben.
+
+## Selbstprüfung
+
+Vor der Übergabe eines PR, Ablauf im Projekt-Skill unter `references/self-review.md`:
+
+- Bei Codeänderungen sucht ein **unabhängiger Prüfer** nach Fehlern: ein Sub-Agent mit frischem
+  Kontext, der nur Diff und Zielbranch erhält, nicht die eigene Begründung. Er belegt jeden
+  Fehler durch einen fehlschlagenden Test oder einen Lauf. Belegte Fehler beheben und einen neuen
+  Prüfer starten, bis eine Runde keine findet; nach drei Runden mit neuen Fehlern den Nutzer
+  fragen. Ohne Sub-Agents in einer neuen Sitzung prüfen. Fehler, die auch die Zielbranch hat,
+  nur melden.
+- Danach die **Selbstprüfung** des Diffs gegen die Zielbranch: Hält er `AGENTS.md`,
+  `CONTRIBUTING.md` und den Projekt-Skill ein, und tut er genau das Beauftragte? Regelverstöße
+  beheben, Ermessensfragen im PR nennen.
+- Den PR-Text nach `.github/pull_request_template.md` schreiben, „AI-assisted“ ankreuzen und mit
+  `## Self-review` abschließen; `Reviewed:` nennt die vollständige SHA des geprüften Kopf-Commits.
+- Vor jedem weiteren Push die Selbstprüfung wiederholen, den Abschnitt neu schreiben (nicht nur
+  die SHA ändern) und den PR-Text direkt nach dem Push ersetzen.
+- Commits, an denen ein Agent mitgeschrieben hat, enden mit
+  `Assisted-by: <Werkzeug> (<Modell-ID>)`.
 
 ## Übergabe und PR-Beschreibung
 

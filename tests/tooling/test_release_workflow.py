@@ -176,7 +176,7 @@ def test_every_merge_on_main_is_checked_completely():
     assert concurrency['cancel-in-progress'] == "${{ github.ref != 'refs/heads/main' }}"
 
 
-@pytest.mark.parametrize('name', ['ci.yml', 'codeql.yml', 'release.yml'])
+@pytest.mark.parametrize('name', ['ai-self-review.yml', 'ci.yml', 'codeql.yml', 'release.yml'])
 def test_workflow_scripts_receive_expressions_only_through_the_environment(name):
     # An expression in run: is pasted into the shell script before it runs (template injection).
     jobs = yaml.safe_load((ROOT/'.github/workflows'/name).read_text(encoding='utf-8'))['jobs']
