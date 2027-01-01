@@ -428,7 +428,8 @@ class KstarModbus(BatteryDriver):
             limit=self.limits.limit(address)
             return limit is not None and watts>limit*rated/100+EFFECT_MARGIN_W
         refills=(sample.soc or 0)<=100-sample.data[DEPTH]+RESERVE_SOC
-        self.limits.watch(beyond(MAX_DISCHARGE,-sample.watts) or beyond(MAX_CHARGE,sample.watts) and not refills)
+        self.limits.watch(beyond(MAX_DISCHARGE,-sample.watts) or beyond(MAX_CHARGE,sample.watts) and not refills,
+                          sample.watts)
 
     def _word(self,address,own,watts,most,shared=False):
         """The limit for ``watts``, in % of the rated power; ``most``: what can flow at present anyway."""

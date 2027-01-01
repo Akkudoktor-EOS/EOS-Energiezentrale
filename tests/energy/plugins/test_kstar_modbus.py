@@ -1064,6 +1064,34 @@ def test_a_release_the_device_acknowledges_but_does_not_carry_out_is_repeated():
         assert driver.limits_held is False
 
 
+# Seen on an inverter of another maker: the battery power comes down by 8 W/s.
+@pytest.mark.parametrize('start', [5000, -5000], ids=['charge', 'discharge'])
+def test_a_battery_that_comes_down_slowly_follows_the_limit(start):
+    command = BatteryCommand('limits', 1000, 1000)
+    with controlled(solar=0) as (driver, server, advance):
+        driver.apply(command, {})
+        for seconds in range(0, 900, 10):
+            server.forced = max(5000 - 8 * seconds, 1000) * (1 if start > 0 else -1)
+            advance(10)
+            driver.apply(command, {})
+
+
+@pytest.mark.parametrize('start', [5000, -5000], ids=['charge', 'discharge'])
+@pytest.mark.parametrize('slow', [-5, 0, 1])
+def test_a_battery_that_hardly_comes_down_ignores_the_limit(start, slow):
+    command = BatteryCommand('limits', 1000, 1000)
+    with controlled(solar=0) as (driver, server, advance):
+        driver.apply(command, {})
+        with pytest.raises(ModbusError) as failure:
+            for seconds in range(0, 900, 10):
+                # Up and down by more than it falls.
+                watts = 5000 - slow * seconds + (200 if seconds % 20 else -200)
+                server.forced = watts if start > 0 else -watts
+                advance(10)
+                driver.apply(command, {})
+        assert failure.value.reason == 'readback_mismatch' and seconds <= EFFECT_S + 20
+
+
 def test_a_missing_reading_does_not_start_the_time_beyond_a_limit_anew():
     with controlled(solar=0, house=3000) as (driver, server, advance):
         driver.apply(HOLD, {})

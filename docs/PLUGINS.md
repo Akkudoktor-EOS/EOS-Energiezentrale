@@ -806,8 +806,8 @@ Hausverbrauch, den der Wechselrichter meldet, dazu passt.
   Parallelbetrieb und die Grenzen neu. Was es davon in der letzten Minute gelesen hat, entscheidet nur, ob es überhaupt etwas zu schreiben
   gibt.
 - Überschreitet der Akku eine Grenze um mehr als 300 W, sendet das Plugin sie nach 75 s noch einmal. Hilft auch das nicht, schaltet sich die
-  Steuerung nach rund drei Minuten mit `readback_mismatch` ab. Nahe am kleinsten Ladestand darf der Wechselrichter den Akku von selbst
-  nachladen.
+  Steuerung nach rund drei Minuten mit `readback_mismatch` ab. Solange die Leistung sinkt (um je 500 W), wartet das Plugin weiter.
+  Nahe am kleinsten Ladestand darf der Wechselrichter den Akku von selbst nachladen.
 - **Nur ein Regler:** Ist die Fernsteuerung (`3270`) oder das erzwungene Laden und Entladen (`3086`) an oder ändert etwas anderes die
   Grenzen, schaltet sich die Steuerung mit `forcible_foreign` ab. Eine Grenze, die etwas anderes geändert hat, lässt auch die Freigabe so
   stehen. Direkt nach einem Neustart von Home Assistant erkennt das Plugin das nur, wenn die Grenze über dem gemerkten früheren Wert liegt.
