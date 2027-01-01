@@ -13,6 +13,7 @@ from ..eos.battery_profile import (
     accounting_values, confirmed, limits_patch, matches, profiled, updated_collection,
 )
 from ..eos.efficiency_curves import CurveError, battery_curves, inverter_curves
+from ..eos.profile_maps import device_rows
 from ..sdk.failures import BatteryMissing, BackendError, SolutionStartUnknown
 from ..sdk.http import base_url, configuration_lock, request, set_backend_timeout
 from ..sdk.values import instant, number
@@ -20,6 +21,37 @@ from .native_forecast import ALGORITHM, FORECAST_HOURS, OUTLOOK, OUTLOOK_HOLD, f
 from .native_forecast import plan_value as native_plan_value
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def constant_value(schedule):
+    """The value of an EOS setting that holds at any time, or None: a number or one window over the whole day."""
+    if not isinstance(schedule, dict):
+        return number(schedule)
+    windows = schedule.get('windows')
+    if not isinstance(windows, list) or len(windows) != 1 or not isinstance(windows[0], dict):
+        return None
+    window = windows[0]
+    if (window.get("start_time") in {"00:00", "00:00:00", "00:00:00.000000"}
+            and window.get("duration") in {"1 day", "24 hours", "PT24H", "P1D"}
+            and all(window.get(key) is None for key in ("end_time", "day_of_week", "date", "month", "locale"))):
+        return number(window.get("value"))
+    return None
+
+
+def feedin_fee(configuration, key):
+    """A fee EOS deducts from the feed-in tariff (``elecfee``); None if it is not the same at any time."""
+    fees = configuration.get('elecfee')
+    fixed = fees.get('elecfeefixed') if isinstance(fees, dict) and fees.get('provider') == 'ElecFeeFixed' else None
+    schedule = fixed.get(key) if isinstance(fixed, dict) else None
+    windows = schedule.get('windows') if isinstance(schedule, dict) else [{'value': schedule}]
+    if not any(isinstance(window, dict) and number(window.get('value')) for window in windows or []):
+        return 0.
+    return constant_value(schedule)
+
+
+def device_row(collection, device):
+    """Profile and known values of one EOS device, whatever its name in EOS is."""
+    return next(iter(device_rows({collection: {'device': device}})), None)
 
 
 def configured_vehicles(configuration):
@@ -57,6 +89,21 @@ def eos_timeout(value):
 TIMEZONE_MAX_AGE_S = 3600
 
 
+# Solution warnings of EOS for a device it planned as 0 % because no state of charge reached it.
+SOC_MISSING = frozenset({'battery_soc_missing', 'vehicle_soc_missing'})
+
+
+def devices_without_soc(solution):
+    """The devices an EOS solution names as planned without a state of charge, sorted."""
+    found = set()
+    warnings = solution.get('warnings') if isinstance(solution, dict) else None
+    for warning in warnings if isinstance(warnings, list) else ():
+        if isinstance(warning, dict) and warning.get('code') in SOC_MISSING:
+            devices = warning.get('devices')
+            found.update(name for name in (devices if isinstance(devices, list) else ()) if isinstance(name, str))
+    return sorted(found)
+
+
 # EOS profile names as written by the setup wizard (eos_setup.NAME).
 PROFILE_NAME = re.compile(r'[A-Za-z0-9_.-]{1,64}\Z')
 
@@ -75,6 +122,8 @@ class EOS:
         # The last native answer and whether its outlook is final; a new run has another id.
         self._native = None
         self._outlook_final = False
+        # (plan id, devices EOS planned without a state of charge) of the last plan checked.
+        self._soc_check = (None, [])
 
     def writable(self):
         """Refuse a write to an EOS that another tool feeds (callers skip before; this is the safety net)."""
@@ -82,7 +131,32 @@ class EOS:
             raise BackendError('EOS is planned externally', reason='eos_external_planning')
 
     def plan(self):
-        return request(self.url + "/v1/energy-management/plan")
+        """The latest plan. ``soc_missing`` lists the devices EOS planned without a state of charge.
+
+        Only the solution of the same run names them, so every new plan is read together with it.
+        Without that answer the new plan counts as not read yet, like a failed request for the plan.
+        """
+        url = self.url + "/v1/energy-management/plan"
+        # A run that ends between the two requests leaves answers of different runs: read again once.
+        for _ in range(2):
+            plan = request(url)
+            identity = plan.get('id') if isinstance(plan, dict) else None
+            if not identity:
+                return plan
+            if identity != self._soc_check[0]:
+                try:
+                    solution = request(self.url + '/v1/energy-management/optimization/solution/' + ALGORITHM)
+                except HTTPError as error:
+                    if error.code not in (404, 422):
+                        raise
+                    solution = None  # GENETIC or an older EOS: nothing names the devices
+                planned = solution.get('energy_management_plan_id') if isinstance(solution, dict) else None
+                if planned and planned != identity:
+                    continue
+                self._soc_check = (identity, devices_without_soc(solution) if planned else [])
+            missing = self._soc_check[1]
+            return {**plan, 'soc_missing': missing} if missing else plan
+        raise ValueError('EOS plan and solution belong to different runs')
 
     def solution(self):
         """The latest optimization result: native from OHMRAKEL42, otherwise the GENETIC format."""
@@ -255,18 +329,13 @@ class EOS:
         configuration = request(self.url + "/v1/config")
         tariff = configuration.get("feedintariff", {})
         if tariff.get("provider") == "FeedInTariffFixed":
-            fixed = tariff.get("feedintarifffixed", {}).get("feed_in_tariff_amt_kwh")
-            value = number(fixed) if not isinstance(fixed, dict) else None
-            windows = fixed.get("windows", []) if isinstance(fixed, dict) else []
-            if len(windows) == 1 and isinstance(windows[0], dict):
-                window = windows[0]
-                if (window.get("start_time") in {"00:00", "00:00:00", "00:00:00.000000"}
-                        and window.get("duration") in {"1 day", "24 hours", "PT24H", "P1D"}
-                        and all(window.get(key) is None for key in
-                                ("end_time", "day_of_week", "date", "month", "locale"))):
-                    value = number(window.get("value"))
-            if value is not None and -10 <= value <= 10:
-                return {"constant_ct": value*100}
+            value = constant_value(tariff.get("feedintarifffixed", {}).get("feed_in_tariff_amt_kwh"))
+            percent, amount = (feedin_fee(configuration, key) for key in ("feedin_percent_amt", "feedin_amt_kwh"))
+            if None not in (value, percent, amount):
+                # EOS deducts its feed-in fees the same way; the series below already contains them.
+                value = value*(100-percent)/100-amount
+                if -10 <= value <= 10:
+                    return {"constant_ct": value*100}
         # EOS prediction values use currency/Wh; preserve sign and interval bounds.
         # Missing values arrive as null: they end the interval before them.
         query = urlencode({"key":"feed_in_tariff_wh", "processing":"raw", "dropna":"false", "start_datetime":(now-timedelta(hours=1)).isoformat(),
@@ -334,7 +403,7 @@ class EOS:
             return None, "no_battery_profile"
         try:
             curves = {"battery": battery_curves(self.profile("battery", battery["battery_profile"]),
-                                                battery.get("profile_adjustment")), "inverter": None}
+                                                device_row("batteries", battery)), "inverter": None}
         except HTTPError as error:
             return None, "profile_api_missing" if error.code == 404 else "battery_profile_unavailable"
         except CurveError:
@@ -348,17 +417,17 @@ class EOS:
             nominal = inverter.get("effective_nominal_power_w")
             if nominal is None and isinstance(profile, dict):
                 nominal = profile.get("nominal_power_w")
-            curves["inverter"] = inverter_curves(profile, nominal)
+            curves["inverter"] = inverter_curves(profile, nominal, device_row("inverters", inverter))
         except HTTPError:
             return curves, "inverter_profile_unavailable"
         except CurveError:
             return curves, "inverter_profile_invalid"
         return curves, None
 
-    def measurement_keys(self, timeout=None):
+    def measurement_keys(self):
         """Keys the EOS measurement store accepts; None for an EOS without measurement API."""
         try:
-            keys = request(self.url + '/v1/measurement/keys', timeout=timeout)
+            keys = request(self.url + '/v1/measurement/keys')
         except HTTPError as error:
             if error.code == 404:
                 return None
@@ -367,14 +436,18 @@ class EOS:
             raise ValueError('Invalid EOS measurement keys')
         return frozenset(keys)
 
-    def put_measurement(self, key, value, when, timeout=None):
-        """Store one measured value at its time (EOS: PUT /v1/measurement/value)."""
+    def put_measurements(self, values, when):
+        """Store measured values of one time in one call (EOS: PUT /v1/measurement/dataframe).
+
+        EOS leaves out a key it does not know without a word, so the caller checks ``measurement_keys``.
+        """
         self.writable()
-        if not isinstance(key, str) or number(value) is None or when.utcoffset() is None:
+        if (not values or when.utcoffset() is None
+                or not all(isinstance(key, str) and number(value) is not None for key, value in values.items())):
             raise ValueError('Invalid EOS measurement')
-        query = urlencode({'datetime': when.isoformat(), 'key': key, 'value': repr(float(value))})
-        # EOS answers with the whole stored series of the key, which grows with every value: only the status counts.
-        request(self.url + '/v1/measurement/value?' + query, method='PUT', timeout=timeout, discard=True)
+        payload = {'data': {when.isoformat(): {key: float(value) for key, value in values.items()}},
+                   'dtypes': {}, 'tz': 'UTC', 'datetime_columns': []}
+        request(self.url + '/v1/measurement/dataframe', method='PUT', payload=payload, discard=True)
 
     def set_battery_limits(self, resource, minimum, maximum, capacity_wh=None, charge_w=None, discharge_w=None):
         self.writable()

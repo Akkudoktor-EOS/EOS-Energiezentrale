@@ -111,7 +111,7 @@ def test_the_energy_root_only_holds_packages(package):
 # (const, coordinator, entity).
 INTEGRATION_ROOT = {
     '__init__.py', 'config_flow.py', 'diagnostics.py', 'const.py', 'coordinator.py', 'entity.py',
-    'binary_sensor.py', 'number.py', 'select.py', 'sensor.py', 'switch.py', 'text.py',
+    'backup.py', 'binary_sensor.py', 'number.py', 'select.py', 'sensor.py', 'switch.py', 'text.py',
 }
 
 

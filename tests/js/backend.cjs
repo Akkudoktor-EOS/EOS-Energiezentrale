@@ -15,6 +15,10 @@ args=json.load(sys.stdin)
 now=datetime.fromtimestamp(args.get('now',0)/1000,timezone.utc)
 op=args['operation']
 if op=='amount': result=amount_values(args['data'])
+elif op=='grid_observation':
+    from custom_components.eos_energiezentrale.energy.measurements.grid_observation import analyse
+    result=analyse(args['data'])
+    result.pop('samples',None)
 elif op=='report': result=current_day_values(args['data'],args.get('historical'),args.get('consumers',['house','heat','car']))
 elif op=='view': result=view_state(args['data'],now)
 elif op=='dailySolar': result=daily_pv_forecast(args['data'],now,args['zone'])

@@ -73,7 +73,8 @@ export function mountDevice(context: TestContext, id: string) {
       now.value = host.now()
       device.route.value = route
       if (options.scrollToPlan) car.scrollToPlan.value = true
-      if (!app) (app = createApp(DevicePageView).provide(DEVICE_STORE, device).provide(CAR_STORE, car)).mount(target(id))
+      if (!app) (app = createApp(DevicePageView).provide(HOST, host)
+        .provide(SNAPSHOT, snapshot as unknown as ShallowRef<PanelSnapshot>).provide(DEVICE_STORE, device).provide(CAR_STORE, car)).mount(target(id))
       return true
     },
   }
@@ -185,6 +186,7 @@ function usageOf(context: TestContext, storage?: Preferences) {
 /** A report page; show() opens another report or follows a panel refresh (new tick). */
 export function mountUsage(context: TestContext, id: string, storage?: Preferences) {
   const store = usageOf(context, storage)
+  const snapshot = shallowRef(context.getSnapshot())
   const key = shallowRef('house')
   const tick = shallowRef(context.clock.now)
   const Root: Component = defineComponent(() => () => h(UsageView, { reportKey: key.value, tick: tick.value, key: key.value }))
@@ -193,8 +195,9 @@ export function mountUsage(context: TestContext, id: string, storage?: Preferenc
     store,
     show(report: string) {
       key.value = report
+      snapshot.value = context.getSnapshot()
       tick.value = context.clock.now
-      if (!app) (app = createApp(Root).provide(USAGE_STORE, store)).mount(target(id))
+      if (!app) (app = createApp(Root).provide(HOST, store.host).provide(SNAPSHOT, snapshot).provide(USAGE_STORE, store)).mount(target(id))
     },
   }
 }
