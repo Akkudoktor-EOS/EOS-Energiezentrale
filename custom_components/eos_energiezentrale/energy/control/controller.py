@@ -450,7 +450,7 @@ class Controller:
                 if value is not None and type(value) is not bool and value != SHADOW:
                     raise ValueError("Explicit boolean required for control setting")
                 if value is True and not self.controllable(domain):
-                    raise ValueError("No controllable device for " + domain)
+                    raise BackendError("No controllable device for " + domain, reason='no_controllable_device')
                 if value == SHADOW and not (self.controllable(domain) and self.shadow_capable(domain)):
                     raise ValueError("Shadow mode unavailable for " + domain)
             self.connection_pause = None
@@ -547,7 +547,7 @@ class Controller:
             self.connection_pause = None
             if enabled:
                 if not any(self.controllable(domain) for domain in DOMAINS):
-                    raise ValueError("No controllable device")
+                    raise BackendError("No controllable device", reason='no_controllable_device')
                 if persist:
                     self.remember_control(True)
                 self.restore_pending = True

@@ -2381,7 +2381,7 @@
       },
       "storage_mode_map": {
         "title": "Speicher: Was heißt was?",
-        "description": "Dein Speicher hat die Auswahl {entity}. Welcher Eintrag bedeutet was? Was du leer lässt, nutzt EOS nicht.",
+        "description": "Dein Speicher hat die Auswahl {entity}. Welcher Eintrag bedeutet was? „Normal“ und „EOS gibt Grenzen vor“ sind nötig; was du sonst leer lässt, nutzt EOS nicht.",
         "data": {
           "auto": "Normal (Speicher regelt selbst)",
           "limits": "EOS gibt Grenzen vor",
@@ -2390,7 +2390,7 @@
           "grid_discharge": "Ins Netz entladen"
         },
         "data_description": {
-          "auto": "Ohne „Normal“ und „Grenzen“ kann EOS den Speicher nicht steuern und zeigt ihn nur an."
+          "auto": "„Normal“ und „EOS gibt Grenzen vor“ sind zum Steuern nötig; beide dürfen derselbe Eintrag sein, wenn die Grenzen auch im Normalbetrieb gelten. EOS setzt sie dann beim Abschalten auf den größten Wert der Regler."
         }
       },
       "storage_topology": {
@@ -3195,7 +3195,10 @@
       "device_configured": "Das gefundene Gerät ist schon eingerichtet. Du findest es auf der Integrationsseite. Willst du ein weiteres hinzufügen, trage seine Adresse ein.",
       "wallbox_shared": "Diese Wallbox ist schon bei „{other}“ eingetragen. Jede Wallbox gehört nur zu einem E-Auto. Ändere die Felder oder wähle unten, wie es weitergehen soll.",
       "wallbox_shared_advanced": "Ein Wert unter „Erweitert“ gehört schon zur Wallbox von „{other}“. Jede Wallbox gehört nur zu einem E-Auto. Ändere ihn dort oder wähle unten, wie es weitergehen soll.",
-      "phases_or_no_switching": "Ohne Phasen-Entität bitte „Phasenumschaltung nutzen“ ausschalten. Die Wallbox lädt dann dreiphasig, bei einem einphasigen Fahrzeug einphasig."
+      "phases_or_no_switching": "Ohne Phasen-Entität bitte „Phasenumschaltung nutzen“ ausschalten. Die Wallbox lädt dann dreiphasig, bei einem einphasigen Fahrzeug einphasig.",
+      "limit_unit_missing": "Diese Entität hat keine Einheit W oder kW. In Home Assistant bei der Entität oder dem Helfer die Einheit (unit_of_measurement) eintragen.",
+      "limit_range_unsuitable": "Diese Entität passt nicht als Grenze: Der kleinste Wert darf höchstens 100 W sein, der größte muss darüber liegen.",
+      "mode_needed": "Ohne diesen Eintrag kann EOS den Speicher nicht steuern. Kennt dein Speicher dafür nur eine Auswahl, bei „Normal“ und „EOS gibt Grenzen vor“ dieselbe wählen. Soll EOS nicht steuern, bei der Steuerung „Nur anzeigen“ wählen."
     },
     "abort": {
       "already_configured": "Bereits eingerichtet",
@@ -6681,7 +6684,7 @@
         },
         "mode_map": {
           "title": "Speicher: Was heißt was?",
-          "description": "Dein Speicher hat die Auswahl {entity}. Welcher Eintrag bedeutet was? Was du leer lässt, nutzt EOS nicht.",
+          "description": "Dein Speicher hat die Auswahl {entity}. Welcher Eintrag bedeutet was? „Normal“ und „EOS gibt Grenzen vor“ sind nötig; was du sonst leer lässt, nutzt EOS nicht.",
           "data": {
             "auto": "Normal (Speicher regelt selbst)",
             "limits": "EOS gibt Grenzen vor",
@@ -6690,7 +6693,7 @@
             "grid_discharge": "Ins Netz entladen"
           },
           "data_description": {
-            "auto": "Ohne „Normal“ und „Grenzen“ kann EOS den Speicher nicht steuern und zeigt ihn nur an."
+            "auto": "„Normal“ und „EOS gibt Grenzen vor“ sind zum Steuern nötig; beide dürfen derselbe Eintrag sein, wenn die Grenzen auch im Normalbetrieb gelten. EOS setzt sie dann beim Abschalten auf den größten Wert der Regler."
           }
         },
         "topology": {
@@ -7105,7 +7108,10 @@
         "device_unreachable": "Unter dieser Adresse antwortet das Gerät nicht. Stimmt die Adresse, und ist Modbus TCP am Gerät eingeschaltet? Ist es nur gerade aus, sende die Seite noch einmal ab.",
         "address_in_use": "Dieses Gerät ist schon eingerichtet. Sind es wirklich zwei Geräte unter dieser Adresse, sende die Seite noch einmal ab und gib ihnen später verschiedene Ports oder Modbus-Adressen.",
         "address_duplicate": "Ein anderes Gerät ist schon mit dieser Adresse, diesem Port und dieser Modbus-Adresse eingerichtet. Ändere eine der Angaben.",
-        "device_configured": "Das gefundene Gerät ist schon eingerichtet. Du findest es auf der Integrationsseite. Willst du ein weiteres hinzufügen, trage seine Adresse ein."
+        "device_configured": "Das gefundene Gerät ist schon eingerichtet. Du findest es auf der Integrationsseite. Willst du ein weiteres hinzufügen, trage seine Adresse ein.",
+        "limit_unit_missing": "Diese Entität hat keine Einheit W oder kW. In Home Assistant bei der Entität oder dem Helfer die Einheit (unit_of_measurement) eintragen.",
+        "limit_range_unsuitable": "Diese Entität passt nicht als Grenze: Der kleinste Wert darf höchstens 100 W sein, der größte muss darüber liegen.",
+        "mode_needed": "Ohne diesen Eintrag kann EOS den Speicher nicht steuern. Kennt dein Speicher dafür nur eine Auswahl, bei „Normal“ und „EOS gibt Grenzen vor“ dieselbe wählen. Soll EOS nicht steuern, bei der Steuerung „Nur anzeigen“ wählen."
       },
       "abort": {
         "invalid_plugin": "Dieses Plugin gibt es nicht.",
