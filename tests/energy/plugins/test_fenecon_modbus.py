@@ -933,6 +933,33 @@ def test_a_battery_that_no_longer_comes_down_does_not_follow_the_limits(command,
         assert plugin.EFFECT_S - 30 <= second <= plugin.EFFECT_S + 5
 
 
+@pytest.mark.parametrize('before,command,start', [
+    (less(5000), HOLD, NIGHT), (less(5000), less(1000), NIGHT), (REST, REST, {'solar': 5000, 'house': 500})],
+    ids=['hold', 'less', 'discharging'])
+@pytest.mark.parametrize('powers', [(5250, 4850), (4850, 5250), (5300, 5300)])
+def test_a_battery_around_the_former_limit_does_not_follow_the_new_one(before, command, start, powers):
+    with controlled(start) as site:
+        site.run(before, 60)
+        with pytest.raises(ModbusError) as failure:
+            for second in range(0, 2 * plugin.EFFECT_S, 5):
+                # At times above the former limit, at times below; without the sun it is fed into the grid.
+                power = powers[second // 5 % 2]
+                site.set(solar=0, forced=power if before is REST else -power)
+                site.look()
+                site.run(command, 5)
+        assert failure.value.reason == 'battery_not_following'
+        assert plugin.EFFECT_S - 5 <= second <= plugin.EFFECT_S + 10
+
+
+def test_a_charge_a_little_above_the_raised_one_is_no_failure():
+    with controlled(NIGHT) as site:
+        site.run(less(3000), 60)
+        for second in range(0, 2 * plugin.EFFECT_S, 5):
+            site.set(forced=-5250 if second % 10 else -5000)
+            site.look()
+            site.run(less(5000), 5)
+
+
 @pytest.mark.parametrize('restart', [False, True])
 def test_a_charge_that_comes_down_slowly_does_not_keep_the_release_open(restart):
     with controlled(NIGHT) as site:

@@ -943,7 +943,8 @@ neu aus.
 - 710 und 714 lassen sich nur schreiben. Ob sie wirken, prüft das Plugin deshalb an der gemessenen
   AC-Leistung: Liegt sie 150 s lang mehr als 300 W außerhalb, schreibt es nichts mehr und schaltet
   die Steuerung ab (`battery_not_following`). Ebenso, wenn der Akku so lange trotz Netzladebefehl
-  entlädt oder wie mit einer früheren Grenze weiter aus dem Netz lädt oder ins Netz entlädt, ab 100 W.
+  entlädt oder wie mit einer früheren, weiteren Grenze weiter aus dem Netz lädt oder ins Netz entlädt, ab 100 W
+  neben der neuen. Schwankt die Leistung dabei über die frühere Grenze hinaus, zählt sie weiter mit.
   Solange die Akkuleistung sinkt (um je 500 W), wartet das Plugin weiter, auch bei der Freigabe: Manche
   Wechselrichter brauchen nach einem Netzladen oder einer kleineren Vorgabe Minuten.
 - Das Plugin braucht aktuelle Werte. Zeigte das FEMS im Emulator Änderungen erst nach 8 s, blieb bei

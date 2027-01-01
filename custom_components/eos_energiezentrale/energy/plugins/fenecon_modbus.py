@@ -547,7 +547,8 @@ class FeneconModbus(BatteryDriver):
         # From or into the grid as a limit from before demanded, not as the last one does.
         if self.sent.get(self.bound) is not None:
             old,power,last=(WEAKER[self.bound]*watts for watts in (self.old[self.bound],plant.ac,self.sent[self.bound]))
-            if old<=power+IDLE_W and power<=last-IDLE_W: return True
+            # Far enough from the last one it may also be somewhat more than the one before.
+            if old<last and power<=last-(IDLE_W if old<=power+IDLE_W else EFFECT_MARGIN_W): return True
         # A battery may take less than asked for, but it must not discharge.
         if self.asked: return plant.battery<=-IDLE_W
         return (upper is not None and plant.ac>upper+EFFECT_MARGIN_W
