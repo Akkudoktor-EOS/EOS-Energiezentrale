@@ -108,6 +108,45 @@ elif op=='writes':
             for values in data['requests']:
                 _,_,wanted=report_request(values,now,zone)
                 result.append([name,values,write_report(monitor.read(lambda keys,totals: wanted),values,now,zone)])
+elif op=='plantCheck':
+    from datetime import date
+    sys.path.insert(0,'tests')
+    from helpers.plant_data import ZONE,example,system
+    from custom_components.eos_energiezentrale.energy.checks.report import Data,report
+    from custom_components.eos_energiezentrale.energy.views.plant_check import plant_check_summary,plant_check_view
+    def run(data):
+        checked=report(data)
+        return {'checked_at':data.now.isoformat(),'duration_s':.2,'problems':[],
+                'items':[item.to_dict() for item in checked.items],'tips':[tip.to_dict() for tip in checked.tips],
+                'potential':checked.potential,'systems':checked.systems}
+    # One call answers every view of a test file: {name: {site, dismissed, checking, problems, curtailed, summary}}; a
+    # summary is the short form every snapshot carries, curtailed what the yearly calculation found out.
+    # One system stopped at zero, one without any value since.
+    first,today=date(2026,6,1),date(2026,8,20)
+    stopped=Data(now,ZONE,latitude=50.,producers=(system('Dach',12.,first,today),
+        system('Garage',6.,first,today,lambda day:0. if day>=date(2026,8,15) else 1.),
+        system('Schuppen',3.,first,date(2026,8,12))))
+    found={'example':run(example()),'stopped':run(stopped),'empty':run(Data(now,ZONE)),'none':None}
+    result={}
+    for name,wanted in args['data'].items():
+        last=run(Data(now,ZONE,curtailed=wanted['curtailed'])) if 'curtailed' in wanted else found[wanted['site']]
+        if last: last={**last,'problems':wanted.get('problems',[])}
+        hidden={item['signature']:item['check'] for item in (last or {}).get('items',[])
+                if item['check'] in wanted.get('dismissed',[])}
+        result[name]=(plant_check_summary(last,hidden) if wanted.get('summary')
+                      else plant_check_view(last,hidden,wanted.get('checking',False)))
+elif op=='whatIf':
+    sys.path.insert(0,'tests')
+    from helpers.whatif import last_run
+    from custom_components.eos_energiezentrale.energy.views.what_if import what_if_view,what_if_summary
+    # {name: {run, chosen, market, germany, checking, base_w, findings, first, summary}}; first: before any run.
+    result={}
+    for name,wanted in args['data'].items():
+        stored=None if wanted.get('first') else last_run(**wanted.get('run',{}))
+        market={'consent':True,'loaded':True,'failed':False,**wanted.get('market',{})}
+        result[name]=(what_if_summary(stored) if wanted.get('summary') else what_if_view(
+            stored,wanted.get('chosen',{}),market,wanted.get('germany',True),wanted.get('checking',False),
+            wanted.get('base_w'),wanted.get('findings',())))
 else: raise ValueError('Unknown test operation')
 print(json.dumps(result,allow_nan=False))`;
 const cache=new Map();
