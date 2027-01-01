@@ -17,6 +17,7 @@ from helpers.common import NOW
 from helpers.fronius_modbus import inverter
 from helpers.fronius_site import pv_only
 from helpers.plugins import EntityHA, primary, row, storage
+from helpers.victron_modbus import gx, target
 
 
 def test_mixed_storage_plugins_sum_capacity_soc_generation_and_house_balance():
@@ -78,6 +79,19 @@ def test_missing_pv_or_stale_ac_is_not_a_complete_site_sum():
         assert value.measurements['solar'].value is None
         assert value.measurements['house_total'].value is None
         assert value.soc is not None and value.measurements['grid'].value==1000
+
+
+def test_only_a_single_storage_may_regulate_the_grid_connection_itself():
+    """Two storages holding the same grid target would work against each other."""
+    charge=BatteryCommand('grid_charge',4000,min_soc=20,max_soc=90,net_demand_w=1000,grid_target_w=17250)
+    with gx() as (_,first,one),gx() as (_,second,two):
+        rows=[{'id':key,'name':key,'kind':'battery','plugin':'victron_modbus','parameters':params,
+               'capacity_wh':10000,'charge_w':3000,'discharge_w':3000,'grid_source':key=='first'}
+              for key,params in (('first',one),('second',two))]
+        DeviceSite(None,rows[:1]).apply(charge,{})
+        assert target(first)==17250
+        DeviceSite(None,rows).apply(charge,{})
+        assert (target(first),target(second))==(3000,3000)
 
 
 def test_storage_failure_is_reported_and_releases_other_plugins():

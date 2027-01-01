@@ -89,7 +89,8 @@ class ApplianceTests(ApplianceCase):
         self.assertEqual(row['state'], 'starting')
         await self.settle()
         self.assertEqual((self.coordinator.data['appliances'][0]['state'], self.calls), ('running', [('turn_on', PLUG)]))
-        key, started, _ = self.eos.put_measurement.call_args.args
+        values, _ = self.eos.put_measurements.call_args.args
+        ((key, started),) = values.items()
         self.assertEqual(key, resource + '.run_started_at')
         self.assertAlmostEqual(started, datetime.now(timezone.utc).timestamp(), delta=30)
         await self.send(finish='dishwasher')

@@ -113,6 +113,14 @@ diesem DC-Strom. Der Netzsollwert berücksichtigt Netzleistung und aktuellen
 Akku-Leistungsfluss. Jeder Schreibbefehl benötigt eine HA-Zustandsbestätigung,
 bevor der nächste erfolgt. Unbestätigte Befehle und Rückgaben bleiben Fehler.
 
+Darf der Speicher nicht entladen (EOS-Vorgabe, Mindestladestand oder Entladeleistung 0) und
+bezieht das Haus Strom, ist der Netzsollwert **0 W**. Die Entladegrenze 0 wird vorher
+geschrieben und bestätigt; sie verhindert das Entladen. Der aktuelle Bedarf des Hauses eignet
+sich hier nicht als Sollwert: Sinkt die Last, könnte der Victron die Differenz bis zum nächsten
+Befehl aus dem Netz in den Speicher laden, nach einem Absturz von Home Assistant auch dauerhaft.
+Bei PV-Überschuss und beim Netzladen gilt weiter der berechnete Sollwert. Endet Home Assistant
+unsauber während einer Netzladung, kann deren Sollwert weiterhin stehen bleiben.
+
 DC-Leistung wird mit `charge_efficiency` und `discharge_efficiency` (jeweils
 Standard 0,95) auf AC angenähert. Bei DC-gekoppelter PV und wechselnden Verlusten
 bleibt die Energiebilanz eine Näherung. Bestätigte Sollwerte garantieren keine
@@ -170,6 +178,13 @@ defaults to 50 W import. All values must match entity bounds and steps. Restorat
 also works after restart. Each write requires confirmation; stale telemetry blocks
 new commands. Forced export requires a separate opt-in. DVCC also limits solar
 charging. BMS, BatteryLife and hardware can constrain physically achieved power.
+
+While discharging is blocked (EOS command, minimum SoC or zero discharge power) and the
+house imports, the grid setpoint is 0 W. The discharge limit of 0 is written and confirmed
+first and prevents discharging. With the current demand of the house as setpoint, a falling
+load could charge the battery from the grid until the next command, or permanently after a
+crash of Home Assistant. PV surplus and grid charging still use the calculated setpoint. An
+unclean stop during grid charging can still leave its setpoint in place.
 
 DC/AC efficiencies default to 0.95; powers are estimates, especially with DC-coupled
 PV. SoC expires after 360 s, battery power/voltage after 120 s and grid/PV/consumption
