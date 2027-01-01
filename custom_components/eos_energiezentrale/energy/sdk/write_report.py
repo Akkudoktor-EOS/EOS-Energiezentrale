@@ -15,9 +15,9 @@ class WriteDurability:
     """What the maker of a device says about writing its settings; no own assumptions.
 
     ``cycles`` is the documented number of changes of one setting in permanent memory (0: no figure),
-    ``volatile`` names the settings the device keeps in RAM, ``renewed`` those that expire on the
-    device, with the seconds after which the plugin repeats them: these repetitions are no reason
-    to warn.
+    ``volatile`` names the settings the device keeps in RAM; without ``maker`` that follows from how
+    they work, e.g. a countdown. ``renewed`` names those that expire on the device, with the seconds
+    after which the plugin repeats them: these repetitions are no reason to warn.
     ``indirect``: the plugin writes through a bridge that may serve other inverters too, so the
     figure is only the named maker's.
     """

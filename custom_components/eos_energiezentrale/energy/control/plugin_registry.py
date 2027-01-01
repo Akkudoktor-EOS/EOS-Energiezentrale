@@ -98,6 +98,8 @@ class PluginFactory:
         self.plugin_class = validate_class(plugin)
         self.info = plugin.info
         self.configuration = plugin.configuration
+        #: Whether the device itself can be asked for its key data (``BatteryDriver.nameplate``).
+        self.says_nameplate = getattr(plugin, 'nameplate', None) not in (None, BatteryDriver.nameplate)
 
     def __call__(self, ha, params):
         scoped_adapter = ScopedHardwareAdapter(ha)
