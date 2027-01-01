@@ -12,7 +12,7 @@ from custom_components.eos_energiezentrale.energy.control.storage_power import S
 from custom_components.eos_energiezentrale.energy.model.domain import (
     GRID_CHARGE_HOLD_S, GRID_CHARGE_STEP_W, Instruction, battery_command, plan_series, within_import_limit,
 )
-from custom_components.eos_energiezentrale.energy.sdk import BatteryReading
+from custom_components.eos_energiezentrale.energy.sdk import BatteryReading, GridChargeUnavailable
 from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryCommand, WallboxDriver
 from helpers.common import NOW, instruction
 from helpers.controller import case as plain_case, export_positive_meter, reading  # noqa: F401 (fixture)
@@ -543,6 +543,34 @@ def test_the_controller_keeps_the_peak_shaving_threshold(case):
     assert native_cycle(case, 0, 1000, **shaving).charge_w == 2000
     # The storage reports its power before the grid meter does: it is not counted twice.
     assert native_cycle(case, 5, 1000, charge=2000, **shaving).charge_w == 2000
+
+
+@pytest.mark.parametrize('threshold, reserve, expected', [
+    (None, 0, 17250), (3000, 0, 3000), (20000, 0, 17250), (None, 1500, 15750), (3000, 500, 2500),
+])
+def test_a_grid_charge_carries_the_import_it_may_use_whatever_the_load(case, threshold, reserve, expected):
+    case.battery.driver.uses_dispatch_context = True
+    case.app.set_armed(True)
+    case.app.appliance_reserve_w = reserve
+    values = {} if threshold is None else {'peak_shaving_threshold_w': threshold}
+    targets = {native_cycle(case, seconds, grid, **values).grid_target_w
+               for seconds, grid in ((0, 600), (20, 1000), (40, 800))}
+    assert targets == {expected}
+
+
+@pytest.mark.parametrize('mode', ['IDLE', 'NON_EXPORT', 'SELF_CONSUMPTION'])
+def test_only_a_grid_charge_carries_a_grid_target(case, mode):
+    case.battery.driver.uses_dispatch_context = True
+    case.app.set_armed(True)
+    assert native_cycle(case, 0, 1000, operation_mode_id=mode).grid_target_w is None
+
+
+def test_a_refused_grid_charge_is_held_without_the_grid_target(case):
+    case.battery.driver.uses_dispatch_context = True
+    case.app.set_armed(True)
+    case.battery.apply.side_effect = [GridChargeUnavailable('refused'), None]
+    command = native_cycle(case, 0, 1000)
+    assert (command.mode, command.grid_target_w) == ('block_discharge', None)
 
 
 class TestPeakShaving:
