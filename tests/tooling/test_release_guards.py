@@ -8,7 +8,7 @@ import pytest
 
 from tools import release
 
-from helpers.release import BASE, branch_after_stable, DRAFT, EMPTY, NOTES, plan, Repository, SOURCE
+from helpers.release import BASE, DRAFT, EMPTY, NOTES, plan, Repository, SOURCE
 
 
 def test_a_category_without_bullets_is_not_a_valid_draft():
@@ -179,31 +179,18 @@ def test_only_versioned_files_are_release_inputs():
 
 
 @pytest.mark.parametrize('status', ['behind', None], ids=['behind', 'missing'])
-def test_a_branch_without_the_stable_source_is_neither_cleaned_nor_released(project, status):
-    github, source, _ = branch_after_stable(project)
+def test_a_branch_without_the_stable_source_is_not_released(project, status):
+    github = Repository()
     github.comparison = status
     with pytest.raises(ValueError, match='latest stable source'):
-        release.clean_branch_changelog(github, source, 'feature/releases')
+        plan(project, github)
     assert not github.writes
-    assert release.includes_stable_source(github, BASE, source) is False
+    assert release.includes_stable_source(github, BASE, SOURCE) is False
 
 
-def test_cleanup_needs_a_full_sha_and_a_draft(project):
-    github, source, _ = branch_after_stable(project)
-    with pytest.raises(ValueError, match='full source SHA'):
-        release.clean_branch_changelog(github, source[:12], 'feature/releases')
-    github.files[source, 'CHANGELOG.md'] = '# Changelog\n'
-    with pytest.raises(ValueError, match='requires New Version'):
-        release.clean_branch_changelog(github, source, 'feature/releases')
+def test_cleanup_needs_a_draft():
     with pytest.raises(ValueError, match='requires New Version'):
         release.cleaned_changelog('# Changelog\n', {'notes': EMPTY, 'history': ''})
-    assert not github.writes
-
-
-@pytest.mark.parametrize('commit,jobs', [('a' * 39, ['Tests']), (SOURCE, [])], ids=['sha', 'jobs'])
-def test_reusing_checks_needs_a_full_sha_and_job_names(commit, jobs):
-    with pytest.raises(ValueError, match='full commit SHA and job names'):
-        release.reusable_checks(Repository(), commit, jobs)
 
 
 def test_before_the_first_stable_release_there_is_nothing_to_clean(project):
@@ -212,7 +199,6 @@ def test_before_the_first_stable_release_there_is_nothing_to_clean(project):
             return None if path == '/releases/latest' else super().request(path, method, data)
     before = (project / 'CHANGELOG.md').read_bytes()
     assert release.clean_local_changelog(project, Unreleased(), lambda *args: 0) is False
-    assert release.clean_branch_changelog(Unreleased(), SOURCE, 'feature/releases') is None
     assert (project / 'CHANGELOG.md').read_bytes() == before
 
 

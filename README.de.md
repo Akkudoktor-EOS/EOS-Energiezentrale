@@ -91,7 +91,7 @@ Andere Speicher, Wechselrichter und Wallboxen lassen sich über ihre Home-Assist
 | Speicher, Wechselrichter, Wallboxen, Fahrzeuge, Haushaltsgeräte | [Geräte](docs/de/devices.md) |
 | Steuerung, Probebetrieb, Grenzen | [Steuerung](docs/de/control.md) |
 | Verbrauch, Kosten, Ersparnis | [Verbrauch und Kosten](docs/de/costs.md) |
-| Das Panel und seine Entitäten in Home Assistant | [Oberfläche](docs/de/panel.md) |
+| Das Panel, der Anlagen-Check und die Entitäten in Home Assistant | [Oberfläche](docs/de/panel.md) |
 | Falsche oder fehlende Werte, Fehlermeldungen | [Fehler beheben](docs/de/troubleshooting.md) |
 | Unterstützte EOS-Versionen | [EOS-Versionen](docs/EOS_COMPATIBILITY.md) |
 
