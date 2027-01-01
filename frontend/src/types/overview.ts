@@ -1,6 +1,8 @@
 /** Backend data of the overview: live flow, references for the power rings and EOS plan events. */
 import type { DeviceSnapshot } from '@/types/device'
 import type { WeatherNow } from '@/types/host'
+import type { PlantCheckSummary } from '@/types/plantCheck'
+import type { WhatIfSummary } from '@/types/whatIf'
 
 export interface PlanEvent {
   readonly time: string
@@ -33,10 +35,14 @@ export interface OverviewSnapshot extends DeviceSnapshot {
   readonly accounting?: unknown
   /** Start page layout with the values of today's tiles. */
   readonly overview?: OverviewLayoutData
+  /** Short form of the plant check; null before its first run. */
+  readonly plant_check?: PlantCheckSummary | null
+  /** What the system saves in a year, for the start page; null without that figure. */
+  readonly what_if?: WhatIfSummary | null
 }
 
 /** Kinds of the start page (overview_layout.py): full-width blocks, live tiles and period tiles. */
-export type BlockKind = 'flow' | 'plan'
+export type BlockKind = 'flow' | 'plan' | 'check'
 export type LiveTileKind = 'pv_today' | 'grid' | 'battery' | 'price_now' | 'house_power' | 'heat_power'
   | 'cheapest_window' | 'pv_tomorrow' | 'next_event' | 'battery_outlook'
 export type ConsumerTileKind = 'consumption' | 'cost' | 'savings'

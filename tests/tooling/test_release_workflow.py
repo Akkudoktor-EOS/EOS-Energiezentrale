@@ -42,7 +42,7 @@ def test_a_commit_with_passed_required_checks_may_be_released(branch, channel):
     assert all(method == 'GET' for method, _ in github.paths)
 
 
-def test_the_cleanup_dispatch_run_of_a_working_branch_counts():
+def test_a_manually_started_ci_run_of_a_working_branch_counts():
     github = Runs([run(8, branch='feature/x', event='workflow_dispatch')], {8: required('success')})
     assert release.checked_source(github, SHA, 'feature/x', 'dev') == 8
 
@@ -146,12 +146,20 @@ def test_ci_runs_only_checks_and_never_publishes():
     assert not {'publish', 'no_release', 'release_decision'} & jobs.keys()
     assert not any('tools/release.py publish' in step.get('run', '')
                    for job in jobs.values() for step in job.get('steps', []))
-    # Only the draft cleanup writes, and only to the working branch.
-    assert {key for key, job in jobs.items() if (job.get('permissions') or {}).get('contents') == 'write'} == {
-        'clean_changelog'}
+    # No job may write to the repository.
+    assert not {key for key, job in jobs.items() if (job.get('permissions') or {}).get('contents') == 'write'}
     assert not any(step.get('uses', '').startswith('actions/upload-artifact@')
                    for step in jobs['frontend']['steps'])
     assert "'stable' || 'dev'" in jobs['release_metadata']['steps'][-1]['env']['CHANNEL']
+
+
+def test_the_required_check_needs_every_other_job_to_succeed():
+    _, _, jobs = workflow('ci.yml')
+    required = jobs['required']
+    assert set(required['needs']) == jobs.keys() - {'required'}
+    step = required['steps'][0]
+    assert {value for value in step['env'].values()} == {'${{ needs.%s.result }}' % name for name in required['needs']}
+    assert step['run'].split('\n')[:-1] == [f'test "${name}" = success' for name in step['env']]
 
 
 def test_every_merge_on_main_is_checked_completely():

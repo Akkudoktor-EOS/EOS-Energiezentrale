@@ -142,6 +142,17 @@ def test_the_dc_power_of_a_solaredge_inverter_is_never_taken_for_the_battery():
     assert row.values == {'soc': 'sensor.solaredge_se10k_storage_state_of_charge'} and row.confidence == LOW
 
 
+def test_the_rated_power_of_a_battery_is_never_its_measurement():
+    def storage(*powers):
+        entities = [EntityRecord('sensor.akku_soc', 'akku', 'mqtt', 'battery', '%', 'Akku SoC'),
+                    *(EntityRecord('sensor.akku_' + name.lower().replace(' ', '_'), 'akku', 'mqtt', 'power', 'W', 'Akku ' + name)
+                      for name in powers)]
+        return detect([DeviceRecord('akku', 'Akku', 'Beispiel', 'Speicher', 'one')], entities, registries=PLUGINS)[STORAGE][0].values
+    assert storage('Charge Rated Power', 'Discharge Nominal Power', 'Nennleistung Laden') == {'soc': 'sensor.akku_soc'}
+    # "Generated" holds the letters of "rated".
+    assert storage('Charge Rated Power', 'Generated Charge Power')['charge_power'] == 'sensor.akku_generated_charge_power'
+
+
 # Registries rebuilt after a real installation (names, addresses and serial numbers replaced) ------------------
 
 def victron_modbus_tcp():
