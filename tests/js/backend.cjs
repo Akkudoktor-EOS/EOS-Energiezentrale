@@ -151,25 +151,33 @@ else: raise ValueError('Unknown test operation')
 print(json.dumps(result,allow_nan=False))`;
 // Importing the backend (with Home Assistant) takes seconds, so one Python process answers all requests of a
 // test process. The script runs in a new namespace per request; only imported modules stay loaded.
-const server=`import contextlib,io,json,sys,traceback
+// The answers have a pipe of their own: whatever else writes to stdout (a thread, a library) goes to stderr.
+const server=`import contextlib,io,json,os,sys,traceback
 code=compile(sys.argv[1],'backend.cjs','exec')
+answers,path=os.fdopen(os.dup(1),'w'),sys.path[:]
+os.dup2(2,1)
 for line in sys.stdin:
-    sys.stdin,output=io.StringIO(line),io.StringIO()
+    sys.stdin,output,sys.path[:]=io.StringIO(line),io.StringIO(),path
     try:
         with contextlib.redirect_stdout(output): exec(code,{'__name__':'__main__'})
         answer={'result':output.getvalue()}
     except Exception: answer={'error':traceback.format_exc()}
-    print(json.dumps(answer),flush=True)`;
+    print(json.dumps(answer),file=answers,flush=True)`;
 const TIMEOUT_MS=60_000;
 let running=null;
 function start(){
-  const {port1,port2}=new MessageChannel(),signal=new Int32Array(new SharedArrayBuffer(4));
+  const {port1,port2}=new MessageChannel(),signal=new Int32Array(new SharedArrayBuffer(8));  // [answered, process id]
   const worker=new Worker(path.join(__dirname,'backend_worker.cjs'),
     {workerData:{python,server,script,cwd:root,port:port2,signal},transferList:[port2]});
   worker.unref();  // The Python process ends with the test process, which closes its input.
   return {worker,port:port1,signal};
 }
-function stop(){running?.worker.terminate();running=null;}
+function stop(){
+  const {worker,signal}=running,pid=Atomics.load(signal,1);
+  running=null;worker.terminate();
+  // A process that hangs does not notice its closed input.
+  if(pid)try{process.kill(pid,'SIGKILL');}catch{ /* It has just ended. */ }
+}
 /** One request, answered synchronously; a failed operation throws the Python traceback. */
 function ask(input){
   running??=start();
