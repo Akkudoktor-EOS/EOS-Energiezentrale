@@ -890,6 +890,69 @@ def test_a_limit_without_effect_is_reported_and_an_effect_forgives(command, forc
         site.driver.apply(command, {})
 
 
+def less(watts):
+    return BatteryCommand('grid_charge', watts)
+
+
+@pytest.mark.parametrize('before,state,command,start,low', [
+    # Discharging is positive in the emulator.
+    (less(5000), NIGHT, HOLD, -5000, 0), (less(5000), NIGHT, FREE, -5000, 2000),
+    (less(5000), NIGHT, less(1000), -5000, -1000),
+    (FREE, {'solar': 0, 'house': 6000}, HOLD, 5000, 0),
+    (FREE, {'solar': 0, 'house': 6000}, BatteryCommand('limits', 5000, 1000), 5000, 1000),
+    (FREE, {'solar': 5500, 'house': 500}, REST, -5000, 0)],
+    ids=['hold', 'free', 'less', 'hold discharging', 'less discharging', 'rest'])
+def test_a_battery_that_comes_down_slowly_follows_the_limits(before, state, command, start, low):
+    with controlled(state) as site:
+        site.run(before, 60)
+        assert site.server.battery == start
+        for second in range(0, 900, 5):
+            # As fast as a real hybrid inverter of another maker.
+            change = min(abs(low - start), 8 * second)
+            site.set(forced=start + (change if low > start else -change))
+            site.look()
+            site.driver.apply(command, {})
+            site.advance(5)
+        assert site.server.battery == low
+
+
+@pytest.mark.parametrize('command', [HOLD, less(1000)])
+@pytest.mark.parametrize('fallen', [200, 1600])
+def test_a_battery_that_no_longer_comes_down_does_not_follow_the_limits(command, fallen):
+    with controlled(NIGHT) as site:
+        site.run(less(5000), 60)
+        for second in range(0, fallen // 8, 5):
+            site.set(forced=-5000 + 8 * second)
+            site.run(command, 5)
+        with pytest.raises(ModbusError) as failure:
+            for second in range(0, 2 * plugin.EFFECT_S, 5):
+                # Up and down around the same power.
+                site.set(forced=-5000 + fallen + (200 if second % 10 else -200))
+                site.run(command, 5)
+        assert failure.value.reason == 'battery_not_following'
+        assert plugin.EFFECT_S - 30 <= second <= plugin.EFFECT_S + 5
+
+
+@pytest.mark.parametrize('restart', [False, True])
+def test_a_charge_that_comes_down_slowly_does_not_keep_the_release_open(restart):
+    with controlled(NIGHT) as site:
+        site.run(less(5000), 60)
+        site.look()
+        if restart:
+            site.restart(True)
+        noted = []
+        with patch.object(plugin, 'report_plugin_read', side_effect=lambda *_, error, **__: noted.append(error)):
+            site.server.writes.clear()
+            site.driver.release({})
+            for second in range(0, 1200, 5):
+                site.set(forced=min(2000, -5000 + 8 * second))
+                site.advance(5)
+                site.look()
+            # The limits are lifted again at most once a minute.
+            assert set(site.server.writes) == set(NEUTRAL) and len(site.server.writes) < 20
+        assert site.driver.limits_held is False and not any(noted)
+
+
 def test_another_control_with_a_fixed_power_is_noticed_by_its_effect():
     with controlled(NIGHT) as site:
         site.run(HOLD, 30)
@@ -916,6 +979,16 @@ def test_the_write_monitor_gets_watts_of_both_limits():
         site.driver.release({})
         assert reported == [('max_ac_power', 7500), ('min_ac_power', 4000),
                             ('max_ac_power', 10000), ('min_ac_power', -10000)]
+
+
+def test_the_write_monitor_knows_how_often_a_limit_is_repeated():
+    with controlled({'solar': 4000}) as site:
+        reported = []
+        site.driver.write_listener = lambda *item: reported.append(item)
+        site.run(REST, 300)
+        renewed = site.driver.write_durability.renewed
+        assert {name: sum(item[0] == name for item in reported) for name in renewed} == {
+            'max_ac_power': 300 // renewed['max_ac_power'], 'min_ac_power': 300 // renewed['min_ac_power']}
 
 
 # What is in effect, what is proven, and since when

@@ -17,12 +17,13 @@ from math import inf, isfinite
 from time import monotonic
 from typing import NamedTuple
 
+from ._transport.falling import Falling
 from ._transport.modbus_device import ModbusDevice, ModbusReadError, connection_fields, refused
 from ._transport.modbus_tcp import ModbusError
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, DeviceReadError, GridChargeUnavailable,
-    HardwareAPIError, Measurement, PluginField, PluginInfo, PluginParameterError, PowerSupplyReading, bounded,
-    parameters, plugin_operation,
+    HardwareAPIError, Measurement, PluginField, PluginInfo, PluginParameterError, PowerSupplyReading, WriteDurability,
+    bounded, parameters, plugin_operation,
 )
 from ..sdk.diagnostics import report_plugin_read
 
@@ -209,6 +210,8 @@ class FeneconModbus(BatteryDriver):
         PluginField('grid_charge_supported','Allow charging from the grid','boolean',default=False),
     )
     ids=dict.fromkeys(('soc','charge_power','discharge_power','mode'),'')
+    # FENECON does not say how the FEMS keeps the limits; they expire and are sent again.
+    write_durability=WriteDurability(renewed=dict.fromkeys(SETTINGS.values(),RENEW_S))
 
     def __init__(self,ha,params):
         values=parameters(self.configuration,params)
@@ -239,7 +242,8 @@ class FeneconModbus(BatteryDriver):
         self.wrote_at=self.sent_at=-inf
         # AC, battery and grid power seen last, and the limit that alone can be the reason for them.
         self.look,self.bound=(None,)*3,None
-        # When the limits were last lifted once more because they are still in effect, and how often.
+        # When the limits were last lifted once more because they are still in effect (or the battery was coming down),
+        # and how often.
         self.tried_at,self.repeats=-inf,0
         # The limits are to end, from a release until the next command.
         self.releasing=False
@@ -253,6 +257,8 @@ class FeneconModbus(BatteryDriver):
         self.least=-inf
         # Since when something has been seen without a break (kind -> time).
         self.since={}
+        # How far the battery has come down since it has not kept to a command, and since the end of the last one.
+        self.falling,self.ending=Falling(),Falling()
         # Energy (Ws) the battery took although it must not charge, less what it gave because of the lower limit.
         self.balance=0
         # The next look for PV that is held back, and the PV power seen at the last one.
@@ -355,13 +361,19 @@ class FeneconModbus(BatteryDriver):
         if self.limits_held is False: return
         # After a pause of the control the next command goes on with them. A release before it is over once the plant
         # keeps to the new ones.
+        battery=self.look[1] or 0
         if not self.releasing and any(self._limited(register) for register in self.sent):
+            self.ending.start(battery)
             if self.repeats and 'ignored' not in self.since:
                 self.repeats=0
                 self._note(False,now)
             return
         # Before a restart there may have been a write just now.
-        if self.wrote_at==-inf: self.wrote_at=clock
+        if self.wrote_at==-inf:
+            self.wrote_at=clock
+            self.ending.start(battery)
+        # Some inverters take minutes to come down from a charge. That shows no limit.
+        if self.bound and self.ending.goes_on(battery): self.tried_at,self.repeats=clock,0
         if clock-max(self.wrote_at,self.tried_at)<OVER_S: return
         # Without an acknowledged release, as after a restart, even a plant that shows nothing proves no end.
         lifted=self.sent and not any(self._limited(register) for register in self.sent)
@@ -541,6 +553,15 @@ class FeneconModbus(BatteryDriver):
         return (upper is not None and plant.ac>upper+EFFECT_MARGIN_W
                 or lower is not None and plant.ac<lower-EFFECT_MARGIN_W)
 
+    def _ignored(self,plant,now):
+        """Seconds since when the plant has not kept to the last command, without coming down either."""
+        beyond=self._beyond(plant)
+        # Some inverters take minutes to come down.
+        if beyond and ('ignored' not in self.since or self.falling.goes_on(plant.battery)):
+            self.falling.start(plant.battery)
+            self.since['ignored']=now
+        return self._lasts('ignored',beyond,now)
+
     def _send(self,register,watts):
         """Write a limit. From here on it may be in effect, even if the answer gets lost."""
         sign,first=WEAKER[register],self.limits_held is False
@@ -570,7 +591,9 @@ class FeneconModbus(BatteryDriver):
         other one must not go on renewing it.
         """
         if self.limits_held is False: return
-        if not self.sent: self._unknown()
+        if not self.sent:
+            self._unknown()
+            self.ending.start(self.look[1] or 0)
         for register,sign in WEAKER.items():
             if self.sent.get(register,sign*self.rated)!=sign*self.rated: self._send(register,sign*self.rated)
 
@@ -630,7 +653,7 @@ class FeneconModbus(BatteryDriver):
             for register in filter(self._limited,self.sent):
                 self.sent[register],self.old[register]=None,self._strictest(register)
             self._forget_effects()
-        if self._lasts('ignored',self._beyond(plant),now)>=EFFECT_S:
+        if self._ignored(plant,now)>=EFFECT_S:
             self.connection.fail('power_limits',AC_POWER,'The battery does not follow the limits',
                                  'battery_not_following',2)
         # A battery that has given something takes more again than when it was full.
