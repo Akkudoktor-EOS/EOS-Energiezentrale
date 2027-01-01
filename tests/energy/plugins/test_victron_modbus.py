@@ -117,6 +117,7 @@ def renewed(server,setpoint):
 ])
 def test_mode_budgets_scaling_and_versioned_setpoint(mode,charge,discharge,grid,battery,amps,outgoing,expected,firmware):
     with gx(grid_discharge_supported=True,legacy_control_enabled=True) as (driver,server,_):
+        server.registers[850]=0
         server.registers[834]=firmware
         server.registers[820]=grid&65535;server.registers[842]=battery&65535
         driver.apply(command(mode,charge,discharge),{})
@@ -139,6 +140,7 @@ def test_mode_budgets_scaling_and_versioned_setpoint(mode,charge,discharge,grid,
 @pytest.mark.parametrize('mode,discharge,soc',[('block_discharge',3000,60),('limits',0,60),('limits',3000,20)])
 def test_blocked_discharge_holds_a_zero_setpoint_while_the_load_changes(mode,discharge,soc,firmware):
     with gx(legacy_control_enabled=True) as (driver,server,_):
+        server.registers[850]=0
         server.registers[834]=firmware;server.registers[843]=soc
         driver.apply(command(mode,5000,discharge),{})
         assert server.registers[2704]==0 and target(server)==0
@@ -153,6 +155,7 @@ def test_blocked_discharge_holds_a_zero_setpoint_while_the_load_changes(mode,dis
 @pytest.mark.parametrize('firmware',[0x0349,0x0350])
 def test_grid_charging_holds_the_given_grid_target_while_the_load_changes(firmware):
     with gx(legacy_control_enabled=True) as (driver,server,_):
+        server.registers[850]=0
         server.registers[834]=firmware
         charging=command('grid_charge',2000,0,grid_target_w=17250.9)
         driver.apply(charging,{})
@@ -167,14 +170,16 @@ def test_grid_charging_holds_the_given_grid_target_while_the_load_changes(firmwa
 @pytest.mark.parametrize('firmware,expected',[(0x0349,32767),(0x0350,43000)])
 def test_a_grid_target_beyond_the_legacy_register_is_lowered_to_its_maximum(firmware,expected):
     with gx(legacy_control_enabled=True) as (driver,server,_):
+        server.registers[850]=0
         server.registers[834]=firmware
         driver.apply(command('grid_charge',2000,0,grid_target_w=43000),{})
         assert target(server)==expected
 
 
-@pytest.mark.parametrize('soc,charge',[(90,2000),(60,20)])
+@pytest.mark.parametrize('soc,charge',[(60,0),(60,20)])
 def test_a_grid_charge_without_charge_current_never_keeps_the_grid_target(soc,charge):
     with gx() as (driver,server,_):
+        server.registers[850]=0
         server.registers[843]=soc
         driver.apply(command('grid_charge',charge,0,grid_target_w=17250),{})
         assert (server.registers[2705],server.registers[2704],target(server))==(0,0,0)
@@ -184,6 +189,7 @@ def test_a_grid_charge_without_charge_current_never_keeps_the_grid_target(soc,ch
 def test_the_grid_target_is_lowered_before_any_limit_is_raised(mode):
     """Otherwise a failure in between leaves a storage that charges from the grid with full power."""
     with gx() as (driver,server,_):
+        server.registers[850]=0
         driver.apply(command('grid_charge',2000,0,grid_target_w=17250),{})
         server.writes.clear();server.ignore_writes=True
         with pytest.raises(ModbusError):driver.apply(command(mode,5000,3000),{})
@@ -193,9 +199,160 @@ def test_the_grid_target_is_lowered_before_any_limit_is_raised(mode):
 
 def test_limits_are_lowered_before_the_grid_target_is_raised():
     with gx() as (driver,server,_):
+        server.registers[850]=0
         driver.apply(command('limits',5000,3000),{})
         server.writes.clear();driver.apply(command('grid_charge',2000,0,grid_target_w=17250),{})
         assert server.writes==[(2705,[40]),(2704,[0]),(2716,[0,17250])]
+
+
+@pytest.mark.parametrize('mode,charge,discharge,soc,grid,expected',[
+    ('block_discharge',5000,3000,60,1000,950),
+    ('limits',5000,0,60,1000,950),
+    ('limits',5000,3000,20,1000,1000),  # At the minimum SoC the battery gives nothing at all.
+    ('block_discharge',5000,3000,90,1000,900),  # Full: the solar chargers need room to deliver more.
+    ('grid_charge',2000,0,90,1000,900),
+    ('block_discharge',5000,3000,60,-500,0),  # Never below 0 W: less could export the battery.
+])
+def test_dc_pv_supplies_the_house_while_discharge_is_blocked(mode,charge,discharge,soc,grid,expected):
+    with gx() as (driver,server,_):
+        server.registers.update({820:grid&65535,843:soc})
+        driver.apply(command(mode,charge,discharge,grid_target_w=17250 if mode=='grid_charge' else None),{})
+        assert (server.registers[2704],target(server))==(500,expected)
+        assert [address for _,_,address,_ in server.requests].count(850)==1
+        server.writes.clear()
+        driver.apply(command(mode,charge,discharge,grid_target_w=17250 if mode=='grid_charge' else None),{})
+        assert server.writes==renewed(server,expected)
+
+
+def test_the_hold_opens_the_inverter_limit_last_and_closes_it_first():
+    with gx() as (driver,server,_):
+        server.registers.update({850:0,842:0})
+        driver.apply(command('block_discharge'),{})
+        server.registers[850]=2000;server.writes.clear()
+        driver.apply(command('block_discharge'),{})
+        assert server.writes==[(2716,[0,950]),(2704,[500])]
+        server.registers[850]=0;server.writes.clear()
+        with patch.object(victron_modbus,'monotonic',return_value=victron_modbus.monotonic()+victron_modbus.DC_PV_IDLE_S):
+            driver.apply(command('block_discharge'),{})
+        assert server.writes==[(2704,[0]),(2716,[0,0])]
+
+
+def test_a_cloud_does_not_write_the_persistent_inverter_limit():
+    with gx() as (driver,server,_), patch.object(victron_modbus,'monotonic') as clock:
+        limits=[]
+        for clock.return_value,pv in ((0,2000),(20,0),(400,0),(599,0),(601,0),(620,2000)):
+            server.registers[850]=pv
+            driver.apply(command('block_discharge'),{})
+            limits.append(server.registers[2704])
+        assert limits==[500,500,500,500,0,500]
+
+
+def test_a_full_battery_opens_the_limit_without_visible_pv_until_it_is_no_longer_full():
+    with gx() as (driver,server,_):
+        server.registers.update({850:0,843:90,2704:0})
+        driver.apply(command('block_discharge'),{})
+        assert (server.registers[2704],target(server))==(500,900)
+        server.registers[843]=89  # At night it closes again; by day the PV now charges and becomes visible.
+        driver.apply(command('block_discharge'),{})
+        assert (server.registers[2704],target(server))==(0,0)
+
+
+def test_before_the_volatile_setpoint_dc_pv_does_not_change_the_control():
+    with gx(legacy_control_enabled=True) as (driver,server,_):
+        server.registers[834]=0x0349
+        driver.apply(command('block_discharge'),{})
+        assert (server.registers[2704],target(server))==(0,0)
+        driver.apply(command('grid_charge',2000,0,grid_target_w=17250),{})
+        assert (server.registers[2704],target(server))==(0,17250)
+
+
+@pytest.mark.parametrize('soc',[60,90])
+def test_only_dc_coupled_pv_opens_the_inverter_limit(soc):
+    with gx(dc_pv_enabled=False,ac_pv_input_enabled=True) as (driver,server,_):
+        server.registers[843]=soc
+        driver.apply(command('block_discharge'),{})
+        assert (server.registers[2704],target(server))==(0,0)
+
+
+@pytest.mark.parametrize('mode,soc,permitted',[('grid_charge',60,2000),('block_discharge',90,0)])
+@pytest.mark.parametrize('available',[4500,2600])
+def test_throttled_solar_chargers_recover_until_pv_supplies_the_house(mode,soc,permitted,available):
+    """Model of a GX that throttles the solar chargers to the permitted charge plus the inverter output."""
+    house,grid=1500,1500
+    with gx() as (driver,server,_):
+        for _ in range(20):
+            output=house-grid
+            pv=min(available,max(0,permitted+output))
+            server.registers.update({820:grid&65535,842:(pv-output)&65535,843:soc,850:pv})
+            driver.apply(command(mode,2000,0,grid_target_w=17250 if mode=='grid_charge' else None),{})
+            grid=target(server)
+        surplus=max(0,available-permitted)
+        assert grid<=max(0,house-surplus+victron_modbus.LIMITED_CHARGE_MARGIN_W)
+
+
+@pytest.mark.parametrize('pv,limit',[(19,0),(20,500)])
+def test_dc_pv_counts_from_20_w(pv,limit):
+    with gx() as (driver,server,_):
+        server.registers[850]=pv
+        driver.apply(command('block_discharge'),{})
+        assert server.registers[2704]==limit
+
+
+def test_a_grid_discharge_without_permitted_power_keeps_the_limit_closed():
+    with gx(grid_discharge_supported=True) as (driver,server,_):
+        driver.apply(command('grid_discharge',5000,0),{})
+        assert server.registers[2704]==0
+
+
+def test_pv_surplus_while_charging_from_the_grid_counts_from_90_percent_and_for_10_minutes():
+    with gx() as (driver,server,_), patch.object(victron_modbus,'monotonic') as clock:
+        limits=[]
+        for clock.return_value,pv in ((0,1700),(20,1900),(40,0),(619,0),(621,0)):
+            server.registers[850]=pv
+            driver.apply(command('grid_charge',2000,0,grid_target_w=17250),{})
+            limits.append(server.registers[2704])
+        assert limits==[0,500,500,500,0]
+
+
+@pytest.mark.parametrize('before',[command('limits',400,0),command('limits',0,0)],ids=['small charge','no charge'])
+def test_pv_that_covered_a_smaller_charge_does_not_cover_a_larger_one(before):
+    with gx() as (driver,server,_):
+        server.registers[850]=500
+        driver.apply(before,{})
+        driver.apply(command('grid_charge',5000,0,grid_target_w=17250),{})
+        assert (server.registers[2704],target(server))==(0,17250)
+
+
+def test_a_slightly_larger_charge_stays_covered_during_a_cloud():
+    with gx() as (driver,server,_):
+        server.registers[850]=2000
+        driver.apply(command('grid_charge',2000,0,grid_target_w=17250),{})
+        server.registers[850]=0
+        driver.apply(command('grid_charge',2150,0,grid_target_w=17250),{})
+        assert server.registers[2704]==500
+
+
+def test_a_small_grid_charge_never_discharges_the_battery():
+    with gx() as (driver,server,_):
+        server.registers[850]=60
+        driver.apply(command('grid_charge',50,0,grid_target_w=17250),{})
+        assert (server.registers[2705],target(server))==(1,1000)
+
+
+def test_grid_charging_with_little_pv_keeps_the_fixed_import_and_the_closed_limit():
+    with gx() as (driver,server,_):
+        server.registers[850]=1700
+        driver.apply(command('grid_charge',2000,0,grid_target_w=17250),{})
+        assert (server.registers[2704],target(server))==(0,17250)
+
+
+def test_pv_above_the_permitted_charge_never_raises_the_permitted_import():
+    with gx() as (driver,server,_):
+        server.registers[820]=9000
+        driver.apply(command('grid_charge',2000,0,grid_target_w=6000),{})
+        assert target(server)==6000
+        driver.apply(command('grid_charge',2000,0),{})  # Storage group: the calculated setpoint applies.
+        assert (server.registers[2704],target(server))==(0,11000)
 
 
 @pytest.mark.parametrize('firmware',[0x0290,0x0349])
@@ -311,6 +468,7 @@ def test_efficiencies_current_caps_and_voltage_are_used_before_rounding():
 
 def test_soc_and_configured_limits_prevent_unsupported_battery_power():
     with gx(max_discharge_power=1500) as (driver,server,_):
+        server.registers[850]=0
         with pytest.raises(ValueError):driver.apply(command(required_discharge_w=2000),{})
         assert not server.writes
         server.registers[843]=20
@@ -318,7 +476,7 @@ def test_soc_and_configured_limits_prevent_unsupported_battery_power():
         assert not server.writes
         server.registers[843]=90
         driver.apply(command('grid_charge',2000,0),{})
-        assert server.registers[2705]==0 and target(server)==0
+        assert server.registers[2705]==0 and target(server)==900  # Full: held below the demand of 1000 W.
 
 
 @pytest.mark.parametrize('address,value',[(800,0),(834,0x0349),(840,0),(843,65535),(842,32767),(842,32766),
