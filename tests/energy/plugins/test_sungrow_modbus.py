@@ -98,6 +98,19 @@ def test_a_battery_that_comes_down_slowly_follows_the_limit(slow, start):
         assert abs(server.forced) <= 1000
 
 
+def test_a_charge_that_never_starts_is_given_up_although_the_discharge_falls():
+    with controlled(solar=0) as (driver, server, advance):
+        command = BatteryCommand('grid_charge', 4000)
+        server.forced = -5000
+        driver.apply(command, {})
+        with pytest.raises(GridChargeUnavailable):
+            for _ in range(60):
+                server.forced = min(0, -5000 + 10 * server.now)
+                advance(10)
+                driver.apply(command, {})
+        assert server.now <= plugin.START_S + 20
+
+
 @pytest.mark.parametrize('step', [-5, 0, 1])
 def test_a_battery_that_hardly_comes_down_ignores_the_limit(step):
     with controlled(solar=0) as (driver, server, advance):
