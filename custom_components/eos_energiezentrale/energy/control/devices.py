@@ -6,8 +6,8 @@ import json
 import re
 
 from ..sdk.contracts import BatteryDriver, BatteryFeatures, BatteryReading, PluginInfo, Measurement
-from ..sdk.contracts import BatteryCommand
 from ..sdk.failures import GridChargeUnavailable
+from ..sdk.issues import failure_details
 from .drivers import BATTERY_DRIVERS, INVERTER_DRIVERS
 from .plugin_registry import describe
 from ..sdk.measurements import house_consumption
@@ -63,6 +63,12 @@ def close_all(drivers):
             errors.append(error)
     if errors:
         raise errors[0]
+
+
+def discharge_capacity(driver,basis):
+    """Power the storage may discharge: ``basis`` or, if that is less, what its devices are configured for."""
+    if not isinstance(driver,DeviceSite) or not driver.batteries: return basis
+    return min(basis,sum(row['discharge_w'] for row,_ in driver.batteries))
 
 
 class DeviceSite(BatteryDriver):
@@ -146,12 +152,13 @@ class DeviceSite(BatteryDriver):
     def _read(self,states,now):
         samples=[];snapshots=[]
         for row,driver in self.devices:
-            read_error=None
+            read_error=read_reason=None
             try: value=driver.read(states,now)
             except (OSError,ValueError) as error:
                 value=None;read_error=type(error).__name__
+                read_reason=failure_details(error).get('reason')
             measurements=value.measurements if value else {}
-            def get(key):
+            def get(key,measurements=measurements):
                 return measurements[key].value if key in measurements else None
             snapshots.append({'name':row['name'],'id':row['id'],'battery':row['kind']=='battery',
                 'capacity_wh':row.get('capacity_wh'),'solar':get('solar'),'ac':get('inverter_ac'),
@@ -160,7 +167,7 @@ class DeviceSite(BatteryDriver):
                 'soc':value.soc if isinstance(value,BatteryReading) else None,
                 'charge':value.charge if isinstance(value,BatteryReading) else None,
                 'discharge':value.discharge if isinstance(value,BatteryReading) else None,
-                'read_error':read_error,'read_diagnostics':deepcopy(getattr(driver,'read_diagnostics',None)),
+                'read_error':read_error,'read_reason':read_reason,'read_diagnostics':deepcopy(getattr(driver,'read_diagnostics',None)),
                 'telemetry_status':deepcopy(getattr(driver,'telemetry_status',[])),
                 'available':value is not None and all(item.value is not None for item in measurements.values()) and
                     (not isinstance(value,BatteryReading) or all(item is not None for item in (value.soc,value.charge,value.discharge))),
@@ -250,6 +257,8 @@ class DeviceSite(BatteryDriver):
                 for cap,reading in zip(caps,readings)],
                 [row['capacity_wh']*max(0,reading.soc-command.min_soc) for (row,_),reading in zip(self.batteries,readings)])
             if sum(outgoing)+1e-6<command.required_discharge_w: raise ValueError('Insufficient storage support')
+            # Storages that each hold the same grid target would work against each other.
+            command=replace(command,grid_target_w=None)
             shares=[replace(command,mode=command.mode if incoming[index] or outgoing[index] else 'limits',
                 charge_w=incoming[index],discharge_w=outgoing[index],required_discharge_w=0,
                 net_demand_w=command.net_demand_w*outgoing[index]/sum(outgoing)

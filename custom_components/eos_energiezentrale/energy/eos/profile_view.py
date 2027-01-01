@@ -85,7 +85,7 @@ def _effective(device_type: str, key: str, document: Mapping[str, Any], row: Map
     switched off). The last element is the mode of the known efficiency, None while none is in force.
     """
     stored = curve_points(document, key)
-    xs, ys = stored[0], stored[1]  # type: ignore[index]
+    xs, ys = stored[0], stored[1]
     if device_type == 'inverter' and key == 'dc_to_ac_efficiency':
         curve = (row.get('overrides') or {}).get('dc_to_ac_efficiency_curve')
         if isinstance(curve, list) and 'dc_to_ac_efficiency_curve' not in cleared:

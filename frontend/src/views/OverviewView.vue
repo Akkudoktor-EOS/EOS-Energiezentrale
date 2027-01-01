@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import CheckPanel from '@/components/overview/CheckPanel.vue'
 import EnergyFlow from '@/components/overview/EnergyFlow.vue'
 import PlanPanel from '@/components/overview/PlanPanel.vue'
 import TilePicker from '@/components/overview/TilePicker.vue'
@@ -10,8 +11,8 @@ import type { Card } from '@/utils/devicePage'
 import { createOverviewTiles, DEFAULT_LAYOUT, isBlock, needsReports, tileHidden, tileKey } from '@/utils/overviewTiles'
 
 /**
- * Start page in the stored order: tiles of one fixed size fill the key-figure grid, energy flow
- * and EOS plan keep their full width. In arrangement mode (#overview/edit) the same page is edited
+ * Start page in the stored order: tiles of one fixed size fill the key-figure grid; the plant check,
+ * energy flow and EOS plan keep their full width. In arrangement mode (#overview/edit) the same page is edited
  * in place: elements move with their buttons or by dragging, and new tiles show real values.
  */
 const props = withDefaults(defineProps<{ edit?: boolean }>(), { edit: false })
@@ -192,11 +193,13 @@ const editStatus = computed(() => draft.status.value || (draft.dirty.value ? t('
             </div>
             <div class="edit-block-body" inert>
               <EnergyFlow v-if="entry.item.id === 'flow'" />
+              <CheckPanel v-else-if="entry.item.id === 'check'" />
               <PlanPanel v-else />
             </div>
           </div>
           <template v-else>
             <EnergyFlow v-if="entry.item.id === 'flow'" />
+            <CheckPanel v-else-if="entry.item.id === 'check'" />
             <PlanPanel v-else />
           </template>
         </template>

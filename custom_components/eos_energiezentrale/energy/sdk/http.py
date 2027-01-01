@@ -6,6 +6,7 @@ from threading import Lock, RLock, Thread
 from time import monotonic
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
+from typing import Any
 from weakref import WeakValueDictionary
 
 
@@ -81,11 +82,11 @@ BACKEND_DEADLINE_S = 30  # Minimum total EOS/InfluxDB/Fronius Solar API exchange
 BACKEND_TIMEOUT_S = 5  # Socket inactivity for InfluxDB and the Fronius Solar API.
 
 
-_configuration_locks = WeakValueDictionary()
+_configuration_locks: WeakValueDictionary[tuple[str, str, int], Any] = WeakValueDictionary()
 _configuration_locks_guard = Lock()
-_backend_deadlines = {}
+_backend_deadlines: dict[Any, RequestDeadline] = {}
 _backend_deadlines_guard = Lock()
-_backend_timeouts = {}
+_backend_timeouts: dict[Any, float] = {}
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -150,7 +151,7 @@ def request(url, *, method="GET", payload=None, headers=None, timeout=None, disc
         '/v1/energy-management/optimization/solution/OHMRAKEL42':'eos_solution_native',
         '/v1/energy-management/optimization/solution':'eos_solution_curves',
         '/v1/energy-management/optimization/solution/GENETIC':'eos_solution', '/v1/health':'eos_health',
-        '/v1/measurement/keys':'eos_measurement_keys', '/v1/measurement/value':'eos_measurement',
+        '/v1/measurement/keys':'eos_measurement_keys', '/v1/measurement/dataframe':'eos_measurement',
         '/v1/prediction/series':'eos_prediction_series', '/v1/prediction/overview':'eos_forecast_overview',
         '/query':'influx_history'}.get(urlsplit(url).path, 'eos_profile' if urlsplit(url).path.startswith('/v1/profile') else 'http')
     if timeout is None:

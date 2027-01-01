@@ -17,9 +17,11 @@ would check it, before anything is saved. Device ids derive from the name once a
 so devices and entities keep their identity; the stored data keeps its format.
 """
 import asyncio
+from collections.abc import Mapping
 import json
 import logging
 import re
+from types import MappingProxyType
 import unicodedata
 
 import probatio as vol
@@ -31,6 +33,7 @@ from ..bridge.configuration import (
     APPLIANCE, INVERTER, STORAGE, VEHICLE, global_options, legacy_storage, options_from, subentry_rows,
     unique_id,
 )
+from ..bridge.measurement_check import async_battery_direction
 from ..bridge.speedwire import async_search as search_sma
 from ..energy.control.appliances import (
     FIELDS as APPLIANCE_FIELDS, KINDS as APPLIANCE_KINDS, MAX_DURATION_MIN, REPEATS, STEP_MIN,
@@ -53,7 +56,7 @@ from .menus import show_menu
 from .plugin_choice import async_default_plugin, async_plugin_choices, maker_of, maker_plugins, makers
 from .plugin_forms import (
     ADVANCED, FoldedSchema, configured, field_error, keep_secrets, needed, page_errors, plugin_configuration_error,
-    plugin_field_errors, plugin_fields, plugin_input,
+    plugin_field_errors, plugin_fields, plugin_input, typed_secrets,
 )
 from .translations import _translations, flow_language
 from .validation import validate_options
@@ -247,14 +250,14 @@ class Detected:
     ``seed`` is the candidate the pages are filled with; False when the list was shown (or the first
     setup asked already) and the device is added by hand.
     """
-    detected_kind = None
+    detected_kind: str | None = None
     seed = None
     found = None
     suggestions = None
     # The texts found devices are named with, in the language of the user (``selector.detected``).
     found_texts = None
     # HA devices added in this setup already (the first setup keeps them until it is finished).
-    added_devices = frozenset()
+    added_devices: frozenset[str] = frozenset()
 
     def seed_name(self):
         """The name the pages suggest for the found device."""
@@ -316,7 +319,7 @@ class DeviceFlow(Detected, ConfigSubentryFlow):
     ``sequence`` is set while the pages are gone through in order (adding a device, or after
     another plugin was chosen); otherwise each page saves on its own.
     """
-    kind = None
+    kind: str | None = None
     # Suggestions of the energy dashboard (``flow/energy_prefs.py``); read when first needed if None.
     suggestions = None
 
@@ -407,7 +410,6 @@ class _Candidate:
 
 
 def _new_subentry(kind, row):
-    from types import MappingProxyType
     from homeassistant.config_entries import ConfigSubentry
     return ConfigSubentry(data=MappingProxyType(row), subentry_type=kind, title=row.get('name') or row['id'],
                           unique_id=unique_id(kind, row['id']))
@@ -416,7 +418,7 @@ def _new_subentry(kind, row):
 class StorageFlow(DeviceFlow):
     """A storage (battery) of the device list; ``InverterFlow`` the same for a PV inverter."""
     kind = 'battery'
-    detected_kind = 'storage'
+    detected_kind: str | None = 'storage'
     STEPS = ('user', 'found', 'connection', 'address', 'topology', *(f'topology_{answer}' for answer in TOPOLOGY_ANSWERS), 'quick',
              'basics', 'measurements', 'control', *(f'control_{key}' for key in STYLE_KEYS), 'mode_map')
     # Answer of "Hängen PV und Speicher an einem Gerät?"; the first setup may know it before the storage pages.
@@ -427,6 +429,8 @@ class StorageFlow(DeviceFlow):
     hidden = ()
     # Plugins of the chosen maker when Home Assistant cannot tell which one fits.
     fitting = ()
+    # What the recorder said about the sign of a power sensor: {(state of charge, power): 1, -1 or None}.
+    directions: Mapping[tuple[str, str], int | None] = MappingProxyType({})
     # Address that did not answer; sent again it is taken as it is.
     unreachable = None
     # Address of an inverter with a battery; sent again it is taken as it is.
@@ -524,22 +528,26 @@ class StorageFlow(DeviceFlow):
             self.data.update(name=self.seed_name(), parameters=dict(self.seed.values))
         if self.kind == 'battery' and self.topology is None:
             self.topology = PLUGIN_TOPOLOGY.get(plugin)
-        if self.kind == 'battery' and plugin in SEARCHES and not self.data['parameters'].get('host'):
+        if self.kind == 'battery' and self.factory.says_nameplate and not self.data['parameters'].get('host'):
             # First of all the device itself: it knows its size, powers and whether PV hangs on it as well.
             return await self.async_step_address()
         return await self.ask_topology()
 
     async def async_step_address(self, user_input=None):
-        """The address of a storage that can be searched for, with the devices found; then it is asked for its key data."""
+        """The address of a storage that says its key data itself, with the devices found; then it is asked for them.
+
+        Port and unit are on this page as well: behind a Modbus proxy the device answers only there."""
         if not self.data.get('plugin'):
             return await self.async_step_user()
         factory = self.factory
-        shown = tuple(field for field in factory.configuration if field.key == 'host')
+        shown = tuple(field for field in factory.configuration if field.key in ('host', 'port', 'unit_id'))
         errors, values = {}, self.data['parameters']
         if user_input is not None:
-            values = {**values, 'host': str(user_input.get('host') or '').strip()}
+            values = {**values, **plugin_input(factory, user_input, shown),
+                      'host': str(user_input.get('host') or '').strip()}
             data = {**self.data, 'parameters': values}
-            errors = page_errors(factory, values, shown) or self.in_use(values['host']) or await self.unanswered(data)
+            errors = (page_errors(factory, values, shown) or self.refused(values, shown) or self.in_use(values['host'])
+                      or await self.unanswered(data))
             if not errors:
                 self.data = data
                 await self.ask_nameplate()
@@ -549,6 +557,17 @@ class StorageFlow(DeviceFlow):
         if user_input is None and self.found_in_use and not self.found_addresses[1]:
             errors = {'base': 'device_configured'}
         return self.async_show_form(step_id='address', data_schema=FoldedSchema(fields), errors=errors, last_step=False)
+
+    def refused(self, values, shown):
+        """The error of a field of this page that the plugin itself does not take, e.g. a port of 70000."""
+        try:
+            configured(self.factory, values)
+        except (ValueError, TypeError, KeyError) as error:
+            if getattr(error, 'parameter', None) in {field.key for field in shown}:
+                configuration_failure(self, 'device_address', error, self.factory.info.identifier)
+                return plugin_field_errors(self.factory, values, error, shown)
+        configuration_success(self, 'device_address')
+        return {}
 
     async def ask_nameplate(self):
         """Fill the key data with what the device says; without an answer they are asked for as usual."""
@@ -668,8 +687,9 @@ class StorageFlow(DeviceFlow):
                 elif not errors:
                     self.data = data
                     self.sequence = True
-                    if any(field.kind == 'entity'
-                           for style in active for field in style_fields(factory, style)) or len(active) > 1:
+                    # A number without a default, e.g. the limits after a release, is as necessary as an entity.
+                    if len(active) > 1 or any(field.kind == 'entity' or field.kind != 'boolean' and field.default is None
+                                              for style in active for field in style_fields(factory, style)):
                         return await self.control_pages(active)
                     # Nothing to ask: the device is controlled as its plugin does, with the control switch off.
                     data['parameters'].update(dict(active[0].fixed) if active else {})
@@ -715,16 +735,16 @@ class StorageFlow(DeviceFlow):
     async def unanswered(self, data):
         """A field error when a storage with its own network address does not answer there.
 
-        The same address sent again is taken: the device may just be switched off right now."""
+        The same address and port sent again are taken: the device may just be switched off right now."""
         parameters = data['parameters']
         host = parameters.get('host')
-        if not host or not any(field.key == 'host' for field in self.factory.configuration) or host == self.unreachable:
+        if not host or not any(field.key == 'host' for field in self.factory.configuration):
             return {}
-        port = numeric(parameters.get('port')) or next(
-            (field.default for field in self.factory.configuration if field.key == 'port'), 502)
-        if await self.hass.async_add_executor_job(answers, host, int(port)):
+        port = int(numeric(parameters.get('port')) or next(
+            (field.default for field in self.factory.configuration if field.key == 'port'), 502))
+        if (host, port) == self.unreachable or await self.hass.async_add_executor_job(answers, host, port):
             return {}
-        self.unreachable = host
+        self.unreachable = host, port
         return {'host': 'device_unreachable'}
 
     async def misplaced(self, data):
@@ -881,7 +901,10 @@ class StorageFlow(DeviceFlow):
                     self.data = data
                     return await self.async_step_control()
             else:
-                errors, result = self.duplicate(data) or await self.misplaced(data), None
+                # No page follows for a storage that is only read: this one asks whether it answers.
+                asked = self.sequence and self.kind == 'battery'
+                errors, result = self.duplicate(data) or asked and await self.unanswered(data) \
+                    or await self.misplaced(data), None
                 if not errors:
                     errors, result = await self.complete(data, (*shown, *inverter))
                 if result is not None:
@@ -948,7 +971,7 @@ class StorageFlow(DeviceFlow):
             submitted = plugin_input(factory, user_input, shown)
             data = {**self.data, 'parameters': {**self.data['parameters'], **dict(style.fixed), **submitted}}
             if uses_mapping(factory, style):
-                errors = page_errors(factory, data['parameters'], shown)
+                errors = page_errors(factory, data['parameters'], shown) or self.limit_errors(data['parameters'])
                 if not errors:
                     self.data = data
                     return await self.async_step_mode_map()
@@ -966,6 +989,14 @@ class StorageFlow(DeviceFlow):
         return self.async_show_form(step_id=f'control_{key}', errors=errors, last_step=not uses_mapping(factory, style),
                                     data_schema=FoldedSchema(plugin_fields(
                                         factory, values, shown, suggestions, exists=self.exists if self.sequence else None)))
+
+    def limit_errors(self, parameters):
+        """Limit entities the plugin could not use; one that cannot be read now is checked by the control."""
+        problem = getattr(self.factory.plugin_class, 'limit_problem', None)
+        states = {key: self.hass.states.get(parameters.get(key) or '') for key in ('charge_limit', 'discharge_limit')}
+        found = {key: problem(state.attributes) for key, state in states.items()
+                 if problem and state is not None and numeric(state.state) is not None}
+        return {key: code for key, code in found.items() if code}
 
     async def async_step_mode_map(self, user_input=None):
         """Which option of the mode selection stands for which battery mode (generic battery)."""
@@ -994,6 +1025,9 @@ class StorageFlow(DeviceFlow):
             wrong = next((mode for mode in mapping if options and mapping[mode] not in options), None)
             if wrong is not None:
                 errors[wrong] = 'pick_choice'
+            elif missing := [mode for mode in ('auto', 'limits') if mode not in mapping]:
+                # Without both the storage would silently be shown only, although control was chosen.
+                errors = dict.fromkeys(missing, 'mode_needed')
             else:
                 errors, result = await self.complete({**self.data, 'parameters': {**parameters, MAPPED: mapping}}, ())
                 if result is not None:
@@ -1078,11 +1112,20 @@ class StorageFlow(DeviceFlow):
     async def with_sign(self, values, suggestions):
         """``values`` with the sign of the signed power sensor where it is known.
 
-        The energy dashboard counts discharging as positive (its ``stat_rate``); any other sensor keeps the
-        default of the plugin, which the help text asks to check."""
+        The energy dashboard counts discharging as positive (its ``stat_rate``). For any other sensor the last
+        days tell it, when the state of charge clearly rose or fell with it; without that the default of the
+        plugin stays, which the help text asks to check."""
         power = values.get('battery_power') or suggestions.get('battery_power')
-        if 'battery_power_sign' in values or not power or power != (await self.dashboard()).get('battery_power'):
+        if 'battery_power_sign' in values or not power:
             return values
+        if power != (await self.dashboard()).get('battery_power'):
+            soc = values.get('soc') or suggestions.get('soc')
+            if not soc or all(field.key != 'battery_power_sign' for field in self.factory.configuration):
+                return values
+            if (soc, power) not in self.directions:
+                self.directions = {(soc, power): await async_battery_direction(self.hass, soc, power)}
+            if self.directions[soc, power] != -1:
+                return values
         return {**values, 'battery_power_sign': 'discharging_positive'}
 
 
@@ -1098,6 +1141,10 @@ class VehicleFlow(DeviceFlow):
     detected_kind = VEHICLE
     # The wallbox found with the car (``detect.pair``).
     wallbox_seed = None
+    # A password typed on a control page that was rejected for another field: the form never shows it again.
+    typed_wallbox = None
+    # The control page sent while EOS did not answer (values of the wallbox, whole page, error): shown again on the next try.
+    unsent_control = None
     # EOS vehicles not taken by another vehicle, as read by the last ``resources`` call.
     eos_existing = ()
     # First setup: one page per vehicle (``async_step_quick``), the wallbox page only for what is not known.
@@ -1360,25 +1407,35 @@ class VehicleFlow(DeviceFlow):
             if not errors:
                 return result
             user_input = None
+        hidden, submitted, accepted, rejected = WALLBOX_CONTROLS.get(wallbox, ()), None, None, None
+        if user_input is not None:
+            submitted = keep_secrets(factory, plugin_input(factory, user_input, None, hidden),
+                                     self.data.get('wallbox_parameters'), self.typed_wallbox)
+            # Checked before EOS is asked: a page that comes back because EOS did not answer shows its error too.
+            try:
+                accepted = configured(factory, submitted)
+            except (ValueError, TypeError, KeyError) as error:
+                rejected = error
+            self.typed_wallbox = typed_secrets(factory, submitted, self.typed_wallbox)
         resources = await self.resources()
         if resources is None:
+            if submitted is not None:
+                self.unsent_control = submitted, user_input, rejected
             return await self.unreadable()
-        hidden = WALLBOX_CONTROLS.get(wallbox, ())
         # A wallbox with its own current or phases is not asked twice.
         own_current = next((field.key for field in factory.configuration
                             if field.kind == 'number' and field.key in ('current', 'max_current')), None)
         own_phases = any(field.key == 'phases' and field.kind == 'choice' for field in factory.configuration)
-        submitted = None
         if user_input is not None:
             data = dict(self.data)
-            submitted = keep_secrets(factory, plugin_input(factory, user_input, None, hidden),
-                                     data.get('wallbox_parameters'))
             try:
+                if rejected is not None:
+                    raise rejected
                 resource = user_input.get('resource', data.get('resource') or resources[0])
                 if resource not in resources:
                     raise ValueError('Unknown EOS resource')
                 current = numeric(submitted.get(own_current)) if own_current else None
-                data.update(wallbox_parameters=configured(factory, submitted),
+                data.update(wallbox_parameters=accepted,
                             max_current_a=int(current) if current and 6 <= current <= 32 else
                             int(user_input.get('max_current_a', data['max_current_a'])),
                             max_phases=int(submitted['phases'] if own_phases and submitted.get('phases') in ('1', '3')
@@ -1395,17 +1452,22 @@ class VehicleFlow(DeviceFlow):
             if not errors:
                 self.data = data
                 return self.save_vehicle()
-        values = submitted if submitted is not None else self.data.get('wallbox_parameters', {})
+        values, given = submitted, user_input
+        if submitted is None:
+            values, given, rejected = self.unsent_control or (self.data.get('wallbox_parameters', {}), {}, None)
+            if rejected is not None and not errors:
+                errors = plugin_field_errors(factory, values, rejected, None, hidden)
+        given = {**self.data, **given}
         suggestions = await self.wallbox_suggestions(factory, values) if self.sequence else {}
         fields = plugin_fields(factory, values, None, suggestions, hidden, self.exists if self.sequence else None)
         collapsed = {key: fields.pop(key) for key in list(fields) if str(key) == ADVANCED}
         if not own_current:
-            fields[vol.Required('max_current_a', default=self.data.get('max_current_a', 16))] = number(6, 32, 1, 'A')
+            fields[vol.Required('max_current_a', default=given.get('max_current_a', 16))] = number(6, 32, 1, 'A')
         if not own_phases:
-            fields[vol.Required('max_phases', default=str(self.data.get('max_phases', 3)))] = choice(['1', '3'], 'phases')
+            fields[vol.Required('max_phases', default=str(given.get('max_phases', 3)))] = choice(['1', '3'], 'phases')
         if len(resources) > 1 or external_planning(global_options(self.entry)) and self.eos_existing:
             # Only asked when EOS already has vehicles to take over; a new one is created without a question.
-            default = self.data.get('resource')
+            default = given.get('resource')
             fields[vol.Required('resource', default=default if default in resources else resources[0])] = choice(resources)
         placeholders = {'new': resources[0], **GOE_EXAMPLES}
         if shared:

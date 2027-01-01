@@ -20,28 +20,28 @@ bei der Nachbearbeitung von Dependabot-Updates.
 ## Vollständigkeit und Releases
 
 Jeder zur Veröffentlichung bestimmte PR, einschließlich CI- und
-Abhängigkeitsupdates, ergänzt `CHANGELOG.md`:
+Abhängigkeitsupdates, beschreibt seine Änderungen in `changelog.d/`:
 
-1. Nur den obersten Abschnitt `## New Version` pflegen, mit allen vier Kategorien
-   `Features`, `Bugfixes`, `Breaking Changes` und `Security`; ohne Änderung
-   `- Keine.` verwenden. Bestehende veröffentlichte Einträge erhalten.
+1. Je Eintrag eine Datei `changelog.d/<name>.<feature|fix|breaking|security>.md`, nur der
+   Text ohne Aufzählungszeichen und Überschrift; Regeln in `changelog.d/README.md`.
+   `CHANGELOG.md` nicht bearbeiten: PRs, die denselben Abschnitt ändern, geraten in Konflikt.
+   Vorhandene Stichpunkte unter `## New Version` zählen weiter, bis sie veröffentlicht sind.
 2. Die Manifest-Version im Quellbranch bleibt `0.0.0`. Version und Datum werden
    ausschließlich von der CI im veröffentlichten Tag gesetzt. Keine manuellen
    Versionsbumps oder datierten Abschnitte für neue Änderungen anlegen.
-3. Die CI berücksichtigt nur neue/geänderte Stichpunkte gegenüber dem letzten
-   stabil veröffentlichten Quellstand. Erhöht wird Patch, auch bei Features;
-   Minor oder Major nur über den Input **bump** beim Start des Release-Workflows,
-   Breaking Changes erhöhen immer Major. Die stabile Release-Historie verhindert
-   Wiederholungen auch nach der Bereinigung des Entwurfs. Bereits veröffentlichte
-   Stichpunkte entfernt die CI bei erfolgreichen Push-Läufen auf Arbeitsbranches
-   durch einen Bot-Commit und übernimmt dabei die nummerierte Historie des letzten
-   stabilen Release-Tags; diesen Commit vor weiteren Änderungen mit
-   `git pull --ff-only` übernehmen. Ein neuer Release braucht neue Einträge.
-   Details stehen in `docs/CI.md`.
+3. Die CI berücksichtigt nur neue/geänderte Einträge gegenüber der Historie des letzten
+   stabilen Releases; veröffentlichte Dateien dürfen liegen bleiben. Erhöht wird Patch,
+   auch bei Features; Minor oder Major nur über den Input **bump** beim Start des
+   Release-Workflows, Breaking Changes erhöhen immer Major. Ein neuer Release braucht neue
+   Einträge. Nach einem stabilen Release räumt `python tools/release.py clean-draft` in
+   einem eigenen PR auf. Details stehen in `docs/CI.md`.
 4. Das tatsächliche Verhalten beschreiben. Bei Dependency-Updates Abhängigkeit,
    bisherige und neue Version bzw. Commit sowie den betroffenen Einsatz nennen.
    Ein normales Versionsupdate nicht ohne Beleg als behobene Sicherheitslücke
-   darstellen. Dokumentation gehört ebenfalls zum Änderungsumfang.
+   darstellen. Dokumentation gehört ebenfalls zum Änderungsumfang: Funktionen auf
+   den Themenseiten in `docs/de/` und gleich in `docs/en/` beschreiben (gleiche
+   Dateien und Abschnitte, geprüft von `tests/tooling/test_docs.py`). `README.md` (Englisch) und
+   `README.de.md` (Deutsch) bleiben kurze Startseiten mit gleichem Inhalt.
 
 CI-Läufe veröffentlichen nichts. Einen Release startet jede Person mit Schreibrecht
 am Repository über **Actions → Release → Run workflow**: unter **Use workflow from**
@@ -53,18 +53,9 @@ bestanden hat; sonst bricht der Workflow ohne Release ab. Ohne Start kein Releas
 Agents starten den Release-Workflow nur im ausdrücklich beauftragten Rahmen; ein
 Auftrag zur Änderung der CI ist keine Release-Freigabe. Details stehen in `docs/CI.md`.
 Die Pipeline erzeugt einen Metadatencommit mit dem geprüften Quellcommit als
-direktem Elterncommit. Zusätzlich bereinigt sie `New Version` auf Arbeitsbranches
-nach erfolgreichen Tests, Sicherheits- und Integrationsprüfungen durch einen
-Fast-Forward-Bot-Commit und startet für dessen HEAD die Prüfungen ohne weitere
-Veröffentlichung. Weist `tools/release.py reuse-checks` nach, dass der Commit nur
-veröffentlichte Stichpunkte entfernt, die Historie höchstens um veröffentlichte
-Abschnitte davor ergänzt und Tests sowie Integration des Elterncommits
-erfolgreich waren, übernimmt der Folgelauf diese Ergebnisse; Security und
-Release-Metadaten laufen immer. `main` bleibt von Bot-Commits ausgenommen. Neue
-Arbeitsbranches vor dem ersten Push mit `python tools/release.py clean-draft`
-bereinigen; dann entsteht kein Bot-Commit.
-Die nummerierte Historie steht vollständig im Changelog des Release-Tags und
-gelangt über die Bereinigung der Arbeitsbranches mit dem nächsten Merge nach `main`.
+direktem Elterncommit. In Quellbranches schreibt sie nicht.
+Die nummerierte Historie steht vollständig im Changelog des Release-Tags und gelangt mit
+dem Aufräumen nach einem stabilen Release nach `main`.
 Agents dürfen Tags und Releases
 nicht als Ersatz für die Pipeline manuell erzeugen oder veröffentlichte Tags
 verschieben.
@@ -89,7 +80,7 @@ Die folgenden Aufgaben übernimmt der Agent, der einen Dependabot-PR fertigstell
   und die verwendete Python-Version berücksichtigen. Keine zusätzlichen
   Laufzeitabhängigkeiten oder Lockdatei-Formate ohne konkreten Bedarf einführen.
 - Erforderliche Code-, Konfigurations-, Dokumentations- und Testanpassungen sowie
-  den Abschnitt `New Version` im selben PR ergänzen. Unterschiedliche Updates nicht
+  den Eintrag in `changelog.d/` im selben PR ergänzen. Unterschiedliche Updates nicht
   beiläufig bündeln. Für ein reines Patch- oder Minor-Update gepinnter
   Requirements oder Actions ergänzt die Versionsplanung automatisch einen
   `Bugfixes`-Eintrag (siehe `docs/CI.md`). Für unversionierte Action-Pins ohne
@@ -191,6 +182,8 @@ python -m pytest -q -n auto --cov=custom_components.eos_energiezentrale --cov-br
 node --check custom_components/eos_energiezentrale/panel/web/loader.js
 node --check custom_components/eos_energiezentrale/panel/web/panel.js
 node --test tests/js/*.test.cjs
+python -m ruff check custom_components tools
+python -m mypy
 python -m bandit -r custom_components tools -ll
 python -m pip_audit -r requirements-dev.txt -r requirements-test.txt --strict
 cd frontend
@@ -203,6 +196,8 @@ npm audit --audit-level=moderate
 
 Unter Windows Vitest aus einem Pfad mit großem Laufwerksbuchstaben starten
 (`C:\...`); mit `c:\...` findet Vitest seinen Runner nicht.
+
+`noqa` und `type: ignore` nur mit Regelkennung und Grund verwenden.
 
 Neue Verhaltenstests bei fachlichen Änderungen und Regressionen ergänzen.
 Für reine Dokumentations- oder Versionsänderungen keine künstlichen Tests bauen.

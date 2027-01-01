@@ -6,9 +6,10 @@ Usage (project interpreter, from the repository root):
     python .claude/skills/energiezentrale-change/scripts/checks.py --run --all --base origin/main
 
 pytest runs the tests of the changed areas (changed test files, tests/energy/<area> for
-energy/<area>, tests/integration for the HA layer, tests/tooling for tools/), without
-coverage. The full suite with coverage, as in the CI, runs with --all or when a change
-cannot be narrowed down (conftest.py, tests/helpers, tests/fixtures, requirements,
+energy/<area>, tests/integration for the HA layer, tests/tooling for tools/, and the tests
+of documentation, texts and workflows changed along with the code), without coverage. The
+full suite with coverage, as in the CI, runs with --all or when a change cannot be narrowed
+down (energy/sdk, energy/model, conftest.py, tests/helpers, tests/fixtures, requirements,
 pytest.ini, other Python files). The CI runs the full suite on every push anyway.
 """
 import argparse
@@ -41,14 +42,28 @@ def changed(base):
     return sorted(names)
 
 
-FULL_SUITE = re.compile(r'(^|/)conftest\.py$|^tests/(helpers|fixtures)/|^requirements|^pytest\.ini$')
+# energy/sdk and energy/model are used by the tests of every area.
+FULL_SUITE = re.compile(r'(^|/)conftest\.py$|^tests/(helpers|fixtures)/|^requirements|^pytest\.ini$|'
+                        rf'^{INTEGRATION}/energy/(sdk|model)/.*\.py$')
 TEST_FILE = re.compile(r'^tests/(.*/)?(test_[^/]*|[^/]*_test)\.py$')
+
+
+# Files without Python that have tests of their own.
+OTHER_TESTS = (
+    (re.compile(r'^docs/|^README'), ('tests/tooling/test_docs.py',)),
+    (re.compile(r'^\.github/workflows/'), ('tests/tooling',)),
+    (re.compile(rf'^{INTEGRATION}/(energy/i18n/|translations/|strings\.json$)'),
+     ('tests/energy/plugins/test_plugin_translations.py', 'tests/energy/views', 'tests/integration')),
+)
 
 
 def pytest_targets(files):
     """Test paths for the changed files; None if the change cannot be narrowed down."""
     targets = set()
     for name in files:
+        for pattern, tests in OTHER_TESTS:
+            if pattern.search(name):
+                targets.update(tests)
         if DOC_ONLY.search(name) or not re.search(r'\.py$|^requirements|^pytest\.ini$', name):
             continue
         if FULL_SUITE.search(name):
@@ -75,7 +90,7 @@ def pytest_targets(files):
 def plan(files, everything):
     def any_(pattern):
         return everything or any(re.search(pattern, f) for f in files)
-    python = any_(r'\.py$|^requirements|^pytest\.ini$')
+    python = any_(r'\.py$|^requirements|^pytest\.ini$|^ruff\.toml$|^mypy\.ini$')
     backend = any_(rf'^{INTEGRATION}/.*\.py$|^{INTEGRATION}/energy/i18n/')
     npm = shutil.which('npm') or 'npm'
     head = git('rev-parse', 'HEAD').strip()
@@ -93,7 +108,14 @@ def plan(files, everything):
         elif targets:
             checks.append(('pytest (changed areas)', [PY, '-m', 'pytest', '-q', '-n', 'auto', '-p', 'no:cacheprovider',
                                                       '--no-cov', *targets], ROOT))
-        checks.append(('bandit', [PY, '-m', 'bandit', '-q', '-r', 'custom_components', 'tools', '-ll'], ROOT))
+        checks += [
+            ('ruff', [PY, '-m', 'ruff', 'check', 'custom_components', 'tools'], ROOT),
+            ('mypy', [PY, '-m', 'mypy'], ROOT),
+            ('bandit', [PY, '-m', 'bandit', '-q', '-r', 'custom_components', 'tools', '-ll'], ROOT),
+        ]
+    elif any_(r'^docs/|^README'):
+        checks.append(('docs tests', [PY, '-m', 'pytest', '-q', '--no-cov', '-p', 'no:cacheprovider',
+                                      'tests/tooling/test_docs.py'], ROOT))
     if any_(r'^requirements'):
         checks.append(('pip-audit (network)', [PY, '-m', 'pip_audit', '-r', 'requirements-dev.txt', '-r',
                                                'requirements-test.txt', '--strict'], ROOT))
@@ -119,7 +141,7 @@ def plan(files, everything):
     return checks
 
 
-SUMMARY = re.compile(r'(\d+ passed|\d+ failed|^ℹ (pass|fail) \d+|Tests +\d+ passed|checked|built in|'
+SUMMARY = re.compile(r'(\d+ passed|All checks passed|no issues found|\d+ failed|^ℹ (pass|fail) \d+|Tests +\d+ passed|checked|built in|'
                      r'found \d+ vuln)')
 
 
@@ -189,8 +211,8 @@ def consistency(files):
             if not (ROOT / path).exists():
                 warnings.append(f'{name}: broken link {target}')
     code = [f for f in files if not DOC_ONLY.search(f)]
-    if code and 'CHANGELOG.md' not in files:
-        warnings.append('code/CI/dependencies changed but CHANGELOG.md (New Version) did not')
+    if code and not any(f.startswith('changelog.d/') for f in files):
+        warnings.append('code/CI/dependencies changed but changelog.d/ has no new entry')
     if any(f.startswith(f'{INTEGRATION}/energy/plugins/') for f in files) and 'docs/PLUGINS.md' not in files:
         warnings.append('plugins changed: check docs/PLUGINS.md and translations')
     if any(f.startswith('.github/workflows/') for f in files):

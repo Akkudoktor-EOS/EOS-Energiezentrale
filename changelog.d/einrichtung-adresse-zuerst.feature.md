@@ -1,0 +1,1 @@
+Einrichtung: Kann ein Plugin Größe und Leistung des Speichers vom Gerät lesen, fragt die Einrichtung zuerst die Adresse und füllt die Eckdaten danach selbst aus. Bisher gab es das nur bei SMA, jetzt auch bei Sungrow. Port und Modbus-Adresse stehen auf derselben Seite unter **Erweitert**, sodass auch ein Gerät hinter einem Modbus-Proxy antwortet.

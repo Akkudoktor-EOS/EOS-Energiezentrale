@@ -7,6 +7,9 @@ Verpflichtender Sammelstatus: **Required checks**. Er hängt ab von:
 
 - Job „Tests Home Assistant 2026.12“: fachliche Tests und HA-Schnittstellentests mit
   Python 3.14 / HA 2026.12.3, parallel über pytest-xdist (`-n auto`), mit pip-Cache.
+- Job „Lint and types“: Ruff (`ruff.toml`) für `custom_components` und `tools` sucht nach Fehlern,
+  blockierenden Aufrufen in async-Funktionen und Zeitangaben ohne Zeitzone; mypy (`mypy.ini`)
+  prüft die Typen der Integration. Formatierung und Importreihenfolge werden nicht geprüft.
 - Job „Panel and frontend“, parallel zu den Python-Tests: JavaScript-Syntax, Tests der
   authentifizierten Panel-Kommunikation und das Frontend unter `frontend/`. Panel- und
   Komponententests nutzen den echten Python-Backend-Vertrag (`tests/js/backend.cjs`); der
@@ -52,27 +55,14 @@ nicht zu **Required checks**.
 
 ## Automatische Versionierung, Release Candidates und Entwicklungsstände
 
-Im Quellbranch wird ausschließlich der oberste Changelog-Abschnitt gepflegt:
+Jeder Eintrag steht in einer eigenen Datei `changelog.d/<name>.<kategorie>.md`. So geraten
+Pull Requests nicht über denselben Changelog-Abschnitt in Konflikt. Dateinamen, Kategorien und
+Regeln für den Text stehen in [changelog.d/README.md](../changelog.d/README.md).
+`python tools/release.py validate` und der Job „Release metadata“ prüfen die Dateien.
 
-```markdown
-## New Version
-
-### Features
-
-- Neue Funktion beschreiben.
-
-### Bugfixes
-
-- Keine.
-
-### Breaking Changes
-
-- Keine.
-
-### Security
-
-- Keine.
-```
+Der Abschnitt `## New Version` in `CHANGELOG.md` bleibt mit allen vier Kategorien bestehen,
+wird aber nicht mehr von Hand ergänzt. Stichpunkte, die dort noch stehen, gehen zusammen mit
+den Dateien in den nächsten Release ein.
 
 Die CI ermittelt die nächste Version aus dem letzten stabilen Release und den
 bereits belegten stabilen Tags. Ohne Auswahl erhöht sie nur Patch, auch für neue
@@ -84,13 +74,22 @@ Fehlerfix, 0.20.0 mit `minor` und 1.0.0 mit `major`. Release Candidates und
 Entwicklungsbuilds folgen demselben Schritt (`minor` auf `main` mit `rc` ergibt
 `0.20.0rc1`).
 
-Die Stichpunkte werden mit `New Version` des zuletzt stabil veröffentlichten
-Quellcommits und der nummerierten stabilen Release-Historie verglichen. Bereits
-veröffentlichte Einträge werden nicht erneut gezählt, auch wenn sie aus späteren
-Quellbranches bereits entfernt wurden. Neue/geänderte Stichpunkte müssen das neue
-Verhalten beschreiben. Ohne neue Einträge schlägt die Versionsplanung fehl.
-Veröffentlichte nummerierte Einträge bleiben erhalten; Release Candidates und
+Die Einträge werden mit der nummerierten Historie des letzten stabilen Release-Tags und mit
+`New Version` seines Quellcommits verglichen. Bereits veröffentlichte Einträge zählen nicht
+erneut, auch wenn ihre Datei noch im Branch liegt oder schon entfernt wurde; eine geänderte
+Datei gilt als neuer Eintrag. Ohne neue Einträge veröffentlicht der Release-Workflow nichts.
+Die Versionsplanung der CI meldet das nur, damit ein PR nach einem stabilen Release aufräumen
+kann. Veröffentlichte nummerierte Einträge bleiben erhalten; Release Candidates und
 Entwicklungsstände verbrauchen keine Einträge für das nächste stabile Release.
+
+### Aufräumen nach einem stabilen Release
+
+`python tools/release.py clean-draft` übernimmt die nummerierte Historie des Release-Tags nach
+`CHANGELOG.md` und entfernt die veröffentlichten Dateien aus `changelog.d/` sowie veröffentlichte
+Stichpunkte unter `New Version` (öffentliche GitHub-API, kein Token nötig). Neue und geänderte
+Einträge bleiben. Der Branch muss den stabilen Quellcommit enthalten, sonst bricht der Befehl ab.
+Das Ergebnis kommt als eigener PR nach `main`. Der Zeitpunkt ist frei: Bis dahin fehlt in `main`
+nur die Historie der letzten Releases, die Versionsplanung bleibt richtig.
 
 ### Automatische Einträge für Abhängigkeitsupdates
 
@@ -136,55 +135,6 @@ Abhängigkeiten werden nicht automatisch erfasst.
 Bei npm-Alias-Updates steht der Aliasname mit der Zielversion im Eintrag;
 Versionsbereiche und Tags bleiben von der automatischen Erkennung ausgeschlossen.
 
-Bei einem Push auf `feature/**`, `bug/**` oder `bugfix/**` entfernt die CI im
-Originalrepository bereits stabil veröffentlichte Stichpunkte aus `New Version`
-und übernimmt die vollständige nummerierte Historie aus dem Changelog des letzten
-stabilen Release-Tags. Dafür müssen Tests, Sicherheits- und Integrationsprüfungen
-erfolgreich sein. Ein Bot-Commit ändert ausschließlich `CHANGELOG.md`: den
-Entwurfsabschnitt und die Historie. Kopf, neue/geänderte Einträge und alle vier
-Kategorien bleiben erhalten. Leere Kategorien enthalten `- Keine.`. Die Historie
-des Tags ist maßgeblich, weil sie genau das enthält, was veröffentlicht wurde;
-nummerierte Abschnitte werden im Quellbranch nie von Hand geschrieben. Mit
-`git pull --ff-only` wird der Bot-Commit anschließend auch lokal übernommen.
-
-Da ein Push mit `GITHUB_TOKEN` keinen weiteren Push-Lauf startet, löst die CI
-ausdrücklich einen `workflow_dispatch` für den bereinigten Branch aus. Dieser
-prüft den neuen Commit, bereinigt aber nicht erneut und veröffentlicht
-kein Release. Ein erfolgreicher Folgelauf genügt dem Release-Workflow für den
-bereinigten Kopf-Commit.
-
-Der Code des Bereinigungscommits ist der seines Elterncommits. Der Job `reuse`
-(`tools/release.py reuse-checks`, nur Leserechte) prüft im Folgelauf, dass der
-Commit genau einen Elterncommit hat, nur `CHANGELOG.md` ändert, darin ausschließlich
-Stichpunkte unter `New Version` entfernt, den Kopf unverändert lässt und die bisherige
-Historie höchstens um davor eingefügte veröffentlichte Abschnitte ergänzt,
-und dass ein `push`- oder `workflow_dispatch`-Lauf dieses Workflows für den
-Elterncommit die Jobs „Tests Home Assistant 2026.12“, „Panel and frontend“ und
-„Home Assistant and HACS metadata“ erfolgreich abgeschlossen hat. Nur dann werden
-diese drei Jobs
-übersprungen; die Sammelprüfung verlangt dann genau dieses Überspringen. Security
-(mit SARIF-Upload für den neuen HEAD) und Release-Metadaten laufen immer. Bei jeder
-Abweichung oder einem API-Fehler laufen alle Prüfungen vollständig.
-
-Der Bereinigungscommit lässt sich ganz vermeiden: Nach dem Anlegen eines
-Arbeitsbranches von einem aktuellen `main` entfernt
-`python tools/release.py clean-draft` die Stichpunkte des letzten stabilen
-Releases und übernimmt dessen Historie lokal mit derselben Logik (öffentliche
-GitHub-API, kein Token nötig).
-Der Branch muss den stabilen Quellcommit enthalten, sonst bricht der Befehl ab.
-Die Sammelprüfung des Push-Laufs verlangt zusätzlich eine
-erfolgreiche Bereinigung beziehungsweise einen bestätigten unveränderten Entwurf.
-Fehler bei Branch-Update oder Folgeprüfung werden nicht als Erfolg gewertet.
-Die Dispatch-Ausnahme ist im [GitHub-Verhalten für GITHUB_TOKEN](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow#triggering-a-workflow-from-a-workflow)
-beschrieben.
-
-Neuere oder zwischenzeitlich gepushte Commits werden nicht überschrieben; die CI
-verwendet ausschließlich Fast-Forward-Updates. Nach einem Dispatch-Fehler kann
-derselbe Lauf den schon angelegten Bereinigungscommit wiederverwenden. Branchschutz
-wird nicht umgangen: Verbietet eine Regel Bot-Updates auf dem Arbeitsbranch,
-schlägt die Bereinigung sichtbar fehl. `main`, Forks und Pull-Request-Läufe werden
-nicht automatisch beschrieben.
-
 Pushes und Merges starten weiterhin alle Pflichtprüfungen; ein CI-Lauf veröffentlicht
 selbst nie etwas. Ein Release startet getrennt davon über den Workflow **Release**
 (`.github/workflows/release.yml`) unter **Actions → Release → Run workflow**. GitHub
@@ -222,7 +172,7 @@ Der Workflow hat fünf Jobs:
 
 1. **Check branch, kind and CI result** (nur Leserechte, `actions: read`):
    `tools/release.py verify-source` prüft Branch und Art und sucht einen CI-Lauf
-   (`ci.yml`, Ereignis `push` oder der `workflow_dispatch` der Changelog-Bereinigung)
+   (`ci.yml`, Ereignis `push` oder ein von Hand gestarteter `workflow_dispatch`)
    genau dieses Commits auf diesem Branch, dessen Job **Required checks** erfolgreich
    war. Ein Lauf von Pull Request, Merge Queue oder einem anderen Branch zählt nicht.
 2. **Audit dependencies** (nur Leserechte): führt `pip-audit` und `npm audit` neu aus,
@@ -280,20 +230,10 @@ stammt vollständig aus dem geprüften Stand. HACS erhält dadurch immer eine zu
 Tag passende Manifest-Version. Der Default-Branch wird in HACS ausgeblendet.
 
 Die Pipeline schreibt keine Bot-Commits auf `main` und benötigt keinen
-Branchschutz-Bypass und kein persönliches Token. Der Bereinigungsjob für
-Arbeitsbranches hat `contents: write` und für die Folgeprüfung `actions: write`;
-die Veröffentlichungs-Jobs haben `contents: write`. Versionsplanung und
-PR-Prüfungen bleiben lesend. Die nummerierte Historie wird aus dem letzten stabilen Release übernommen
-und steht vollständig im Changelog der Release-Tags. In den Quellbranch gelangt sie
-über die Bereinigung der Arbeitsbranches: Diese übernimmt die Historie des letzten
-stabilen Tags, und der nächste Merge bringt sie nach `main`. Weil `main` keine
-Bot-Commits erhält, fehlt dort nach einem stabilen Release bis zum nächsten Merge
-nur dessen Abschnitt; seine Stichpunkte stehen bis dahin noch unter `New Version`.
-Im Quellbranch bleibt `## New Version` als Eingabebereich für die nächste
-Version stehen; auf Arbeitsbranches bereinigt die CI dessen alte Einträge beim
-nächsten erfolgreichen Push-Lauf. Im veröffentlichten Code unter
-**Releases → Tag → CHANGELOG.md** wird diese Überschrift durch Version und Datum
-ersetzt; auch die Quellcodearchive des Tags enthalten diesen nummerierten Stand.
+Branchschutz-Bypass und kein persönliches Token. In der CI hat kein Job Schreibrechte am
+Quellcode; im Release-Workflow hat nur die Veröffentlichung `contents: write`. Die nummerierte
+Historie steht vollständig im Changelog der Release-Tags
+(**Releases → Tag → CHANGELOG.md**) und gelangt mit dem Aufräumen nach `main`.
 
 Alte Branches müssen vor der Veröffentlichung den letzten stabilen Quellstand
 übernehmen. Nach einem Squash-Merge oder Rebase erkennt die Versionsplanung auch
@@ -314,7 +254,7 @@ Arbeitsbranches). `--build` (früher `--beta-number`) ist die Run-ID des Laufs; 
 bestimmt nicht die Version, sondern wird nur als Herkunft gespeichert. Die Vorschau
 zeigt die nächste freie `dev`- bzw. `rc`-Nummer zum Zeitpunkt der Abfrage.
 
-Die Veröffentlichung akzeptiert nur den Changelog des angegebenen Quellcommits.
+Die Veröffentlichung akzeptiert nur Changelog und `changelog.d/` des angegebenen Quellcommits.
 Nicht committete Änderungen sind keine gültige Release-Grundlage. Tags/Releases
 werden ausschließlich durch die Pipeline veröffentlicht.
 
@@ -585,7 +525,7 @@ Ein einzeln angehobener Schritt wird im selben PR mit den übrigen gleichgezogen
 Dependabot und pip-audit erfassen `.semgrep/tool.json` nicht. Ein Semgrep-Update
 erfolgt manuell in einem eigenen PR: Release Notes lesen, `version` sowie `url`,
 `sha256` und `size` beider Wheels aus `https://pypi.org/pypi/semgrep/<version>/json`
-übernehmen, Regeltests und Scan ausführen und `New Version` ergänzen.
+übernehmen, Regeltests und Scan ausführen und einen Eintrag in `changelog.d/` ergänzen.
 `semgrep-core` akzeptiert mit `-lang` nur eine Zieldatei; deshalb läuft je Datei
 und Regelgruppe ein eigener, einzeln validierter Engine-Aufruf.
 

@@ -19,7 +19,7 @@ the delivery temperature.
 from collections.abc import Mapping, Sequence
 from copy import deepcopy
 from math import floor
-from typing import Any
+from typing import Any, TypeGuard
 
 LIMIT_MAPS = ('charge_limit_crate', 'discharge_limit_crate')
 # The state of charge that divides the lower from the upper part of a limit map.
@@ -29,7 +29,7 @@ KELVIN = 273.15
 MAX_ISSUES = 20
 
 
-def _number(value: object) -> bool:
+def _number(value: object) -> TypeGuard[int | float]:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and value == value and abs(value) != float('inf')
 
 
@@ -215,13 +215,13 @@ def check_cop(rows: Sequence[float], cols: Sequence[float], values: Sequence[Seq
                 if not any(item['code'] == 'above_carnot' for item in issues):
                     issues.append({'code': 'above_carnot', 'row': row, 'col': col})
     for col in range(len(cols)):
-        cells = [(row, values[row][col]) for row in range(len(rows)) if values[row][col] is not None]
+        cells = [(row, cop) for row in range(len(rows)) if (cop := values[row][col]) is not None]
         wrong = next((right[0] for left, right in zip(cells, cells[1:]) if right[1] < left[1] - EPSILON), None)
         if wrong is not None:
             issues.append({'code': 'not_rising_with_outdoor', 'row': wrong, 'col': col})
             break
     for row in range(len(rows)):
-        cells = [(col, values[row][col]) for col in range(len(cols)) if values[row][col] is not None]
+        cells = [(col, cop) for col in range(len(cols)) if (cop := values[row][col]) is not None]
         wrong = next((right[0] for left, right in zip(cells, cells[1:]) if right[1] > left[1] + EPSILON), None)
         if wrong is not None:
             issues.append({'code': 'not_falling_with_delivery', 'row': row, 'col': wrong})

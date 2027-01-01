@@ -1,13 +1,13 @@
 """Backend-owned notices and control status, shared by the UI and HA logs."""
 from ..sdk.values import instant, number
 from ..sdk.measurements import MEASUREMENT_KEYS
-from ..sdk.failures import FORECAST_REASONS, IDLE_REASONS, command_failure_reason
+from ..sdk.failures import AWAITED_REASONS, FORECAST_REASONS, IDLE_REASONS, command_failure_reason
 from ..sdk.issues import safe_kind
 
 ERROR_MESSAGES = {key: 'notice.' + key for key in (
     'eos', 'eos_price', 'accounting', 'device_pending', 'goal', 'runtime', 'forecast', 'release',
     'battery_limits', 'vehicle_limits', 'eos_measurements', 'wallbox', 'wallbox_stop', 'battery_read', 'wallbox_read', 'control_persistence', 'connection', 'control_resume',
-    'vehicle_idle', 'assignment_save', 'battery_grid_charge')}
+    'vehicle_idle', 'assignment_save', 'battery_grid_charge', 'held_limits')}
 # The measurements of the house EOS can plan without (it then uses the yearly consumption). While the control is
 # off, a missing one is a calm hint, not a warning; with the control on, the control relies on them.
 HOUSE_MEASUREMENTS = frozenset(('grid', 'house_total', 'solar'))
@@ -54,7 +54,9 @@ def view_state(data, now):
         for area, value in source.get('errors', {}).items():
             if scope != 'system' and area not in {'goal', 'vehicle_limits', 'wallbox', 'wallbox_stop', 'vehicle_idle', 'plan_fallback'}:
                 continue
-            code = 'eos_cached' if area == 'eos' and source.get('eos_cache') else area
+            # Without a state of charge EOS does answer, so this is not the outage text.
+            without_soc = source.get('error_details', {}).get('eos', {}).get('reason') == 'plan_without_soc'
+            code = 'eos_cached' if area == 'eos' and source.get('eos_cache') and not without_soc else area
             message = 'notice.eos_cached' if code == 'eos_cached' else ERROR_MESSAGES.get(area, 'notice.unknown')
             details = {'exception': safe_kind(value)}
             details.update(source.get('error_details', {}).get(area, {}))
@@ -64,9 +66,12 @@ def view_state(data, now):
                 message = 'notice.vehicle_idle_' + (reason if reason in IDLE_REASONS else 'unknown')
             elif area == 'runtime' and command_failure_reason(details):
                 message = 'notice.runtime_' + command_failure_reason(details)
+            elif area == 'control_resume' and details.get('reason') in AWAITED_REASONS:
+                message = 'notice.control_resume_' + details['reason']
             elif area == 'forecast' and details.get('reason') in FORECAST_REASONS:
                 message = 'notice.forecast_' + details['reason']
-            elif area == 'eos' and code == 'eos' and details.get('reason') in ('plan_stale', 'plan_incomplete'):
+            elif area == 'eos' and code == 'eos' and details.get('reason') in ('plan_stale', 'plan_incomplete',
+                                                                               'plan_without_soc'):
                 message = 'notice.eos_' + details['reason']
             elif area == 'battery_failsafe':
                 message = 'notice.battery_failsafe_' + (details.get('reason') if details.get('reason') in
