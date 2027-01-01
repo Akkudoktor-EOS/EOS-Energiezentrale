@@ -21,7 +21,7 @@ from math import inf
 from time import monotonic
 from typing import NamedTuple
 
-from ._transport.modbus_device import ILLEGAL_ADDRESS, ModbusDevice, connection_fields, refused
+from ._transport.modbus_device import ModbusReadError, ILLEGAL_ADDRESS, ModbusDevice, connection_fields, refused
 from ._transport.modbus_tcp import ModbusError, register_value
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, DeviceReadError, GridChargeUnavailable,
@@ -51,6 +51,8 @@ HOME_WH = 30000
 LEAST_W = 500
 # Smaller changes of a limit wait for its next renewal.
 STEP_W = 100
+# In a group of storages the share of a surplus gets this much more room, at least in W and as a share of it.
+ROOM_W, ROOM_SHARE = 200, .2
 EXPIRY_S, RENEW_S = 120, 40
 # A countdown that is shown below this is renewed early, but not again right after a write.
 SHORT_S, SHORT_PAUSE_S = 60, 15
@@ -100,16 +102,15 @@ class VartaConnection(ModbusDevice):
         self.layout=0
         # True for the capacity of a home storage, None as long as it has not told any.
         self.home=None
+        # Registers not every storage has, but this one.
+        self.present=set()
 
     def identify(self):
         self.version=self.model=self.look=self.home=None
         self.exponents={}
         self.layout=0
-        try: words=self.holdings(FIRMWARE,FIRMWARE_COUNT,'identity')
-        except ModbusError as error:
-            if error.exception_code!=ILLEGAL_ADDRESS: raise
-            # A VARTA link, which joins several storages, or another device.
-            words=None
+        # None for a VARTA link, which joins several storages, or another device.
+        words=self.optional(self.holdings,FIRMWARE,FIRMWARE_COUNT,'identity')
         if words is not None and not any(words): self.unread('identity',FIRMWARE,FIRMWARE_COUNT)
         firmware=b''.join(word.to_bytes(2) for word in words or ()).replace(b'\0',b'').decode('latin-1').strip()
         if not (firmware.isascii() and firmware.isprintable() and any(char.isdigit() for char in firmware)):
@@ -126,6 +127,19 @@ class VartaConnection(ModbusDevice):
         if any(abs(exponent)>6 for exponent in self.exponents.values()):
             self.fail('identity',POWER+EXPONENT,'Expected a VARTA home storage','device_identity')
         self.model='pulse neo'
+
+    def optional(self,read,address,count,stage):
+        words=super().optional(read,address,count,stage)
+        if words is not None: self.present.add(address)
+        elif address in self.present and stage!='power_limits':
+            # It has not become another model: it does not answer for the moment.
+            self.absent.discard(address)
+            self.unread(stage,address,count)
+        return words
+
+    def missing(self,stage,address,message):
+        """Fail because of a value that may come back: control tries again, then pauses, as without any answer."""
+        self.fail(stage,address,message,'invalid_response',error=ModbusReadError)
 
     def _scaled(self,register,data):
         value=signed(data[register])
@@ -207,6 +221,8 @@ class VartaModbus(BatteryDriver):
         self.releasing=False
         # The storage does not tell what it does: it may only be stopped.
         self.unclear=False
+        # It has shown its limits before; it belongs to a group, which asks for the highest powers before it shares.
+        self.limited=self.shared=False
         self.started_at=None
         # When the storage may have taken the last value of all, and when its countdown was last seen to fall (at
         # first: when the limits began); the countdown shown last, and the commands that looked again since.
@@ -232,22 +248,31 @@ class VartaModbus(BatteryDriver):
         return False
 
     def power_limits(self,states):
+        self.shared=True
         return (self.highest[CHARGE],self.highest[DISCHARGE]) if self.enabled else None
 
     def close(self):
         self.client.close()
 
     def _look(self):
-        """The measurements of this cycle, asked for only once."""
+        """The measurements of this cycle, asked for only once; again after a write, of which they show nothing."""
         connection=self.connection
-        connection.identity()
+        self._answered(connection.identity)
         look=connection.look
-        return self._ask() if look is None or monotonic()-look.at>FRESH_S else look
+        old=look is None or monotonic()-look.at>FRESH_S or look.at<=max(self.sent_at.values(),default=-inf)
+        return self._ask() if old else look
 
     def _ask(self):
-        look=self.connection.telemetry()
+        look=self._answered(self.connection.telemetry)
         self._watch(look)
         return look
+
+    def _answered(self,ask):
+        """A storage that has shown everything before and refuses a question now may answer again."""
+        try: return ask()
+        except ModbusError as error:
+            if not self.limited or not refused(error): raise
+            raise ModbusReadError(str(error),reason='invalid_response') from error
 
     def _read(self,states,now):
         connection=self.connection
@@ -319,7 +344,8 @@ class VartaModbus(BatteryDriver):
         a battery that does not keep to the limits."""
         now=look.at
         if self.started_at is None: self.started_at=now
-        if not self.first: self.first=look.limits
+        # Without a mark a value that counts down may be a limit of whoever set it.
+        if not self.first and (look.countdown==0 or self.limits_held is not False): self.first=look.limits
         if self.limits_held is not False and not self.sent:
             # From before a restart anything may be in effect, also because of a write just now.
             self.sent=dict.fromkeys(SETTINGS)
@@ -405,21 +431,19 @@ class VartaModbus(BatteryDriver):
             connection.fail('model',TABLE,'This model can only be read','control_unsupported')
         if look.state in NOT_READY and not release:
             connection.fail('storage_state',STATE,'The storage is not ready','storage_not_ready')
-        if self._lasts('unknown',connection.home is None,now)>=DOUBT_S:
-            connection.fail('capacity',CAPACITY,'The storage does not tell its capacity','telemetry_missing')
-        if connection.home is None: raise DeviceReadError('The storage does not tell its capacity')
+        if connection.home is None: connection.missing('capacity',CAPACITY,'The storage does not tell its capacity')
         if len(self.foreign)>=FOREIGN_LOOKS and not release:
             connection.fail('power_limits',DISCHARGE,'Somebody else limits the battery','forcible_foreign',2)
         doubt=look.countdown is None or look.countdown>EXPIRY_S or look.limits[DISCHARGE]<0
-        if self._lasts('doubt',doubt,now)>=DOUBT_S:
+        if self._lasts('doubt',doubt and not self.limited,now)>=DOUBT_S:
             connection.fail('power_limits',COUNTDOWN,'The storage does not show its limits','limits_unsupported',3)
         if doubt:
             # Asked for the whole block again.
             connection.layout=0
             connection.absent.discard(COUNTDOWN)
-            raise DeviceReadError('The storage does not show its limits')
+            connection.missing('power_limits',COUNTDOWN,'The storage does not show its limits')
+        self.limited=True
         self.unclear=not release and (look.state not in RUNNING or look.power is None)
-        self._lasts('unclear',self.unclear,now)
         if release: return look
         if self.sent and now-self.fell_at>=TIMER_S and self.looks>=MORE_LOOKS:
             connection.fail('countdown',COUNTDOWN,'The countdown of the limits does not run','limits_unsupported')
@@ -433,10 +457,7 @@ class VartaModbus(BatteryDriver):
         From here on it may be in effect, even if the answer gets lost.
         """
         now=monotonic()
-        if watts and self.unclear:
-            if now-self.since['unclear']>=DOUBT_S:
-                self.connection.fail('storage_state',STATE,'The storage does not tell its state','telemetry_missing',2)
-            raise DeviceReadError('The storage does not tell its state')
+        if watts and self.unclear: self.connection.missing('storage_state',STATE,'The storage does not tell its state')
         first=self.limits_held is False
         if self.limits_held is not True:
             self.hold_limits(True,{SETTINGS[key]:value for key,value in self.idle.items()})
@@ -473,7 +494,14 @@ class VartaModbus(BatteryDriver):
     def _limit(self,wanted,look):
         """Set the limits (register -> W, inf for none): the lower ones first, higher ones once those are shown."""
         now=monotonic()
-        if not self.sent: self.fell_at,self.looks=now,0
+        if not self.sent:
+            self.fell_at,self.looks=now,0
+            # Without its own values nor a mark, e.g. after a new address, they may be from this plugin. A write would
+            # renew them, so they have to end first.
+            if look.countdown and not self.idle and any(watts!=inf for watts in wanted.values()) and not all(
+                    self._free(register,watts) for register,watts in look.limits.items()):
+                self.connection.fail('power_limits',COUNTDOWN,'Limits of unknown origin have not ended yet',
+                                     'storage_not_ready',3)
         lower,higher,renewals=[],[],[]
         for register,watts in wanted.items():
             last=self.sent.get(register,inf)
@@ -520,6 +548,8 @@ class VartaModbus(BatteryDriver):
         self.releasing=False
         now=monotonic()
         allowed={DISCHARGE:0 if command.mode=='block_discharge' else command.discharge_w,CHARGE:command.charge_w}
+        if self.shared and command.net_demand_w is not None:
+            allowed={register:self._share(register,watts,command.net_demand_w) for register,watts in allowed.items()}
         wanted={register:inf if watts>=self.highest[register] else int(watts) if watts>=LEAST_W else 0
                 for register,watts in allowed.items()}
         try:
@@ -535,6 +565,20 @@ class VartaModbus(BatteryDriver):
             if self._lasts('refused',True,now)>=DOUBT_S: raise
             raise DeviceReadError('The storage refuses a request for the moment') from error
         self.since.pop('refused',None)
+
+    def _share(self,register,watts,need):
+        """The limit for the share of a storage of a group, which follows the present need of the house.
+
+        Without a limit where the share covers all that is needed. A share of a surplus, or of the support for a
+        vehicle that does not charge yet, gets more room, so that it neither holds power back until the next command
+        nor falls below what the storage takes. The room stays the same while the share changes a little.
+        """
+        if watts<=0: return 0
+        if abs(need)<=watts+1 and (need>0)==(register==DISCHARGE): return inf
+        if need>0: return watts
+        room=max(ROOM_W,watts*ROOM_SHARE)
+        before=self.sent.get(register) or 0
+        return before if watts<=before<=max(LEAST_W,watts+2*room) else max(LEAST_W,watts+room)
 
     def _lift(self,registers,look):
         """Lift limits, each once; the mark stays until they are gone (``_ended``). Those of somebody else stay."""

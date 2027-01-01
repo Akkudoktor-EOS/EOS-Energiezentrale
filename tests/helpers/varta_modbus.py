@@ -45,6 +45,11 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.charged = self.discharged = 0
         self.balance()
 
+    @property
+    def battery(self):
+        """Battery power, charging positive, as a group of storages expects it."""
+        return self.power
+
     def tick(self, seconds):
         for _ in range(round(seconds / STEP_S)):
             self.time += STEP_S

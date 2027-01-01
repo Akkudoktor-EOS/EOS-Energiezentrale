@@ -1,5 +1,6 @@
 """VARTA storages: register profile, models, limits that expire and foreign control over a local Modbus TCP emulator."""
 from contextlib import contextmanager, suppress
+from dataclasses import replace
 from datetime import timedelta
 import json
 from unittest.mock import Mock, patch
@@ -22,6 +23,7 @@ from custom_components.eos_energiezentrale.energy.sdk.failures import (
 
 from helpers.common import NOW, temporary_project_directory
 from helpers.controller import ControllerCase
+from helpers.storage_group import storage_group
 from helpers.varta_modbus import POWERS, varta
 
 DISCHARGE, CHARGE = 1074, 1075
@@ -1650,3 +1652,149 @@ def test_limits_are_asked_for_alone_when_the_storage_returns_little_at_once():
         site.server.requests.clear()
         site.cycle(HOLD)
         assert [item[1:] for item in site.server.requests][:3] == [(1065, 7), (1073, 3), (1078, 1)]
+
+
+# Groups of storages, a vehicle, and parts that fail for a while
+
+@contextmanager
+def group(directory, count=2, options=POWERS):
+    """Storages in the real controller; the pause between two requests takes no time."""
+    @contextmanager
+    def emulator(**state):
+        with varta(state) as pair:
+            yield pair
+    with patch.object(modbus_tcp, 'sleep'), storage_group(directory, emulator, plugin, count, 4000, **options) as site:
+        yield site
+
+
+@pytest.mark.parametrize('load,most', [
+    (lambda cycle: (250, 0), 0), (lambda cycle: (1100, 0), 0), (lambda cycle: (250 + 20 * cycle, 0), 0),
+    (lambda cycle: (300, 1100), 0), (lambda cycle: (300, 500), 0), (lambda cycle: (500, 6000), 0),
+    (lambda cycle: (500, 500 + 20 * cycle), 40)])
+def test_two_equal_storages_leave_no_more_to_the_grid_than_without_control(tmp_path, load, most):
+    with group(tmp_path) as site:
+        site.app.set_armed(True)
+        grid = [site.step(*load(cycle)) for cycle in range(240)]
+        assert site.app.armed and max(map(abs, grid[4:])) <= most
+
+
+@pytest.mark.parametrize('storages', [1, 2])
+@pytest.mark.parametrize('unsteady', [0, 1])
+def test_a_car_that_the_battery_supports_goes_on_charging(tmp_path, unsteady, storages):
+    with group(tmp_path, storages) as site:
+        site.site.settings(pv=True, phase_auto=False, battery_pv_start=True, battery_pv_support=True,
+                           battery_pv_min_soc=30, battery_pv_wait_s=20)
+        site.app.set_armed(True)
+        car = []
+        for cycle in range(240):
+            site.step(300 + unsteady * 30 * (cycle % 7), 1100 + unsteady * 40 * (cycle % 5))
+            car.append(site.car)
+        assert car[6:] == [1380] * 234
+
+
+@pytest.mark.parametrize('need,charge,discharge,limits', [
+    # The share is all this storage has to deliver or to take: no limit.
+    (1000, 0, 1000, [None, 0]), (300, 0, 300, [None, 0]), (-900, 900, 0, [0, None]),
+    # The plan allows less, or nothing.
+    (3000, 0, 1000, [1000, 0]), (3000, 0, 0, [0, 0]), (-3000, 0, 0, [0, 0]),
+    # A part of the surplus gets some room, and never less than the storage takes.
+    (-3000, 1500, 0, [0, 1800]), (-800, 400, 0, [0, 600]), (-200, 100, 0, [0, 500]),
+    # Support for a vehicle that does not charge yet.
+    (-800, 0, 290, [500, 0])])
+def test_the_share_of_a_group_is_no_limit_as_long_as_it_covers_the_need(need, charge, discharge, limits):
+    with controlled(SUNNY) as site:
+        assert site.driver.power_limits({}) == (4000, 4000)
+        command = BatteryCommand('limits', charge, discharge, net_demand_w=need)
+        site.run(command, 30)
+        assert site.server.limits == limits
+
+
+def test_the_limit_for_a_changing_share_of_the_surplus_stays_while_it_fits():
+    with controlled(SUNNY) as site:
+        site.driver.power_limits({})
+        for charge in (1000, 1100, 1190, 1000, 850):
+            site.run(BatteryCommand('limits', charge, 0, net_demand_w=-3 * charge), 5)
+            assert site.server.limits == [0, 1200]
+        for charge, limit in ((700, 900), (1000, 1200)):
+            site.run(BatteryCommand('limits', charge, 0, net_demand_w=-3 * charge), 10)
+            assert site.server.limits == [0, limit]
+
+
+def test_a_single_storage_keeps_exactly_to_the_powers_set_by_the_user():
+    with controlled(SUNNY) as site:
+        for need, command, limits in ((-4000, BatteryCommand('limits', 1000, 0), [0, 1000]),
+                                      (1000, BatteryCommand('limits', 0, 1500), [1500, 0])):
+            site.run(replace(command, net_demand_w=need), 30)
+            assert site.server.limits == limits
+
+
+@pytest.mark.parametrize('limits', [(900, 0), (0, 1500), (0, 0)])
+def test_limits_of_unknown_origin_are_neither_renewed_nor_taken_for_the_values_of_the_storage(limits):
+    # E.g. after a new address, or without the file of the marks.
+    with controlled(SUNNY) as site:
+        site.run(BatteryCommand('limits', *limits), 100)
+        site.restart(False, settings={})
+        site.server.writes.clear()
+        with pytest.raises(ModbusError) as failure:
+            site.cycle(HOLD)
+        assert failure.value.reason == 'storage_not_ready' and pauses_control(failure.value)
+        assert not site.server.writes
+        site.run_looks(120)
+        site.run(HOLD, 300)
+        assert site.server.limits == [0, None] and site.server.power == 4000
+
+
+def test_limits_of_unknown_origin_that_never_end_are_from_another_control():
+    with controlled(SUNNY) as site:
+        for _ in range(6):
+            site.server.write(CHARGE, 900)
+            site.run_looks(50)
+        with pytest.raises(ModbusError) as failure:
+            site.cycle(HOLD)
+        assert failure.value.reason == 'forcible_foreign' and not site.server.writes
+
+
+@pytest.mark.parametrize('command', [BatteryCommand('limits', 4000, 1500), REST])
+@pytest.mark.parametrize('failing', [
+    {'reported': {1066: 32768}}, {'reported': {1065: 9}}, {'reported': {1071: 0}},
+    {'reported': {1073: 999}}, {'limited': False}, {'errors': {1065: 4}}, {'errors': {1065: 2}}, {'state': 5}])
+def test_a_part_that_fails_for_a_while_pauses_the_control(failing, command):
+    with controlled(SUNNY) as site:
+        site.run(command, 60)
+        former = {key: getattr(site.server, key) for key in failing}
+        site.set(**failing)
+        # Asked anew who it is.
+        site.advance(1000)
+        for _ in range(8):
+            with suppress(OSError):
+                site.look()
+            try:
+                site.driver.apply(command, {})
+            except OSError as error:
+                assert brief_device_failure(error) or pauses_control(error)
+                failure = error
+            else:
+                failure = None
+            site.advance(5)
+        # A battery that only has to stop goes on without its power or state.
+        assert failure is None and command is REST or pauses_control(failure)
+        site.set(**former)
+        site.run(command, 200)
+        assert site.server.limits[0] == command.discharge_w
+
+
+def test_a_part_that_fails_does_not_switch_control_off(tmp_path):
+    with group(tmp_path, 1) as site:
+        site.app.set_armed(True)
+        site.step(1100, 0)
+        for reported in ({1066: 32768}, {1068: 200}, {1071: 0}, {1078: 32768}):
+            site.servers[0].reported = reported
+            for _ in range(60):
+                try:
+                    site.step(1100, 0)
+                except (OSError, ValueError) as error:
+                    assert site.app.retry_command(error, site.monotonic) or pauses_control(error)
+            site.servers[0].reported = {}
+            for _ in range(10):
+                site.step(1100, 0)
+            assert site.app.armed
