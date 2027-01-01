@@ -78,14 +78,17 @@ höchstens 120 Sekunden:
 - Fehlt eine einzelne Quelle, folgt sie aus dem gemessenen Hausverbrauch und den
   übrigen Quellen.
 
-Ausnahme: Meldet eine schaltbare Steckdose „aus“ und fehlt ihr aktueller Leistungswert,
-zählt sie mit 0 W. Das gilt nicht als Schätzung; die Regelung verwendet diesen Wert nicht.
-
 Die Auswertung verbucht diese Werte als geschätzt (`≈`). Übersicht und lokaler
 Verlauf zeigen nur Werte aus frischen Messungen; geschätzte Hausverbräuche
 erscheinen dort nicht. „Unbekannt“ bleibt nur, wenn mehrere Quellen länger als
 120 Sekunden fehlen und deshalb keine Bilanz möglich ist. Die Regelung verwendet
 weiterhin nur gemessene Werte.
+
+Ausnahme: Meldet der Schalter einer [schaltbaren Steckdose](../PLUGINS.md#schaltbare-steckdose-einaus-fester-ladestrom)
+„aus“ und fehlt ihr aktueller Leistungswert, zählt sie mit 0 W. Das gilt nicht als
+Schätzung: Übersicht und Verlauf zeigen diesen Wert und den daraus berechneten
+Hausverbrauch ohne `≈`. Die Regelung verwendet die 0 W nicht und schaltet die Steckdose
+ohne aktuellen Messwert nicht ein.
 
 Für Gerätegruppen folgen die Einzelwerte jedes Geräts (z. B. PV, Netz,
 Hausverbrauch, Speicher-SoC, Lade- und Entladeleistung), bei mehreren Fahrzeugen
