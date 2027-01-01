@@ -194,10 +194,13 @@ kein Sofortschutz: In einem Test mit Venus OS 3.87 dauerte es 13 bis 20 Sekunden
 
 ### Auffrischen des flüchtigen Sollwerts
 
-Ab Venus OS 3.50 schreibt das Plugin einen Sollwert ungleich 0 W in 2716/2717 bei jedem Regelbefehl
+Ab Venus OS 3.50 schreibt das Plugin den Sollwert in 2716/2717 bei jedem Regelbefehl
 erneut, auch wenn er gleich bleibt. Der GX verwirft den flüchtigen Sollwert sonst: Mit Venus OS 3.87
 verfiel er in einer Messung jedes Mal 300 Sekunden nach dem letzten Schreiben, das Register liefert dann 0.
-Das Register ist flüchtig, der Flash-Speicher wird durch das Wiederholen nicht belastet. Der Sollwert 0 W und das dauerhaft gespeicherte Register 2700 werden nicht wiederholt.
+Dann gilt der dauerhaft gespeicherte Sollwert aus Register 2700. Das betrifft auch den Sollwert 0 W: Er ist
+ein eigener Wert und verfällt ebenso, am Register ist das aber nicht zu erkennen. Steht in 2700 noch ein hoher
+Wert, könnte der Akku sonst ungewollt aus dem Netz laden. 2716/2717 sind flüchtig, der Flash-Speicher wird
+durch das Wiederholen nicht belastet. Register 2700 wird nicht wiederholt.
 
 ### Grenzfälle beim Netzladen
 
@@ -234,8 +237,9 @@ gerade erhöhte Ladegrenze.
 Die Register 2704 und 2705 schreibt das Plugin nur, wenn sich der Wert ändert. Der Ladestrom
 folgt der Leistung aus dem Plan und kleineren Werten sofort; steigt er nur, weil die
 Batteriespannung sinkt, erst ab 2 A oder 5 %. Eine Spannung an einer Rundungsgrenze löst so
-nicht in jedem Zyklus einen Schreibzugriff aus. Ob das GX diese Werte dauerhaft speichert, ist
-nicht belegt.
+nicht in jedem Zyklus einen Schreibzugriff aus. Das GX speichert beide Werte dauerhaft: Nach
+Victrons Quelltext gehören sie wie 2700 zu den Einstellungen (`com.victronenergy.settings`), deren
+Datei nach jeder Wertänderung neu geschrieben wird.
 
 Die verwendeten Leistungs-Messregister sind 16 Bit: Akkuleistung und Netzleistung
 je Phase müssen strikt zwischen −32768 und 32766 W liegen; PV/Verbrauch je Phase
@@ -424,11 +428,13 @@ power of household appliances about to start. The charge current in register 270
 on the charging power. The GX measures the grid connection itself, so changes of the house load
 need no new value. If the import would exceed the setpoint, the GX lowers the charge. This is
 not an instant protection: in a test with Venus OS 3.87 it took 13 to 20 seconds. From Venus OS
-3.50 on, a setpoint other than 0 W is written to 2716/2717 again with every control command, even if
+3.50 on, the setpoint is written to 2716/2717 again with every control command, even if
 unchanged. Otherwise the GX drops it: in a measurement with Venus OS 3.87 it expired 300 seconds after
-the last write every time, and the register then reads 0. The register is volatile, so repeating the
-value does not wear the flash. 0 W and the persistent register
-2700 are not repeated. Before Venus
+the last write every time, and the register then reads 0. The setpoint stored in register 2700 applies
+then. This includes a setpoint of 0 W: it is a value of its own and expires as well, but the register
+does not show it. With a high value left in 2700 the battery could otherwise charge from the grid
+unintentionally. 2716/2717 are volatile, so repeating the value does not wear the flash. The persistent
+register 2700 is not repeated. Before Venus
 OS 3.50 register 2700 holds at most 32767 W; a higher permitted import is limited to that. If the
 battery cannot charge (full, or too little power for 1 A), the setpoint stays at 0 W while the
 house imports. In a storage group the calculated setpoint still applies, as several storages with

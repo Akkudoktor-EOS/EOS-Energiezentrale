@@ -98,8 +98,8 @@ def test_beta_revision_word_does_not_change_the_major_minor_control_threshold():
 
 
 def renewed(server,setpoint):
-    """The writes of a repeated command: only a volatile setpoint other than 0 is written again."""
-    if server.registers[834]<0x0350 or not setpoint:return []
+    """The writes of a repeated command: only the volatile setpoint, also 0, since an expired one reads 0 too."""
+    if server.registers[834]<0x0350:return []
     raw=setpoint&0xffffffff
     return [(2716,[raw>>16,raw&65535])]
 
@@ -146,6 +146,7 @@ def test_blocked_discharge_holds_a_zero_setpoint_while_the_load_changes(mode,dis
         for grid in (300,1450,45):
             server.registers[820]=grid
             driver.apply(command(mode,5000,discharge),{})
+            before+=renewed(server,0)
         assert server.writes==before
 
 
