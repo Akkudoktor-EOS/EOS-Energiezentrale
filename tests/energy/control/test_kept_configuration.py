@@ -1,11 +1,13 @@
 """The EOS configuration is kept: only the vehicle goal and its state of charge are sent, on request."""
 from dataclasses import replace
 from datetime import timedelta
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import pytest
 
+from custom_components.eos_energiezentrale.energy.adapters.eos_api import EOS
 from custom_components.eos_energiezentrale.energy.control.settings import daily_settings
+from custom_components.eos_energiezentrale.energy.eos.measurements import MeasurementSync, device_samples
 from custom_components.eos_energiezentrale.energy.views.status import view_state
 from helpers.common import NOW
 from helpers.controller import case, reading  # noqa: F401 (fixture)
@@ -51,6 +53,15 @@ def test_the_goal_and_only_the_vehicle_soc_are_sent(case):
     case.box.charge.assert_called()
     assert view['eos_planning'] == 'keep' and view['errors'] == {} and view['vehicle_planning'] is None
     assert 'eos_configuration_kept' in codes(view)
+
+
+@pytest.mark.parametrize(('goals', 'sent'), ((True, True), (False, None)))
+def test_the_real_client_lets_the_vehicle_soc_through_only_with_the_goal_option(goals, sent):
+    eos = EOS('http://eos:8503', external=True, vehicle_goals=goals)
+    with patch('custom_components.eos_energiezentrale.energy.adapters.eos_api.request', return_value=['ev1-soc-factor']) as request:
+        assert MeasurementSync().sync(eos, device_samples('ev1', soc=40), NOW, 0) is sent
+    written = [call.kwargs['payload']['data'] for call in request.call_args_list if call.kwargs.get('method') == 'PUT']
+    assert written == ([{NOW.isoformat(): {'ev1-soc-factor': .4}}] if goals else [])
 
 
 def test_the_capacity_of_eos_is_used(case):

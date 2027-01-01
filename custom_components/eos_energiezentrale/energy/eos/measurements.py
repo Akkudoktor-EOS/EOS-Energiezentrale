@@ -82,7 +82,7 @@ class MeasurementSync:
         interval, so that a long calculation leaves no gap, and at once when it ends, because
         EOS takes them at the start of its next one.
         """
-        if getattr(eos, 'external', False) is True:
+        if getattr(eos, 'external', False) is True and getattr(eos, 'vehicle_goals', False) is not True:
             return None  # Another tool feeds this EOS.
         if self.deferred_at is not None:
             if calculating and clock - self.deferred_at < SYNC_INTERVAL_S:
