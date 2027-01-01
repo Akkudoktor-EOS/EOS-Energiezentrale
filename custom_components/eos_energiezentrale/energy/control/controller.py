@@ -220,7 +220,7 @@ class Controller:
         self.cycle_at = self.cycle_started = None
         # Powers behind the factors of the native plan, see planned_powers.
         self.eos_powers = {}
-        # Slots of the same plan that charge the storage and the begin of its run, see storage_maximum.
+        # Slots of the same plan that charge or keep the storage and the begin of its run, see storage_maximum.
         self.eos_charge_slots = {'plan': None, 'started': None, 'slots': []}
         # The maximum SoC EOS has confirmed and since when, without a gap.
         self.confirmed_maximum = (None, None)
@@ -1028,11 +1028,13 @@ class Controller:
             return held[0]
         if solution['started'] is None or solution['started'] < confirmed:
             return maximum
-        ends = [end for start, end, soc in solution['slots']
-                if start <= now < end and soc > maximum + FULL_CHARGE_MARGIN]
+        # EOS holds a full charge, also one with a target below 100 %, by ordering to charge on.
+        slots = [(start, end, soc) for start, end, soc, sure in solution['slots']
+                 if sure or order.mode == 'FORCED_CHARGE']
+        ends = [end for start, end, soc in slots if start <= now < end and soc > maximum + FULL_CHARGE_MARGIN]
         if not ends:
             return maximum
-        raised = max(soc for _, end, soc in solution['slots'] if end > now)
+        raised = max(soc for _, end, soc in slots if end > now)
         self.full_charge = (raised, min(ends), now)
         return raised
 

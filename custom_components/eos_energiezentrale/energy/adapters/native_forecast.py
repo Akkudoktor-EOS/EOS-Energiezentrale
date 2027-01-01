@@ -65,10 +65,12 @@ def planned_charge_w(solution, resource):
 
 
 def full_charge_slots(solution, resource):
-    """(start, end, SoC in % at the end) of the slots that charge the storage, or keep it full.
+    """(start, end, SoC in % at the end, sure) of the slots that charge the storage or keep its SoC.
 
     EOS lifts the maximum SoC only for a periodic full charge that is due; a planned SoC above
-    the configured maximum is therefore such a charge.
+    the configured maximum is therefore such a charge. ``sure`` is False where a SoC below
+    FULL_SOC is only kept: a full charge with a lower target is held so, but a storage that merely
+    rests above the maximum looks the same.
     """
     native = solution.get('native') if is_native(solution) else None
     seconds = number(native.get('interval_seconds')) if isinstance(native, dict) else None
@@ -77,8 +79,8 @@ def full_charge_slots(solution, resource):
     planned, step, slots = frame(solution, 'solution'), timedelta(seconds=seconds), []
     for start in sorted(planned):
         before, after = (percent(planned.get(when, {}).get(f'{resource}_soc_factor')) for when in (start, start + step))
-        if before is not None and after is not None and (after > before + .1 or after >= FULL_SOC):
-            slots.append((start, start + step, after))
+        if before is not None and after is not None and (after >= before - .1 or after >= FULL_SOC):
+            slots.append((start, start + step, after, after > before + .1 or after >= FULL_SOC))
     return slots
 
 

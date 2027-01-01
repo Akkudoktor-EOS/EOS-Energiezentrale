@@ -56,7 +56,19 @@ def test_a_full_storage_is_kept_full_while_eos_holds_it(case):
     assert (command.charge_w, command.max_soc) == (4760, 100)
 
 
+@pytest.mark.parametrize('target, now_soc', [(95, 94), (98, 97)])
+def test_a_full_charge_with_a_lower_target_is_held_too(case, target, now_soc):
+    """EOS keeps charging until the full charge is reported as done (full_charge_completion)."""
+    command = cycle(case, target, target, target, now_soc=now_soc)
+    assert (command.mode, command.charge_w, command.max_soc) == ('grid_charge', 4760, target)
+    assert cycle(case, target, target, target, now_soc=target).charge_w == 0
+
+
 @pytest.mark.parametrize('soc, values', [
+    ((95, 95, 95), {'mode': 'NON_EXPORT'}),                          # only resting above the maximum
+    ((95, 95, 95), {'mode': 'SELF_CONSUMPTION'}),
+    ((95, 95, 95), {'confirmed': False}),                            # held, but EOS may not know the maximum
+    ((90, 90, 90), {}),                                              # held at the maximum
     ((85, 90, 90), {}),                                              # an ordinary plan
     ((90, 90, 95, 100), {}),                                         # the full charge starts in a later slot
     ((97, 93, 90), {}),                                              # discharging after a full charge
