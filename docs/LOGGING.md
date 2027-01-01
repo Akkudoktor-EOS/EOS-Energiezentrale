@@ -274,7 +274,8 @@ Genauso pausiert die Steuerung, wenn ein Victron GX keine ESS-Regelung (`hub4`) 
 z. B. mit Multi RS oder kurz nach einem Neustart des GX. `control_resume` erscheint dann
 sofort, mit `details.reason` `ess_service_missing` und eigenem Hinweistext; nach 30 Minuten
 nennt `runtime` denselben Grund. Ebenso mit `storage_not_ready`, wenn ein VARTA-Speicher startet, eine
-Störung meldet, im Service oder im Inselbetrieb ist, und mit `limit_not_returnable`, wenn ein
+Störung meldet, im Service oder im Inselbetrieb ist oder noch Grenzen unbekannter Herkunft zeigt, die von
+selbst ablaufen, und mit `limit_not_returnable`, wenn ein
 Sungrow-Wechselrichter zurzeit weder seine eigene Lade- oder Entladegrenze annimmt noch die
 Leistung, die der Akku gerade zulässt, oder wenn der Akku keine nennt.
 
@@ -645,7 +646,8 @@ Control pauses in the same way if a Victron GX offers no ESS control (`hub4`), e
 Multi RS or shortly after a restart of the GX. `control_resume` then appears at once, with
 `details.reason` `ess_service_missing` and its own notice text; after 30 minutes `runtime`
 names the same cause. The same happens with `storage_not_ready` if a VARTA storage is starting, reports a
-fault, is being serviced or supplies the house without the grid, and with `limit_not_returnable` if a
+fault, is being serviced, supplies the house without the grid or still shows limits of unknown origin that
+end on their own, and with `limit_not_returnable` if a
 Sungrow inverter accepts neither its own charge or discharge limit at the moment nor the power the battery
 allows right now, or if the battery reports none.
 

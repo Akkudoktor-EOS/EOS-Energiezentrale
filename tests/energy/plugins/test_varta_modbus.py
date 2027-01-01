@@ -21,10 +21,10 @@ from custom_components.eos_energiezentrale.energy.sdk.failures import (
     DeviceReadError, GridChargeUnavailable, PluginParameterError, brief_device_failure, pauses_control,
 )
 
-from helpers.common import NOW, temporary_project_directory
+from helpers.common import NOW, instruction, temporary_project_directory
 from helpers.controller import ControllerCase
 from helpers.storage_group import storage_group
-from helpers.varta_modbus import POWERS, varta
+from helpers.varta_modbus import POWERS, STEP_S, varta
 
 DISCHARGE, CHARGE = 1074, 1075
 FREE, HOLD = BatteryCommand('limits', 4000, 4000), BatteryCommand('block_discharge', 4000, 0)
@@ -505,11 +505,10 @@ def test_a_failed_read_does_not_end_the_limit(way):
         assert site.server.discharged < 1
 
 
-@pytest.mark.parametrize('register', [1065, DISCHARGE])
-def test_a_request_refused_for_a_moment_is_repeated_and_one_refused_for_long_ends_control(register):
+def test_a_limit_refused_for_a_moment_is_repeated_and_one_refused_for_long_ends_control():
     with controlled() as site:
         site.cycle(FREE)
-        site.server.errors[register] = 4
+        site.server.errors[DISCHARGE] = 4
         for _ in range(0, plugin.DOUBT_S, 5):
             with pytest.raises(DeviceReadError):
                 site.driver.apply(HOLD, {})
@@ -1018,9 +1017,9 @@ def test_without_a_known_state_and_battery_power_the_battery_may_only_be_stopped
         assert site.server.limits == [0, 0]
         site.cycle(REST)
         for _ in range(0, plugin.DOUBT_S, 5):
-            with pytest.raises(OSError) as failure:
+            with pytest.raises(DeviceReadError) as failure:
                 site.cycle(BatteryCommand('limits', 1000, 1000))
-        assert not brief_device_failure(failure.value) and site.server.limits == [0, 0]
+        assert pauses_control(failure.value) and site.server.limits == [0, 0]
 
 
 def test_a_storage_that_does_not_tell_its_state_is_only_stopped_and_not_limited():
@@ -1649,21 +1648,56 @@ def test_limits_are_asked_for_alone_when_the_storage_returns_little_at_once():
     with controlled({'block': 7, 'house': 3000}, pause=True) as site:
         site.run(HOLD, 300)
         assert site.server.power == 0 and not site.server.hasty
+        site.advance(5)
         site.server.requests.clear()
         site.cycle(HOLD)
         assert [item[1:] for item in site.server.requests][:3] == [(1065, 7), (1073, 3), (1078, 1)]
+
+
+def test_a_refusal_from_before_a_release_does_not_count_afterwards():
+    with controlled() as site:
+        site.run(BatteryCommand('limits', 4000, 1500), 30)
+        for _ in range(2):
+            site.server.errors[DISCHARGE] = 4
+            with pytest.raises(DeviceReadError):
+                site.driver.apply(HOLD, {})
+            site.server.errors.clear()
+            site.driver.release({})
+            site.advance(100)
+            site.look()
+
+
+def test_a_release_repeated_because_of_a_foreign_limit_does_not_keep_that_limit_alive():
+    with controlled() as site:
+        site.run(BatteryCommand('limits', 2000, 1500), 200)
+        # It goes on showing its former charging limit, and somebody else stops the discharging.
+        site.server.reported = {CHARGE: 2000}
+        site.server.write(DISCHARGE, 0)
+        site.run_looks(10)
+        site.server.writes.clear()
+        for _ in range(30):
+            with suppress(ModbusError):
+                site.driver.release({})
+            site.advance(5)
+        assert len(site.server.writes) <= 2 and site.server.limits[0] is None
 
 
 # Groups of storages, a vehicle, and parts that fail for a while
 
 @contextmanager
 def group(directory, count=2, options=POWERS):
-    """Storages in the real controller; the pause between two requests takes no time."""
+    """Storages in the real controller; the pause between two requests takes its time."""
     @contextmanager
     def emulator(**state):
         with varta(state) as pair:
             yield pair
-    with patch.object(modbus_tcp, 'sleep'), storage_group(directory, emulator, plugin, count, 4000, **options) as site:
+    def wait(seconds):
+        site.monotonic += -(-seconds // STEP_S) * STEP_S
+        for server in site.servers:
+            server.tick(-(-seconds // STEP_S) * STEP_S)
+    with storage_group(directory, emulator, plugin, count, 4000, **options) as site, \
+            patch.object(modbus_tcp, 'monotonic', side_effect=lambda: site.monotonic), \
+            patch.object(modbus_tcp, 'sleep', side_effect=wait):
         yield site
 
 
@@ -1676,6 +1710,13 @@ def test_two_equal_storages_leave_no_more_to_the_grid_than_without_control(tmp_p
         site.app.set_armed(True)
         grid = [site.step(*load(cycle)) for cycle in range(240)]
         assert site.app.armed and max(map(abs, grid[4:])) <= most
+
+
+def test_a_change_of_direction_costs_a_group_at_most_one_cycle(tmp_path):
+    with group(tmp_path) as site:
+        site.app.set_armed(True)
+        grid = [site.step((300, 2500)[cycle // 5 % 2], 1500) for cycle in range(100)]
+        assert site.app.armed and not any(power for cycle, power in enumerate(grid) if cycle > 4 and cycle % 5)
 
 
 @pytest.mark.parametrize('storages', [1, 2])
@@ -1692,15 +1733,41 @@ def test_a_car_that_the_battery_supports_goes_on_charging(tmp_path, unsteady, st
         assert car[6:] == [1380] * 234
 
 
+def test_a_storage_that_refuses_to_support_the_car_ends_only_that_support(tmp_path):
+    with group(tmp_path, 1) as site:
+        site.site.settings(pv=True, phase_auto=False, battery_pv_start=True, battery_pv_support=True,
+                           battery_pv_min_soc=30, battery_pv_wait_s=20)
+
+        def plan(now, *_, **__):
+            when = now - timedelta(minutes=5)
+            return {'generated_at': now.isoformat(), 'instructions': [instruction(when), {
+                **instruction(when, 'IDLE', 0), 'resource_id': site.site.options['vehicle_resource']}]}
+        site.site.plan = plan
+        site.app.set_armed(True)
+        car = []
+        for cycle in range(260):
+            # For some minutes it takes the lower limit, but not a higher one.
+            site.servers[0].errors = {DISCHARGE: 4} if 2 < cycle < 60 else {}
+            try:
+                site.step(300, 1100)
+            except (OSError, ValueError) as error:
+                assert site.app.retry_command(error, site.monotonic)
+            car.append(site.car)
+        # The next attempt follows after 15 minutes.
+        assert site.app.armed and not any(car[:180]) and car[-20:] == [1380] * 20
+
+
 @pytest.mark.parametrize('need,charge,discharge,limits', [
     # The share is all this storage has to deliver or to take: no limit.
-    (1000, 0, 1000, [None, 0]), (300, 0, 300, [None, 0]), (-900, 900, 0, [0, None]),
+    (1000, 0, 1000, [None, 0]), (300.4, 0, 300, [None, 0]), (-900, 900, 0, [0, None]),
     # The plan allows less, or nothing.
     (3000, 0, 1000, [1000, 0]), (3000, 0, 0, [0, 0]), (-3000, 0, 0, [0, 0]),
     # A part of the surplus gets some room, and never less than the storage takes.
     (-3000, 1500, 0, [0, 1800]), (-800, 400, 0, [0, 600]), (-200, 100, 0, [0, 500]),
     # Support for a vehicle that does not charge yet.
-    (-800, 0, 290, [500, 0])])
+    (-800, 0, 290, [500, 0]), (-200, 0, 300, [500, 0]),
+    # A command that names no need, e.g. while the charge is held.
+    (None, 4000, 0, [0, None]), (None, 1500, 0, [0, 1500])])
 def test_the_share_of_a_group_is_no_limit_as_long_as_it_covers_the_need(need, charge, discharge, limits):
     with controlled(SUNNY) as site:
         assert site.driver.power_limits({}) == (4000, 4000)
@@ -1715,7 +1782,7 @@ def test_the_limit_for_a_changing_share_of_the_surplus_stays_while_it_fits():
         for charge in (1000, 1100, 1190, 1000, 850):
             site.run(BatteryCommand('limits', charge, 0, net_demand_w=-3 * charge), 5)
             assert site.server.limits == [0, 1200]
-        for charge, limit in ((700, 900), (1000, 1200)):
+        for charge, limit in ((700, 900), (1000, 1200), (0, 0)):
             site.run(BatteryCommand('limits', charge, 0, net_demand_w=-3 * charge), 10)
             assert site.server.limits == [0, limit]
 
@@ -1728,7 +1795,7 @@ def test_a_single_storage_keeps_exactly_to_the_powers_set_by_the_user():
             assert site.server.limits == limits
 
 
-@pytest.mark.parametrize('limits', [(900, 0), (0, 1500), (0, 0)])
+@pytest.mark.parametrize('limits', [(900, 0), (0, 1500), (0, 0), (900, 4000)])
 def test_limits_of_unknown_origin_are_neither_renewed_nor_taken_for_the_values_of_the_storage(limits):
     # E.g. after a new address, or without the file of the marks.
     with controlled(SUNNY) as site:
@@ -1742,6 +1809,28 @@ def test_limits_of_unknown_origin_are_neither_renewed_nor_taken_for_the_values_o
         site.run_looks(120)
         site.run(HOLD, 300)
         assert site.server.limits == [0, None] and site.server.power == 4000
+
+
+@pytest.mark.parametrize('before', [[], [HOLD, FREE]])
+def test_without_a_limit_that_counts_down_control_begins_at_once_also_without_a_mark(before):
+    with controlled(SUNNY) as site:
+        for command in before:
+            site.run(command, 10)
+        site.server.reported = {} if before else {CHARGE: 0}
+        site.restart(False, settings={})
+        site.cycle(HOLD)
+        assert site.server.limits[0] == 0
+
+
+def test_limits_of_unknown_origin_that_are_shown_late_are_not_renewed_either():
+    with controlled({'delay': 40, **SUNNY}) as site:
+        site.cycle(REST)
+        site.restart(False, settings={})
+        site.run(FREE, 60)
+        site.server.writes.clear()
+        with pytest.raises(ModbusError) as failure:
+            site.cycle(HOLD)
+        assert failure.value.reason == 'storage_not_ready' and not site.server.writes
 
 
 def test_limits_of_unknown_origin_that_never_end_are_from_another_control():
@@ -1764,6 +1853,7 @@ def test_a_part_that_fails_for_a_while_pauses_the_control(failing, command):
         former = {key: getattr(site.server, key) for key in failing}
         site.set(**failing)
         # Asked anew who it is.
+        site.driver.client.close()
         site.advance(1000)
         for _ in range(8):
             with suppress(OSError):
@@ -1781,6 +1871,39 @@ def test_a_part_that_fails_for_a_while_pauses_the_control(failing, command):
         site.set(**former)
         site.run(command, 200)
         assert site.server.limits[0] == command.discharge_w
+
+
+def test_a_storage_that_is_only_read_and_refuses_that_for_a_while_pauses_the_control_of_others():
+    with varta() as (driver, server):
+        driver.read({}, NOW)
+        server.errors[1065] = 4
+        driver.connection.look = None
+        with pytest.raises(DeviceReadError) as failure:
+            driver.read({}, NOW)
+        assert pauses_control(failure.value)
+
+
+def test_a_storage_that_has_never_answered_ends_control_instead_of_pausing_it():
+    with controlled() as site:
+        site.server.errors[1065] = 4
+        for _ in range(0, plugin.DOUBT_S, 5):
+            with pytest.raises(DeviceReadError):
+                site.driver.apply(HOLD, {})
+            site.advance(5)
+        with pytest.raises(ModbusError) as failure:
+            site.driver.apply(HOLD, {})
+        assert failure.value.reason == 'rejected' and not pauses_control(failure.value)
+
+
+def test_another_device_at_the_same_address_ends_control():
+    with controlled() as site:
+        site.run(HOLD, 30)
+        site.driver.client.close()
+        site.set(firmware='NO DIGITS')
+        site.advance(1000)
+        with pytest.raises(ModbusError) as failure:
+            site.driver.apply(HOLD, {})
+        assert failure.value.reason == 'device_identity'
 
 
 def test_a_part_that_fails_does_not_switch_control_off(tmp_path):

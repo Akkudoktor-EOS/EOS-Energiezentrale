@@ -1301,8 +1301,8 @@ an element und pulse neo, für das Laden nur am pulse neo. VARTA kann beides ohn
 
 - Netzwerkanschluss und feste IP-Adresse im lokalen Netz.
 - Zum Steuern muss die Firmware die beiden Register kennen. Berichtet ist das für die Firmware
-  F21000612; die älteste passende Firmware ist nicht bekannt. Fehlen sie, meldet das Plugin
-  `limits_unsupported` und schreibt nichts.
+  F21000612; die älteste passende Firmware ist nicht bekannt. Fehlen sie, schreibt das Plugin nichts und
+  schaltet die Steuerung ab (`limits_unsupported`).
 - Kein anderes System darf den Speicher steuern, zum Beispiel evcc oder eine andere Integration.
 
 | Parameter | Bedeutung |
@@ -1331,8 +1331,8 @@ Wechselrichter, ihre Leistung kommt von dort.
 
 VARTA erlaubt höchstens eine Anfrage je Sekunde, Nutzer berichten unter 1,5 s von Fehlern. Das Plugin
 hält deshalb 1,5 s Abstand. Ein Regelzyklus braucht im Normalfall eine Anfrage, beim Erneuern einer
-Grenze zwei und beim Ändern beider Grenzen drei. Bei der Freigabe, direkt nach einer Störung und beim
-Prüfen der Restzeit (siehe unten) können es mehr sein.
+Grenze zwei und beim Ändern beider Grenzen drei. Bei der Freigabe, direkt nach einer Störung, beim
+Prüfen der Restzeit (siehe unten) und beim Richtungswechsel einer Gruppe können es mehr sein.
 
 **Steuerung** (`remote_control`)
 
@@ -1349,9 +1349,10 @@ Der Speicher regelt weiter selbst auf Eigenverbrauch, das Plugin setzt nur Grenz
 
 - **Es zählt, was der Speicher anzeigt:** Er bestätigt eine Vorgabe, bevor er sie ausführt. Das Plugin
   liest deshalb beide Grenzen in jedem Regelzyklus zurück. Eine Grenze, die er nicht anzeigt, schreibt es
-  nach 15 s erneut; nach rund 90 s meldet es einen Fehler (`readback_mismatch`). Sinkt eine
+  nach 15 s erneut; nach rund 90 s schaltet es die Steuerung ab (`readback_mismatch`). Sinkt eine
   Grenze, während die andere steigt, folgt die höhere erst, wenn der Speicher die niedrigere anzeigt.
   Braucht ein Fahrzeug Leistung aus dem Akku, gilt sie erst als erlaubt, wenn der Speicher das anzeigt.
+  Bleibt das aus, endet nur diese Hilfe für 15 Minuten, die Steuerung läuft weiter.
 - **Freigabe mit Beleg:** Das Plugin merkt sich die Grenzen, auch über einen Neustart, bis der Speicher
   zeigt, dass sie weg sind. Weil er Werte verspätet anzeigen kann, gilt das frühestens 65 s nach dem
   Aufheben. Zeigt er sie dann noch, hebt es sie erneut auf, nach drei Versuchen mit einem Hinweis
@@ -1359,7 +1360,15 @@ Der Speicher regelt weiter selbst auf Eigenverbrauch, das Plugin setzt nur Grenz
   hebt die erste Freigabe die Grenzen auch dann auf, wenn der Speicher keine anzeigt.
 - **Kleine Grenzen werden zu 0:** Der Speicher nimmt nur 0 oder mindestens 500 W an. Eine Grenze
   zwischen 1 und 499 W setzt das Plugin auf 0. Der Speicher ruht dann in dieser Richtung, statt mehr zu
-  leisten als erlaubt.
+  leisten als erlaubt. Ausnahme ist der Anteil in einer Gruppe (nächster Punkt).
+- **Mehrere Speicher als Gruppe:** Jeder bekommt in jedem Regelzyklus einen Anteil. Deckt er den ganzen
+  Bedarf des Hauses oder den ganzen PV-Überschuss, setzt das Plugin in dieser Richtung keine Grenze. Sonst
+  würde sie jede Änderung bis zum nächsten Regelzyklus ans Netz geben. Teilen sich die Speicher einen
+  PV-Überschuss oder die Hilfe für ein Auto, bekommt jeder 20 % mehr Spielraum, mindestens 200 W, und
+  insgesamt mindestens 500 W. Begrenzt der Plan das Laden der Gruppe, kann sie ihn um so viel überschreiten,
+  aber nur mit PV. Steigt der Bedarf oder der Überschuss, kann sie eine Grenze des Plans bis zum nächsten
+  Regelzyklus überschreiten. Wechselt das Haus zwischen Bezug und Überschuss, geht ein Regelzyklus verloren:
+  Die Gruppe sperrt immer die andere Richtung.
 - **Bei einem Ausfall endet die Steuerung von selbst:** Jede Vorgabe gilt 120 s. Kommt keine neue, hebt
   der Speicher die Grenzen selbst auf. Das Plugin erneuert jede Grenze etwa alle 40 s. Es prüft, ob die
   Restzeit wirklich sinkt: Sieht es das 150 s lang nicht, schaltet es die Steuerung ab
@@ -1374,17 +1383,27 @@ Der Speicher regelt weiter selbst auf Eigenverbrauch, das Plugin setzt nur Grenz
   schaltet es die Steuerung ab (`forcible_foreign`). Diese Grenze überschreibt es auch bei der Freigabe
   nicht. In den ersten gut 3 Minuten nach einem Neustart prüft es das noch nicht, weil dann eigene
   Vorgaben von vorher ablaufen.
+- **Grenzen ohne Merkzettel:** Zeigt der Speicher beim ersten Befehl eine Grenze, die noch abläuft, und ist
+  dazu nichts gemerkt, pausiert die Steuerung (`storage_not_ready`), zum Beispiel nach einer neuen
+  IP-Adresse oder dem Verlust von `held_limits.json`. Die Grenze kann vom Plugin selbst stammen. Es
+  übernimmt sie nicht als Einstellung des Speichers und schreibt nichts, denn das würde sie verlängern.
+  Am Gerät ist nichts zu ändern: Nach höchstens 120 s ist sie weg, und die Steuerung läuft von selbst
+  weiter. Bleibt sie, steuert etwas anderes den Speicher.
 - Startet der Speicher, meldet er eine Störung, ist er im Service oder im Inselbetrieb, pausiert die
   Steuerung (`storage_not_ready`). Nur eine Freigabe schreibt das Plugin auch dann.
 - Fehlt die Akkuleistung oder nennt der Speicher einen unbekannten Zustand, sperrt das Plugin höchstens
-  noch Laden oder Entladen. Alles andere schreibt es nicht und schaltet die Steuerung nach 20 s ab
-  (`telemetry_missing`). Solange der Speicher seine Größe nicht nennt, schreibt es gar nichts.
-- Lehnt der Speicher eine niedrigere Grenze oder das Lesen ab, versucht es das Plugin mit dem nächsten
-  Befehl erneut und schaltet die Steuerung nach 20 s ab. Bei einer Grenze gilt das nur, wenn die
-  Akkuleistung fehlt oder mehr als 300 W darüber liegt: Ein voller Speicher zum Beispiel lädt ohnehin
-  nicht. Die andere Grenze schreibt das Plugin trotzdem. Lehnt er eine höhere Grenze ab, bleibt die
-  niedrigere in Kraft, und das Plugin versucht es mit jedem Befehl erneut. Braucht ein Fahrzeug die
-  höhere, startet dessen Laden nicht.
+  noch Laden oder Entladen, alles andere schreibt es nicht. Solange der Speicher seine Größe nicht nennt,
+  schreibt es gar nichts.
+- **Kurzer Ausfall eines Werts:** Fehlen Akkuleistung oder Zustand, oder liefert der Speicher Größe,
+  Grenzen oder Restzeit nicht mehr, obwohl er sie schon genannt hat, pausiert die Steuerung nach 30 s.
+  Dasselbe gilt, wenn er das Lesen plötzlich ablehnt. Sie prüft dann bis zu 30 Minuten lang jede Minute
+  erneut und schaltet sich erst danach ab. Hat er Größe oder Grenzen noch nie genannt, schaltet sie sich
+  nach 20 s ab (`telemetry_missing`, `limits_unsupported`).
+- Lehnt der Speicher eine niedrigere Grenze ab, versucht es das Plugin mit dem nächsten Befehl erneut und
+  schaltet die Steuerung nach 20 s ab. Das gilt nur, wenn die Akkuleistung fehlt oder mehr als 300 W
+  darüber liegt: Ein voller Speicher zum Beispiel lädt ohnehin nicht. Die andere Grenze schreibt das Plugin
+  trotzdem. Lehnt er eine höhere Grenze ab, bleibt die niedrigere in Kraft, und das Plugin versucht es mit
+  jedem Befehl erneut. Braucht ein Fahrzeug die höhere, pausiert nur dessen Laden für 15 Minuten.
 
 Netzladen, Entladen ins Netz und eine Einspeisesperre bietet das Plugin nicht an.
 

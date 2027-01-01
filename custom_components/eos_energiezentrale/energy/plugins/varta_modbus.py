@@ -21,7 +21,7 @@ from math import inf
 from time import monotonic
 from typing import NamedTuple
 
-from ._transport.modbus_device import ModbusReadError, ILLEGAL_ADDRESS, ModbusDevice, connection_fields, refused
+from ._transport.modbus_device import ILLEGAL_ADDRESS, ModbusDevice, ModbusReadError, connection_fields, refused
 from ._transport.modbus_tcp import ModbusError, register_value
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, DeviceReadError, GridChargeUnavailable,
@@ -102,8 +102,6 @@ class VartaConnection(ModbusDevice):
         self.layout=0
         # True for the capacity of a home storage, None as long as it has not told any.
         self.home=None
-        # Registers not every storage has, but this one.
-        self.present=set()
 
     def identify(self):
         self.version=self.model=self.look=self.home=None
@@ -127,15 +125,6 @@ class VartaConnection(ModbusDevice):
         if any(abs(exponent)>6 for exponent in self.exponents.values()):
             self.fail('identity',POWER+EXPONENT,'Expected a VARTA home storage','device_identity')
         self.model='pulse neo'
-
-    def optional(self,read,address,count,stage):
-        words=super().optional(read,address,count,stage)
-        if words is not None: self.present.add(address)
-        elif address in self.present and stage!='power_limits':
-            # It has not become another model: it does not answer for the moment.
-            self.absent.discard(address)
-            self.unread(stage,address,count)
-        return words
 
     def missing(self,stage,address,message):
         """Fail because of a value that may come back: control tries again, then pauses, as without any answer."""
@@ -168,7 +157,8 @@ class VartaConnection(ModbusDevice):
             # A flex storage has the same registers, but other limits.
             self.fail('capacity',CAPACITY,'Expected a VARTA home storage','device_identity')
         grid=self._scaled(GRID,data) if self.grid else None
-        known=COUNTDOWN in data
+        # Values that make no sense are no limits, not even of somebody else.
+        known=COUNTDOWN in data and data[COUNTDOWN]<=EXPIRY_S and signed(data[DISCHARGE])<=0
         self.look=Look(monotonic(),data[STATE],bounded(self._scaled(POWER,data),-HOME_WH,HOME_WH),
                        bounded(data[SOC],0,100),capacity,data[COUNTDOWN] if known else None,
                        {DISCHARGE:-signed(data[DISCHARGE]),CHARGE:data[CHARGE]} if known else {},
@@ -223,6 +213,7 @@ class VartaModbus(BatteryDriver):
         self.unclear=False
         # It has shown its limits before; it belongs to a group, which asks for the highest powers before it shares.
         self.limited=self.shared=False
+        self.answered=False
         self.started_at=None
         # When the storage may have taken the last value of all, and when its countdown was last seen to fall (at
         # first: when the limits began); the countdown shown last, and the commands that looked again since.
@@ -264,14 +255,15 @@ class VartaModbus(BatteryDriver):
 
     def _ask(self):
         look=self._answered(self.connection.telemetry)
+        self.answered=True
         self._watch(look)
         return look
 
     def _answered(self,ask):
-        """A storage that has shown everything before and refuses a question now may answer again."""
+        """A storage that has answered before and refuses a question now may answer again."""
         try: return ask()
         except ModbusError as error:
-            if not self.limited or not refused(error): raise
+            if not self.answered or not refused(error): raise
             raise ModbusReadError(str(error),reason='invalid_response') from error
 
     def _read(self,states,now):
@@ -431,10 +423,12 @@ class VartaModbus(BatteryDriver):
             connection.fail('model',TABLE,'This model can only be read','control_unsupported')
         if look.state in NOT_READY and not release:
             connection.fail('storage_state',STATE,'The storage is not ready','storage_not_ready')
+        if self._lasts('unknown',connection.home is None and not self.limited,now)>=DOUBT_S:
+            connection.fail('capacity',CAPACITY,'The storage does not tell its capacity','telemetry_missing')
         if connection.home is None: connection.missing('capacity',CAPACITY,'The storage does not tell its capacity')
         if len(self.foreign)>=FOREIGN_LOOKS and not release:
             connection.fail('power_limits',DISCHARGE,'Somebody else limits the battery','forcible_foreign',2)
-        doubt=look.countdown is None or look.countdown>EXPIRY_S or look.limits[DISCHARGE]<0
+        doubt=look.countdown is None
         if self._lasts('doubt',doubt and not self.limited,now)>=DOUBT_S:
             connection.fail('power_limits',COUNTDOWN,'The storage does not show its limits','limits_unsupported',3)
         if doubt:
@@ -496,9 +490,9 @@ class VartaModbus(BatteryDriver):
         now=monotonic()
         if not self.sent:
             self.fell_at,self.looks=now,0
-            # Without its own values nor a mark, e.g. after a new address, they may be from this plugin. A write would
-            # renew them, so they have to end first.
-            if look.countdown and not self.idle and any(watts!=inf for watts in wanted.values()) and not all(
+            # Limits nobody remembers, e.g. after a new address, may be from this plugin. A write would renew them, so
+            # they have to end first.
+            if look.countdown and any(watts!=inf for watts in wanted.values()) and not all(
                     self._free(register,watts) for register,watts in look.limits.items()):
                 self.connection.fail('power_limits',COUNTDOWN,'Limits of unknown origin have not ended yet',
                                      'storage_not_ready',3)
@@ -584,7 +578,8 @@ class VartaModbus(BatteryDriver):
         """Lift limits, each once; the mark stays until they are gone (``_ended``). Those of somebody else stay."""
         foreign=[register for register in registers if self._foreign(register,look.limits[register],look.at)]
         for register in registers:
-            if register not in foreign: self._send(register,inf)
+            # Next to a limit of somebody else only once: each write would keep that one alive as well.
+            if register not in foreign and not (foreign and self.sent.get(register)==inf): self._send(register,inf)
         if foreign:
             self.connection.fail('power_limits',foreign[0],'Somebody else limits the battery','forcible_foreign')
 
