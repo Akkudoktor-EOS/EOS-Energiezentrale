@@ -118,8 +118,24 @@ bezieht das Haus Strom, ist der Netzsollwert **0 W**. Die Entladegrenze 0 wird v
 geschrieben und bestätigt; sie verhindert das Entladen. Der aktuelle Bedarf des Hauses eignet
 sich hier nicht als Sollwert: Sinkt die Last, könnte der Victron die Differenz bis zum nächsten
 Befehl aus dem Netz in den Speicher laden, nach einem Absturz von Home Assistant auch dauerhaft.
-Bei PV-Überschuss und beim Netzladen gilt weiter der berechnete Sollwert. Endet Home Assistant
-unsauber während einer Netzladung, kann deren Sollwert weiterhin stehen bleiben.
+Bei PV-Überschuss gilt weiter der berechnete Sollwert.
+
+Beim Netzladen ist der Sollwert fest der **erlaubte Netzbezug**: die Netzbezugsgrenze `grid_limit_w`
+oder die niedrigere Lastspitzenschwelle aus dem EOS-Plan, abzüglich der Leistung gleich startender
+Haushaltsgeräte, höchstens das Maximum der Entität. Die Ladeleistung bestimmt allein `charge_limit`. Der
+GX misst selbst am Netzanschluss: Eine andere Hauslast braucht keinen neuen Wert in dieser dauerhaft
+gespeicherten Einstellung, und würde der Bezug den Sollwert überschreiten, nimmt der GX Ladeleistung
+zurück. Kann der Akku nicht laden, ist der Sollwert bei Netzbezug 0 W. In einer Speichergruppe gilt
+weiter der berechnete Sollwert. Bei DC-gekoppelter PV gilt zusätzlich die Einschränkung aus
+[Victron Modbus](VICTRON_MODBUS.md#grenzfälle-beim-netzladen).
+
+**Ausfall während einer Netzladung:** Endet Home Assistant unsauber, bleiben Sollwert und Grenzen am GX
+stehen, denn die Einstellung verfällt nicht von selbst. Der Akku lädt dann mit der letzten Ladegrenze
+weiter, auch wenn die Hauslast steigt, und entlädt nicht. Nach dem Neustart übernimmt die Steuerung wieder.
+
+Bei jedem Befehl senkt das Plugin zuerst Grenzen, schreibt dann den Sollwert und erhöht Grenzen zuletzt.
+Bricht ein Befehl dazwischen ab, trifft so nie der hohe Sollwert des Netzladens auf eine gerade erhöhte
+Ladegrenze.
 
 DC-Leistung wird mit `charge_efficiency` und `discharge_efficiency` (jeweils
 Standard 0,95) auf AC angenähert. Bei DC-gekoppelter PV und wechselnden Verlusten
@@ -183,8 +199,22 @@ While discharging is blocked (EOS command, minimum SoC or zero discharge power) 
 house imports, the grid setpoint is 0 W. The discharge limit of 0 is written and confirmed
 first and prevents discharging. With the current demand of the house as setpoint, a falling
 load could charge the battery from the grid until the next command, or permanently after a
-crash of Home Assistant. PV surplus and grid charging still use the calculated setpoint. An
-unclean stop during grid charging can still leave its setpoint in place.
+crash of Home Assistant. PV surplus still uses the calculated setpoint.
+
+While charging from the grid the setpoint is fixed to the **permitted import**: `grid_limit_w` or the
+lower peak shaving threshold of the EOS plan, less the power of household appliances about to start, at
+most the maximum of the entity. `charge_limit` alone decides on the charging power. The GX measures the
+grid connection itself: a changed house load needs no new value in this persistent setting, and the GX
+lowers the charge when the import would exceed the setpoint. If the battery cannot charge, the setpoint
+is 0 W while the house imports. A group of storages keeps the calculated setpoint. With DC-coupled PV the
+limitation described for [Victron Modbus](VICTRON_MODBUS.md) applies as well.
+
+**Outage during a grid charge:** after an unclean stop of Home Assistant the setpoint and the limits stay
+on the GX, because this setting does not expire. The battery then keeps charging with the last charge
+limit, even if the house load rises, and does not discharge. Control resumes after the restart.
+
+Every command lowers limits first, then writes the setpoint and raises limits last. If a command fails in
+between, the high setpoint of a grid charge never meets a charge limit that was just raised.
 
 DC/AC efficiencies default to 0.95; powers are estimates, especially with DC-coupled
 PV. SoC expires after 360 s, battery power/voltage after 120 s and grid/PV/consumption

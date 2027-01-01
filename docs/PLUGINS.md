@@ -1933,7 +1933,7 @@ regelt, einen festen Sollwert, der nicht von der Hauslast abhängt. Die Lade- un
 Befehls gelten weiter. Bisher trägt nur `grid_charge` einen Wert: den Netzbezug, den alle Verbraucher
 zusammen nutzen dürfen (`grid_limit_w` oder die niedrigere Lastspitzenschwelle von EOS, abzüglich der
 Reserve für startende Haushaltsgeräte). `None` heißt: Das Plugin rechnet selbst; in einer Speichergruppe
-ist das immer so. Bisher nutzt ihn nur `victron_modbus`.
+ist das immer so. Bisher nutzen ihn die Victron-Plugins (`victron_modbus`, `victron_ha`, `victron_gx`).
 Einzelgeräte können
 diese Angaben weiterhin ignorieren. Ein Plugin mit
 `requires_dispatch_context = True` erhält sie vom Controller; fehlender oder
