@@ -38,7 +38,7 @@ def changed(base):
 def plan(files, everything):
     def any_(pattern):
         return everything or any(re.search(pattern, f) for f in files)
-    python = any_(r'\.py$|^requirements|^pytest\.ini$')
+    python = any_(r'\.py$|^requirements|^pytest\.ini$|^ruff\.toml$|^mypy\.ini$')
     backend = any_(rf'^{INTEGRATION}/.*\.py$|^{INTEGRATION}/energy/i18n/')
     npm = shutil.which('npm') or 'npm'
     head = git('rev-parse', 'HEAD').strip()
@@ -51,6 +51,8 @@ def plan(files, everything):
         checks += [
             ('pytest', [PY, '-m', 'pytest', '-q', '-n', 'auto', '-p', 'no:cacheprovider',
                         '--cov=custom_components.eos_energiezentrale', '--cov-branch', '--cov-report=term'], ROOT),
+            ('ruff', [PY, '-m', 'ruff', 'check', 'custom_components', 'tools'], ROOT),
+            ('mypy', [PY, '-m', 'mypy'], ROOT),
             ('bandit', [PY, '-m', 'bandit', '-q', '-r', 'custom_components', 'tools', '-ll'], ROOT),
         ]
     elif any_(r'^docs/|^README'):
@@ -81,7 +83,7 @@ def plan(files, everything):
     return checks
 
 
-SUMMARY = re.compile(r'(\d+ passed|\d+ failed|^ℹ (pass|fail) \d+|Tests +\d+ passed|checked|built in|'
+SUMMARY = re.compile(r'(\d+ passed|All checks passed|no issues found|\d+ failed|^ℹ (pass|fail) \d+|Tests +\d+ passed|checked|built in|'
                      r'found \d+ vuln)')
 
 

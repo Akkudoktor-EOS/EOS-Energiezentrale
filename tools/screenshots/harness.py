@@ -11,7 +11,6 @@ Only for documentation. Nothing here talks to real devices or services.
 """
 import argparse
 import asyncio
-from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 import json
 import logging
