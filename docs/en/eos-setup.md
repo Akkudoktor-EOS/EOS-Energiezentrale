@@ -62,7 +62,11 @@ only reach EOS once the integration is running.
    selected: Akkudoktor/Forecast.Solar for PV, and Energy-Charts, Akkudoktor, SMARD and the price forecast from
    the residual load (`ElecPriceResidualLoad`) for grid prices.
 6. **Planning:** Check planning horizon, forecast period and recalculation interval. The forecast period must
-   also cover a tail that is already configured (`tail_horizon_hours`). Up to EOS 0.4.0rc3 the wizard writes
+   also cover a tail that is already configured (`tail_horizon_hours`). When loading, also in the
+   guided setup, the wizard limits values from EOS outside the permitted range (planning horizon 1–48 hours,
+   forecast period 24–168 hours, recalculation every 60–3000 seconds): a horizon of 72 hours becomes 48. The
+   guided setup names such changes on its last page. If
+   the forecast period does not cover horizon and tail, it is extended. Up to EOS 0.4.0rc3 the wizard writes
    the planning horizon to the GENETIC settings (`optimization.genetic.horizon_hours`, algorithm GENETIC);
    from EOS 0.4.0rc4 (optimiser OHMRAKEL42) to `optimization.horizon_hours`. It recognises which form applies
    from the fields EOS offers. The Energiezentrale sends the measurements and controls the devices, so the

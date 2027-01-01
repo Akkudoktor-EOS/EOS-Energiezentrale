@@ -60,7 +60,12 @@ FIELD_TOPICS = {'latitude': 'location', 'longitude': 'location', 'timezone': 'lo
                 'vat_percent': 'prices', 'bidding_zone': 'prices', 'feedin_ct': 'prices', 'feedin_provider': 'prices',
                 'feedin_bidding_zone': 'prices', 'feedin_fee_ct': 'prices', 'direct_marketing': 'prices',
                 'tibber_token': 'tibber', 'tibber_home_id': 'tibber', 'fee_zones': 'prices', 'weather_provider': 'weather',
-                'load_provider': 'load', 'annual_kwh': 'load', 'inverter_power_w': 'inverter'}
+                'load_provider': 'load', 'annual_kwh': 'load', 'inverter_power_w': 'inverter',
+                'horizon_hours': 'planning', 'prediction_hours': 'planning', 'interval_seconds': 'planning'}
+
+# Where EOS keeps the planning times; older versions keep the horizon in the GENETIC settings.
+PLANNING_PATHS = {'optimization/horizon_hours': 'horizon_hours', 'optimization/genetic/horizon_hours': 'horizon_hours',
+                  'prediction/hours': 'prediction_hours', 'ems/interval': 'interval_seconds'}
 
 
 def plane(name, kwp, azimuth, tilt):
@@ -340,20 +345,33 @@ def fill_draft(loaded, answers):
     return draft
 
 
+def limited_times(changes):
+    """{field: (before, after)} of the planning times of EOS outside the limits of the setup.
+
+    A forecast extended to cover horizon and tail is no limit."""
+    limited = {}
+    for change in changes:
+        field, before, after = PLANNING_PATHS.get(change['path']), change['before'], change['after']
+        if field and before is not None and (after < before or field == 'interval_seconds'):
+            limited[field] = before, after
+    return limited
+
+
 def configure(setup, hardware, location, answers, before_write=lambda: None):
     """Write the answers to EOS through preview and apply (blocking, executor).
 
-    Right before the write the power of the inverter is noted in ``answers['own_inverters']``."""
+    ``limited`` of the result holds the ``limited_times``. Right before the write the power of the
+    inverter is noted in ``answers['own_inverters']``."""
     loaded = setup.load(hardware, location)
     draft, own = fill_draft(loaded, answers), answers.get('own_inverters')
-    token = setup.preview(draft, hardware)['token']
+    preview = setup.preview(draft, hardware)
 
     def note_and_write():
         before_write()
         if own is not None:
             before, written = power_before_setup(loaded, own)
             own[draft['inverter_id']] = before, written | {draft['inverter_power_w']}
-    return setup.apply(token, hardware, note_and_write)
+    return {**setup.apply(preview['token'], hardware, note_and_write), 'limited': limited_times(preview['changes'])}
 
 
 def http_detail(error):
@@ -460,7 +478,7 @@ def topics(text):
 
 
 def failure(error):
-    """Result of a failed setup or planning, with reason codes only."""
+    """Result of a failed setup or planning, with reason codes and the names of the rejected ``fields`` only."""
     if isinstance(error, BackendError):
         reason = error.reason or 'setup_rejected'
         detail = getattr(error, 'detail', None)
@@ -470,24 +488,31 @@ def failure(error):
         named = [FIELD_TOPICS[field] for field in fields if field in FIELD_TOPICS]
         if reason in ('no_plan', 'run_timeout', 'setup_unsupported', 'setup_save_failed', 'settings_unconfirmed',
                       'setup_conflict', 'setup_control_active', 'eos_external_planning'):
-            return {'valid': False, 'reasons': [reason, *named], 'missing': [], 'detail': None}
-        return {'valid': False, 'reasons': ['setup_rejected', *dict.fromkeys(named)], 'missing': [], 'detail': None}
+            return {'valid': False, 'reasons': [reason, *named], 'missing': [], 'detail': None, 'fields': fields}
+        return {'valid': False, 'reasons': ['setup_rejected', *dict.fromkeys(named)], 'missing': [], 'detail': None,
+                'fields': fields}
     if isinstance(error, (OSError, TimeoutError)):
         return {'valid': False, 'reasons': ['eos_unreachable'], 'missing': [], 'detail': None}
     return {'valid': False, 'reasons': ['setup_rejected'], 'missing': [], 'detail': None}
 
 
 def run(setup, url, hardware, location, answers, before_write=lambda: None):
-    """Apply, plan and check (blocking, executor); never raises for EOS failures."""
+    """Apply, plan and check (blocking, executor); never raises for EOS failures.
+
+    ``limited`` of the result names the planning times of EOS the setup had to change (``limited_times``)."""
+    limited = {}
     try:
         setup.refuse_external()
-        configure(setup, hardware, location, answers, before_write)
+        limited = configure(setup, hardware, location, answers, before_write)['limited']
+        for field, (before, after) in limited.items():
+            _LOGGER.info('Guided setup limited a planning time of EOS: %s from %s to %s', field, before, after)
         plan = optimize(url)
     except (BackendError, OSError, ValueError) as error:
-        _LOGGER.warning('Guided setup did not end with a plan: reason=%s',
-                        getattr(error, 'reason', None) or type(error).__name__)
-        return failure(error)
+        _LOGGER.warning('Guided setup did not end with a plan: reason=%s fields=%s',
+                        getattr(error, 'reason', None) or type(error).__name__,
+                        ','.join(getattr(error, 'fields', None) or ()) or '-')
+        return {**failure(error), 'limited': limited}
     result = check_plan(plan, hardware)
     _LOGGER.info('Guided setup plan check: valid=%s instructions=%s missing=%d', result['valid'],
                  result.get('instructions'), len(result['missing']))
-    return result
+    return {**result, 'limited': limited}
