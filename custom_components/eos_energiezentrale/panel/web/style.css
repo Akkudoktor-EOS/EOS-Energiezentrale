@@ -1497,3 +1497,249 @@
   #eos-energy-design .gt-phases>div {font-size:12px;gap:3px;}
   #eos-energy-design .gt-ticks {font-size:10px;}
 }
+
+/* Plant check: the state at a glance, a card per solar system, the findings with their pictures, the potential, and the
+   states of all checks beside the notices. Light yield is --sun-fill, the dark and what always runs --car. --sun-fill is
+   also the filled form of "to look at": --warn and --solar look brown as areas on white. */
+#eos-energy-design { --sun-fill:light-dark(#cc8000,#ffcb62); }
+#eos-energy-design #check {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;}
+#eos-energy-design .pc-note {display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;}
+#eos-energy-design .pc-problem {margin:0;border-radius:10px;padding:10px 12px;background:var(--tone-bg);border:1px solid color-mix(in srgb,var(--tone) 35%,transparent);font-size:13px;}
+#eos-energy-design .pc-box {min-width:0;background:var(--surface);border:1px solid var(--edge);border-radius:12px;padding:14px 16px;}
+/* :where(#check): the grid monitor on the grid page wears the same box classes and keeps its own headings, text and
+   buttons. :where adds no specificity, so the rules of the check page rank among each other as if they stood alone. */
+#eos-energy-design :where(#check) .pc-box h2 {margin:0;font-size:15px;line-height:1.35;}
+#eos-energy-design :where(#check) .pc-box h3 {margin:0;font-size:15px;font-weight:600;line-height:1.4;overflow-wrap:anywhere;}
+#eos-energy-design :where(#check) .pc-box p {margin:4px 0 0;font-size:13px;line-height:1.5;color:var(--dim);overflow-wrap:anywhere;}
+#eos-energy-design .pc-icon {width:20px;height:20px;flex-shrink:0;margin-top:1px;fill:none;stroke:var(--tone);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
+#eos-energy-design .pc-dismiss {border:0;background:transparent;min-height:32px;padding:6px 0 0;color:var(--accent);font-size:13px;font-weight:600;}
+#eos-energy-design .pc-dismiss:disabled {opacity:.55;cursor:default;}
+#eos-energy-design .pc-hidden {margin:0;}
+#eos-energy-design .pc-hidden .pc-dismiss {padding:0 0 0 6px;font-size:12px;}
+#eos-energy-design .pc-head {display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:center;}
+#eos-energy-design .pc-head h2 {font-size:18px;}
+#eos-energy-design .pc-ring {flex-shrink:0;}
+#eos-energy-design .pc-ring circle {fill:none;stroke-width:13;}
+#eos-energy-design .pc-ring-ok {stroke:var(--ok);}
+#eos-energy-design .pc-ring-warning {stroke:var(--sun-fill);}
+#eos-energy-design .pc-ring-info {stroke:var(--info);}
+#eos-energy-design .pc-ring-unknown,#eos-energy-design .pc-ring-empty {stroke:color-mix(in srgb,var(--dim) 30%,transparent);}
+#eos-energy-design .pc-ring text {text-anchor:middle;}
+#eos-energy-design .pc-ring-value {font-size:26px;font-weight:600;fill:var(--ink);}
+#eos-energy-design .pc-ring-caption {font-size:13px;fill:var(--dim);}
+#eos-energy-design .pc-box .pc-legend {display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:12px;}
+#eos-energy-design .pc-key {display:inline-flex;align-items:center;gap:6px;}
+#eos-energy-design .pc-key::before {content:"";width:10px;height:10px;border-radius:2px;background:var(--key,var(--dim));}
+#eos-energy-design .pc-key.pc-is-ok {--key:var(--ok);}
+#eos-energy-design .pc-key.pc-is-warning {--key:var(--sun-fill);}
+#eos-energy-design .pc-key.pc-is-info {--key:var(--info);}
+#eos-energy-design .pc-key.pc-is-unknown {--key:color-mix(in srgb,var(--dim) 35%,transparent);}
+#eos-energy-design .pc-key.pc-light {--key:var(--sun-fill);}
+#eos-energy-design .pc-key.pc-dark {--key:var(--car);}
+#eos-energy-design .pc-key.pc-dashed::before {width:14px;height:0;border-radius:0;border-top:2px dashed var(--ink);background:none;}
+#eos-energy-design .pc-systems {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:10px;}
+#eos-energy-design .pc-box.pc-system {display:grid;gap:2px;align-content:start;padding:12px;text-align:left;font:inherit;color:inherit;}
+#eos-energy-design button.pc-system {cursor:pointer;}
+#eos-energy-design button.pc-system:hover {border-color:color-mix(in srgb,var(--tone) 60%,var(--edge));}
+#eos-energy-design .pc-system.pc-is-ok {--tone:var(--ok);}
+#eos-energy-design .pc-system.pc-is-warning {--tone:var(--warn);}
+#eos-energy-design .pc-system.pc-is-info {--tone:var(--info);}
+#eos-energy-design .pc-system.pc-is-unknown {--tone:var(--dim);}
+#eos-energy-design .pc-system-head {display:flex;justify-content:space-between;gap:6px;align-items:flex-start;}
+#eos-energy-design .pc-system-head b {min-width:0;overflow-wrap:anywhere;}
+#eos-energy-design .pc-system-total,#eos-energy-design .pc-system-state {font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums;}
+#eos-energy-design .pc-system.pc-is-warning .pc-system-state,#eos-energy-design .pc-system.pc-is-info .pc-system-state {color:var(--tone);font-weight:600;}
+#eos-energy-design .pc-months {display:flex;align-items:flex-end;gap:2px;height:44px;margin:6px 0 2px;}
+#eos-energy-design .pc-months i {flex:1;min-width:0;height:100%;display:flex;align-items:flex-end;border-bottom:1px solid var(--edge);}
+#eos-energy-design .pc-months u {display:block;width:100%;border-radius:2px 2px 0 0;background:color-mix(in srgb,var(--dim) 45%,transparent);}
+#eos-energy-design .pc-system.pc-is-warning .pc-months u,#eos-energy-design .pc-system.pc-is-info .pc-months u {background:var(--sun-fill);}
+#eos-energy-design .pc-findings {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+#eos-energy-design .pc-finding {display:flex;flex-direction:column;scroll-margin-top:90px;}
+/* Without a neighbour a card takes the whole row. */
+#eos-energy-design .pc-finding:last-child:nth-child(odd) {grid-column:1/-1;}
+#eos-energy-design .pc-finding:focus {outline:2px solid color-mix(in srgb,var(--tone) 60%,transparent);outline-offset:1px;}
+#eos-energy-design .pc-finding h3 {display:flex;gap:8px;align-items:flex-start;}
+#eos-energy-design .pc-finding .pc-money {color:var(--ink);font-weight:600;}
+#eos-energy-design .pc-finding .pc-chart,#eos-energy-design .pc-finding .pc-compare {margin-top:12px;}
+#eos-energy-design .pc-finding .pc-dismiss {align-self:flex-start;margin-top:auto;}
+#eos-energy-design .pc-columns {position:relative;display:flex;align-items:flex-end;gap:2px;height:92px;}
+#eos-energy-design .pc-columns i {flex:1;min-width:0;height:100%;display:flex;flex-direction:column-reverse;}
+#eos-energy-design .pc-columns u {display:block;}
+#eos-energy-design .pc-columns .pc-light {background:var(--sun-fill);}
+#eos-energy-design .pc-columns .pc-dark {background:var(--car);}
+#eos-energy-design .pc-entered {position:absolute;left:0;right:0;border-top:2px dashed var(--ink);pointer-events:none;}
+/* The pictures of a missing time of day and of the grid draw take the colour of their finding. */
+#eos-energy-design .pc-finding.tone-warn {--fill:var(--sun-fill);}
+#eos-energy-design .pc-finding.tone-info {--fill:var(--info);}
+#eos-energy-design .pc-day {position:relative;height:18px;border-radius:4px;background:color-mix(in srgb,var(--dim) 22%,transparent);}
+#eos-energy-design .pc-day u {position:absolute;top:0;bottom:0;min-width:4px;border-radius:2px;background:var(--fill);}
+#eos-energy-design .pc-columns.pc-nights i {border-bottom:1px solid var(--edge);}
+#eos-energy-design .pc-columns .pc-draw {background:var(--fill);border-radius:2px 2px 0 0;}
+#eos-energy-design .pc-key.pc-draw {--key:var(--fill);}
+/* Solar power that nothing took: what was not meant to be in the colour of the finding, what was meant to be grey. */
+#eos-energy-design .pc-columns.pc-curtailed i {border-bottom:1px solid var(--edge);}
+#eos-energy-design .pc-columns .pc-meant {background:var(--fill);border-radius:2px 2px 0 0;}
+#eos-energy-design .pc-columns.pc-both .pc-meant {background:color-mix(in srgb,var(--dim) 45%,transparent);}
+#eos-energy-design .pc-key.pc-meant {--key:color-mix(in srgb,var(--dim) 45%,transparent);}
+#eos-energy-design .pc-chart h4 {margin:10px 0 0;font-size:13px;font-weight:600;}
+#eos-energy-design .pc-times {display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:4px 14px;margin:4px 0 0;padding:0;list-style:none;font-size:12px;line-height:1.45;color:var(--dim);}
+#eos-energy-design .pc-times li {display:contents;}
+#eos-energy-design .pc-times b {font-weight:600;color:var(--ink);}
+#eos-energy-design .pc-times b + span {text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
+#eos-energy-design .pc-box .pc-axis {position:relative;display:flex;justify-content:space-between;gap:6px;min-height:1.5em;font-size:11px;white-space:nowrap;}
+/* The day of a change stands where it happened. */
+#eos-energy-design .pc-split {position:absolute;top:0;transform:translateX(-50%);color:var(--ink);}
+#eos-energy-design .pc-bar {display:grid;grid-template-columns:86px minmax(0,1fr) auto;gap:8px;align-items:center;margin:4px 0;font-size:12px;line-height:1.3;color:var(--dim);}
+#eos-energy-design .pc-bar i {display:block;height:10px;border-radius:0 4px 4px 0;background:color-mix(in srgb,var(--dim) 45%,transparent);}
+#eos-energy-design .pc-bar i.strong {background:var(--tone);}
+#eos-energy-design .pc-bar b {min-width:3.5em;text-align:right;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums;}
+#eos-energy-design .pc-bottom {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start;}
+#eos-energy-design .pc-states > div + div {margin-top:14px;}
+#eos-energy-design .pc-state {display:flex;gap:10px;align-items:flex-start;margin-top:8px;}
+#eos-energy-design .pc-box .pc-state h3 {font-size:13px;}
+#eos-energy-design .pc-box .pc-state p {margin:0;font-size:12px;}
+#eos-energy-design .pc-box .pc-notice {margin-top:8px;font-size:12px;}
+#eos-energy-design .pc-notice b {display:block;font-size:13px;font-weight:600;color:var(--ink);}
+#eos-energy-design .pc-notice small {display:block;}
+#eos-energy-design .pc-severity {color:var(--tone,var(--dim));font-weight:600;}
+#eos-energy-design :where(#check) .pc-box .plan-link {display:inline-block;margin-top:10px;}
+/* The card of the plant check on the start page: a small ring, what to look at and the largest saving. */
+#eos-energy-design .pc-card {display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:4px 16px;margin-top:0;color:inherit;text-decoration:none;}
+#eos-energy-design a.pc-card:hover,#eos-energy-design a.pc-card:focus-visible {border-color:var(--accent);}
+#eos-energy-design .pc-card h2 {margin:0;font-size:16px;line-height:1.35;}
+#eos-energy-design .pc-card p {margin:2px 0 0;font-size:13px;line-height:1.5;color:var(--dim);overflow-wrap:anywhere;}
+#eos-energy-design .pc-card-money {grid-column:3;text-align:right;}
+#eos-energy-design .pc-card-money b {display:block;font-size:17px;white-space:nowrap;}
+#eos-energy-design .pc-card-money span {font-size:12px;color:var(--dim);}
+#eos-energy-design .pc-card > .pc-icon {grid-column:4;stroke:var(--dim);}
+@media(max-width:640px){
+  #eos-energy-design .pc-systems {grid-template-columns:repeat(2,minmax(0,1fr));}
+  #eos-energy-design .pc-findings,#eos-energy-design .pc-bottom {grid-template-columns:minmax(0,1fr);}
+}
+@media(max-width:560px){
+  #eos-energy-design .pc-card {grid-template-columns:auto minmax(0,1fr) auto;column-gap:12px;}
+  #eos-energy-design .pc-card .pc-ring {grid-row:span 2;}
+  #eos-energy-design .pc-card-money {grid-column:2;grid-row:2;text-align:left;}
+  #eos-energy-design .pc-card-money b {display:inline;margin-right:6px;font-size:15px;}
+  #eos-energy-design .pc-card-money span + b {margin-left:4px;}
+  #eos-energy-design .pc-card > .pc-icon {grid-column:3;grid-row:1/span 2;}
+  #eos-energy-design .pc-head {gap:14px;}
+}
+/* The areas of the check page: what was saved at the top, one tile per area and the chosen area below. Sun is yellow, the
+   storage violet, what is good green and what is compared grey. */
+#eos-energy-design { --ck-sun:light-dark(#e09a00,#e0a22b); --ck-store:light-dark(#6a4ce2,#9887ef); --ck-good:light-dark(#1d9e75,#3fb98c); --ck-off:light-dark(#b3b3b3,#6b6b6b); }
+#eos-energy-design .ck-health {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;}
+#eos-energy-design .ck-money {display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;}
+#eos-energy-design .pc-box .ck-big {margin:0;font-size:30px;font-weight:600;line-height:1.2;color:var(--ink);font-variant-numeric:tabular-nums;}
+#eos-energy-design .pc-box .ck-small {font-size:12px;}
+#eos-energy-design .ck-switch {display:inline-flex;flex-wrap:wrap;gap:2px;background:var(--surface2);border-radius:9px;padding:2px;}
+#eos-energy-design .ck-switch button {border:0;background:transparent;min-height:34px;padding:5px 10px;font-size:12px;color:var(--dim);border-radius:7px;}
+#eos-energy-design .ck-switch button[aria-pressed="true"] {background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 0 0 1px var(--edge);}
+#eos-energy-design .ck-switch button:focus-visible,#eos-energy-design .ck-tile:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
+#eos-energy-design .ck-tiles {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;}
+#eos-energy-design .ck-tile {display:flex;flex-direction:column;align-items:flex-start;min-width:0;text-align:left;background:var(--surface);border:1px solid var(--edge);border-radius:12px;padding:10px 11px;line-height:1.35;}
+#eos-energy-design .ck-tile[aria-pressed="true"] {background:var(--surface);color:inherit;outline:2px solid var(--ink);outline-offset:-2px;}
+#eos-energy-design .ck-tile-icon {width:22px;height:22px;fill:none;stroke:var(--tone);stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;}
+#eos-energy-design .ck-tile b {margin:4px 0 6px;font-size:13px;font-weight:600;}
+#eos-energy-design .ck-tile strong {font-size:20px;font-weight:600;line-height:1.2;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}
+#eos-energy-design .ck-tile span {font-size:12px;color:var(--dim);overflow-wrap:anywhere;}
+#eos-energy-design .ck-sun {--tone:var(--ck-sun);}
+#eos-energy-design .ck-good {--tone:var(--ck-good);}
+#eos-energy-design .ck-store {--tone:var(--ck-store);}
+#eos-energy-design .ck-area {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-content:start;}
+#eos-energy-design :where(#check) .pc-box.ck-area p {margin:0;}
+#eos-energy-design .ck-note {display:flex;flex-direction:column;align-items:flex-start;gap:6px;}
+#eos-energy-design .ck-note .plan-link {margin:0;}
+#eos-energy-design :where(#check) .pc-box.ck-area h2 {font-size:18px;}
+/* Every picture of these areas has one sentence above and one below; a figure stands to the right of its sentence. */
+#eos-energy-design .ck-result {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 20px;align-items:end;}
+#eos-energy-design .ck-figure {text-align:right;}
+#eos-energy-design .ck-slider {display:grid;grid-template-columns:112px minmax(0,1fr) 164px;gap:10px;align-items:center;margin:0;font-size:13px;}
+#eos-energy-design .ck-slider input {width:100%;min-width:0;margin:0;padding:0;border:0;background:transparent;accent-color:var(--ok);}
+#eos-energy-design .ck-area .ck-switch {align-self:flex-start;justify-self:start;}
+#eos-energy-design .ck-slider output {text-align:right;font-weight:600;font-variant-numeric:tabular-nums;}
+#eos-energy-design .ck-day {display:block;width:100%;height:132px;overflow:visible;}
+#eos-energy-design .ck-day .ck-always {fill:var(--ck-store);}
+#eos-energy-design .ck-day .ck-rest {fill:var(--ck-off);}
+#eos-energy-design .ck-day .ck-saved {fill:var(--ck-good);}
+#eos-energy-design .ck-day .ck-sun-area {fill:color-mix(in srgb,var(--ck-sun) 28%,transparent);}
+#eos-energy-design .ck-day .ck-sun-line {fill:none;stroke:var(--ck-sun);stroke-width:3;vector-effect:non-scaling-stroke;}
+#eos-energy-design .pc-key.ck-key-always {--key:var(--ck-store);}
+#eos-energy-design .pc-key.ck-key-rest {--key:var(--ck-off);}
+#eos-energy-design .pc-key.ck-key-saved {--key:var(--ck-good);}
+#eos-energy-design .pc-key.ck-key-sun {--key:var(--ck-sun);}
+#eos-energy-design .ck-market {display:flex;flex-direction:column;align-items:flex-start;gap:8px;border:1px dashed var(--edge);border-radius:10px;padding:10px 12px;}
+#eos-energy-design .ck-source {display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;justify-content:space-between;}
+#eos-energy-design .ck-link {border:0;background:transparent;min-height:32px;padding:0;color:var(--accent);font-size:12px;font-weight:600;}
+/* What more solar and storage bring: the curve over the sizes and a line per day. */
+#eos-energy-design :where(#check) .pc-box.ck-area h3 {font-size:13px;}
+#eos-energy-design .ck-curve {position:relative;height:165px;margin-top:4px;border-bottom:1px solid var(--edge);}
+#eos-energy-design .ck-curve svg {position:absolute;inset:0;width:100%;height:100%;overflow:visible;}
+#eos-energy-design .ck-curve-today {fill:color-mix(in srgb,var(--ck-store) 22%,transparent);}
+#eos-energy-design .ck-curve-added {fill:color-mix(in srgb,var(--ck-sun) 45%,transparent);}
+#eos-energy-design .ck-curve-line {fill:none;stroke:var(--ck-store);stroke-width:2.5;vector-effect:non-scaling-stroke;}
+#eos-energy-design .ck-dot {position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;box-sizing:border-box;border:2px solid var(--surface);border-radius:50%;}
+#eos-energy-design .ck-dot.ck-now {background:var(--ck-store);}
+#eos-energy-design .ck-dot.ck-more {background:var(--ck-sun);}
+#eos-energy-design .ck-mark {position:absolute;width:136px;font-size:12px;line-height:1.3;white-space:nowrap;color:var(--dim);}
+#eos-energy-design .ck-mark.ck-above {left:max(0px,calc(var(--x) - 136px));top:var(--y);text-align:right;padding-right:8px;transform:translateY(calc(-100% - 6px));}
+#eos-energy-design .ck-mark.ck-below {left:calc(var(--x) + 8px);top:min(var(--y),calc(100% - 40px));transform:translateY(4px);}
+#eos-energy-design .ck-mark b {display:block;color:var(--ink);}
+#eos-energy-design .pc-box .ck-curve-legend {display:none;}
+#eos-energy-design .ck-axis {position:relative;height:1.5em;font-size:11px;white-space:nowrap;}
+#eos-energy-design .ck-axis span {position:absolute;left:var(--x);transform:translateX(-50%);}
+#eos-energy-design .ck-axis span.ck-end {left:auto;right:0;transform:none;}
+#eos-energy-design .ck-days {display:block;width:100%;height:110px;overflow:visible;}
+#eos-energy-design .ck-days .ck-fits {fill:var(--ck-store);}
+#eos-energy-design .ck-days .ck-more {fill:var(--ck-sun);}
+#eos-energy-design .ck-days .ck-not {fill:var(--ck-off);}
+#eos-energy-design .ck-days line {stroke:var(--ink);vector-effect:non-scaling-stroke;}
+#eos-energy-design .ck-days .ck-today {stroke-width:1.5;}
+#eos-energy-design .ck-days .ck-bigger {stroke-width:1;stroke-dasharray:4 4;}
+#eos-energy-design .ck-months span {transform:none;}
+#eos-energy-design .ck-how {border-top:1px solid var(--edge);padding-top:10px;}
+#eos-energy-design .ck-how > summary {cursor:pointer;font-weight:600;font-size:13px;min-height:28px;}
+#eos-energy-design .ck-how > summary:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
+#eos-energy-design .pc-box.ck-area .ck-how p {margin:6px 0 0;}
+/* The costs of each tariff as bars. */
+#eos-energy-design .ck-bars {list-style:none;margin:0;padding:0;display:grid;gap:6px;}
+#eos-energy-design .ck-bars li {display:grid;grid-template-columns:170px minmax(0,1fr) 72px;gap:4px 10px;align-items:center;font-size:13px;}
+#eos-energy-design .ck-bars em {font-style:normal;font-size:11px;font-weight:600;border:1px solid var(--edge);border-radius:8px;padding:0 6px;white-space:nowrap;}
+#eos-energy-design .ck-bars i {display:block;height:16px;}
+#eos-energy-design .ck-bars u {display:block;height:100%;border-radius:0 4px 4px 0;background:var(--ck-off);}
+#eos-energy-design .ck-bars .ck-is-good u {background:var(--ck-good);}
+#eos-energy-design .ck-bars .ck-minus {border-radius:4px 0 0 4px;}
+#eos-energy-design .ck-bars.ck-signed i {position:relative;}
+#eos-energy-design .ck-bars.ck-signed i::after {content:'';position:absolute;top:-3px;bottom:-3px;left:min(var(--ck-zero),calc(100% - 1px));width:1px;background:var(--edge);}
+#eos-energy-design .ck-bars .ck-is-today span {font-weight:600;}
+#eos-energy-design .ck-bars b {text-align:right;font-variant-numeric:tabular-nums;}
+/* A tip that brings money without another tariff. */
+#eos-energy-design .ck-tip {display:grid;gap:2px;justify-items:start;border-left:3px solid var(--ck-good);padding-left:12px;}
+/* The assumptions as number fields. */
+#eos-energy-design .ck-fields {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:8px 14px;margin:8px 0;}
+#eos-energy-design .ck-fields label {display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--dim);}
+#eos-energy-design .ck-fields em {font-style:normal;margin-left:6px;font-size:11px;font-weight:600;color:var(--ok);}
+#eos-energy-design .ck-fields input,#eos-energy-design .ck-fields select {width:100%;box-sizing:border-box;min-height:36px;font:inherit;font-size:14px;padding:6px 8px;border:1px solid var(--edge);border-radius:6px;background:var(--surface2);color:var(--ink);}
+/* What the storage may do reads like a sentence, so it gets a row of its own. */
+#eos-energy-design .ck-fields [data-field="storage_mode"] {grid-column:1/-1;}
+#eos-energy-design .ck-fields [data-field="storage_mode"] select {max-width:420px;}
+/* Today and afterwards side by side; the names wrap, so that it fits a narrow screen. */
+#eos-energy-design .ck-change {width:100%;border-collapse:collapse;margin-top:6px;font-size:13px;font-variant-numeric:tabular-nums;}
+#eos-energy-design .ck-change th,#eos-energy-design .ck-change td {padding:6px 0 6px 8px;text-align:right;vertical-align:top;border-top:1px solid var(--edge);}
+#eos-energy-design .ck-change thead th,#eos-energy-design .ck-change thead td {border-top:0;color:var(--dim);font-size:12px;font-weight:400;}
+#eos-energy-design .ck-change tbody th {padding-left:0;text-align:left;font-weight:400;overflow-wrap:anywhere;}
+#eos-energy-design .ck-change span,#eos-energy-design .ck-change small {display:block;white-space:nowrap;}
+#eos-energy-design .ck-change small {font-size:12px;color:var(--dim);}
+@media(max-width:640px){
+  #eos-energy-design .ck-tiles {grid-template-columns:repeat(2,minmax(0,1fr));}
+  #eos-energy-design .ck-slider {grid-template-columns:minmax(0,1fr) auto;row-gap:2px;}
+  #eos-energy-design .ck-slider input {grid-column:1/-1;grid-row:2;}
+  #eos-energy-design .ck-bars li {grid-template-columns:minmax(0,1fr) auto;}
+  #eos-energy-design .ck-bars i {grid-column:1/-1;grid-row:2;}
+  #eos-energy-design .ck-bars b {grid-column:2;grid-row:1;}
+  #eos-energy-design .ck-months span:nth-child(even) {display:none;}
+  #eos-energy-design .ck-mark {display:none;}
+  #eos-energy-design .pc-box .ck-curve-legend {display:flex;}
+  #eos-energy-design .ck-area .ck-switch {display:flex;align-self:stretch;justify-self:stretch;}
+  #eos-energy-design .ck-area .ck-switch button {flex:1 1 auto;}
+}

@@ -213,6 +213,9 @@ const STATES = [['BW', 'Baden-Württemberg'], ['BY', 'Bayern'], ['BE', 'Berlin']
           <h2>{{ t('writes.title') }}</h2>
           <p class="footnote">{{ t('writes.settings_info') }}</p>
           <a class="plan-link" href="#writes">{{ t('writes.link') }}</a>
+          <h2>{{ t('plant_check.title') }}</h2>
+          <p class="footnote">{{ t('plant_check.link_info') }}</p>
+          <a class="plan-link" href="#check">{{ t('plant_check.link') }}</a>
         </section>
       </div>
     </div>

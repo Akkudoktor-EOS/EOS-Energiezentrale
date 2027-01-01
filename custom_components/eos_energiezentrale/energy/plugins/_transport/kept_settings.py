@@ -28,6 +28,7 @@ import logging
 from math import inf
 from time import monotonic
 
+from .falling import Falling
 from ...sdk import HardwareAPIError, report_plugin_read
 
 _LOGGER = logging.getLogger(__name__)
@@ -95,7 +96,7 @@ class KeptSettings:
         # Number of another device that answers instead of the one with the limits, and when it was first seen.
         self.stranger = None
         # Since when the battery passes a limit, and whether that was sent once more for it.
-        self.excess_since, self.repeated = None, False
+        self.excess_since, self.repeated, self.falling = None, False, Falling()
         # The last answer with all settings, and when it was asked for at the latest; since when there has been none.
         self.shown, self.shown_at, self.unread_since = None, None, None
         # When the present reading or command began.
@@ -159,11 +160,17 @@ class KeptSettings:
         return self.driver.limits_held is False or bool(self.settings) and all(
             setting.sent == own[address] for address, setting in self.settings.items())
 
-    def watch(self, beyond):
-        """Note since when the battery goes on beyond a limit; None: the reading does not tell."""
+    def watch(self, beyond, watts=None):
+        """Note since when the battery goes on beyond a limit; None: the reading does not tell.
+
+        With its power ``watts`` a battery that comes down slowly is waited for.
+        """
         if beyond is False:
             self.excess_since, self.repeated = None, False
         elif beyond and self.excess_since is None:
+            self.excess_since = monotonic()
+            self.falling.start(watts or 0)
+        elif beyond and watts is not None and self.falling.goes_on(watts):
             self.excess_since = monotonic()
 
     def confirm(self, now):
