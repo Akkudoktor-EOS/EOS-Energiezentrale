@@ -159,17 +159,30 @@ class VictronHA(BatteryDriver):
         target=demand-desired
         # With discharge blocked, the limit written below already prevents discharging. The demand of the
         # house as setpoint could charge from the grid as soon as the load drops, and outlive a crash.
-        if discharge_target==0 and demand>0 and command.mode!='grid_charge': target=0
+        if discharge_target==0 and demand>0 and not (command.mode=='grid_charge' and charge_target): target=0
         # Bias toward import: quantisation must never request more export.
         target=ceil(target/setpoint[4]-1e-9)*setpoint[4]
+        # The GX regulates the grid connection itself. With the permitted import as setpoint the charge limit
+        # decides on the power, and no change of the load needs another write to this persistent setting.
+        # Only the DVCC charge current (A) is known to hold against a high setpoint. With a power limit
+        # (MaxChargePower) the calculated setpoint stays, because it limits the charge as well.
+        if (command.mode=='grid_charge' and charge_target and command.grid_target_w is not None
+                and charge[0].get('attributes',{}).get('unit_of_measurement')=='A'):
+            target=floor(min(command.grid_target_w,setpoint[3])/setpoint[4]+1e-9)*setpoint[4]
         if not setpoint[2]<=target<=setpoint[3]: raise ValueError('Victron setpoint cannot realise requested budget')
         # Validate all release values before taking ownership, including -1 sentinels.
         for key,control in (('release_charge_limit',charge),('release_discharge_limit',discharge),('release_setpoint',setpoint)):
             self._operation_context={'stage':'release_bounds','parameter':key}
             if not control[2]<=self.values[key]<=control[3]: raise ValueError('Invalid Victron release value')
-        self._write('charge_limit',charge_target,charge)
-        self._write('discharge_limit',discharge_target,discharge)
+        # Lower limits first and raise them last: a failure in between must not leave the setpoint of a
+        # grid charge together with a higher charge limit. -1 (unlimited) is the highest limit.
+        limits=[(key,value,control,0<=control[1]<value) for key,value,control in
+                (('charge_limit',charge_target,charge),('discharge_limit',discharge_target,discharge))]
+        for key,value,control,raised in limits:
+            if not raised: self._write(key,value,control)
         self._write('grid_setpoint',target,setpoint)
+        for key,value,control,raised in limits:
+            if raised: self._write(key,value,control)
 
     @plugin_operation('release')
     def _release(self,states):

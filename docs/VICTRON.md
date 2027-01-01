@@ -81,6 +81,10 @@ Voraussetzungen: Victron ESS im **Mode 2**, passende Firmware, schreibbare HACS-
 nicht in Mode 3 oder „External control“. BMS-, DVCC- und Gerätegrenzen bleiben
 maßgeblich. Dynamic ESS und konkurrierende Regler für dieselben Stellwerte abschalten.
 
+**DVCC muss am GX eingeschaltet sein**, wenn `charge_limit` der Ladestrom in A ist: Ohne DVCC wirkt
+diese Grenze nicht. Beim Netzladen begrenzt sie allein die Leistung; der Akku lüde sonst mit allem, was
+Ladegerät und erlaubter Netzbezug hergeben. Das Plugin kann DVCC weder prüfen noch einschalten.
+
 | Plugin-Feld | HACS-Funktion / Victron-Pfad |
 | --- | --- |
 | `ess_mode` | ESS **user mode** (`system_ess_batterylife_state`), nicht Hub4/`system_ess_mode` |
@@ -118,8 +122,28 @@ bezieht das Haus Strom, ist der Netzsollwert **0 W**. Die Entladegrenze 0 wird v
 geschrieben und bestätigt; sie verhindert das Entladen. Der aktuelle Bedarf des Hauses eignet
 sich hier nicht als Sollwert: Sinkt die Last, könnte der Victron die Differenz bis zum nächsten
 Befehl aus dem Netz in den Speicher laden, nach einem Absturz von Home Assistant auch dauerhaft.
-Bei PV-Überschuss und beim Netzladen gilt weiter der berechnete Sollwert. Endet Home Assistant
-unsauber während einer Netzladung, kann deren Sollwert weiterhin stehen bleiben.
+Bei PV-Überschuss gilt weiter der berechnete Sollwert.
+
+Beim Netzladen ist der Sollwert fest der **erlaubte Netzbezug**: die Netzbezugsgrenze `grid_limit_w`
+oder die niedrigere Lastspitzenschwelle aus dem EOS-Plan, abzüglich der Leistung gleich startender
+Haushaltsgeräte, höchstens das Maximum der Entität. Die Ladeleistung bestimmt allein der Ladestrom in
+`charge_limit`. Ist dort eine Entität in W oder kW gewählt, gilt weiter der berechnete Sollwert: Ob diese
+Grenze gegen einen hohen Sollwert hält, ist nicht gemessen. Der
+GX misst selbst am Netzanschluss: Eine andere Hauslast braucht keinen neuen Wert in dieser dauerhaft
+gespeicherten Einstellung, und würde der Bezug den Sollwert überschreiten, nimmt der GX Ladeleistung
+zurück. Kann der Akku nicht laden, ist der Sollwert bei Netzbezug 0 W. In einer Speichergruppe gilt
+weiter der berechnete Sollwert. Bei DC-gekoppelter PV gilt zusätzlich die Einschränkung aus
+[Victron Modbus](VICTRON_MODBUS.md#grenzfälle-beim-netzladen).
+
+**Ausfall während einer Netzladung:** Endet Home Assistant unsauber, reißt die MQTT-Verbindung ab oder
+wird die Rückgabe nicht bestätigt, bleiben Sollwert und Grenzen am GX stehen, denn diese Einstellungen
+verfallen nicht von selbst. Der Akku lädt dann mit der letzten Ladegrenze weiter, auch wenn die Hauslast
+steigt, und entlädt nicht. Er lädt, bis er voll ist, denn den Höchstladestand der Energiezentrale
+(`battery_max_soc`) kennt der GX nicht. Kann die Steuerung wieder schreiben, übernimmt sie.
+
+Bei jedem Befehl senkt das Plugin zuerst Grenzen, schreibt dann den Sollwert und erhöht Grenzen zuletzt.
+Bricht ein Befehl dazwischen ab, trifft so nie der hohe Sollwert des Netzladens auf eine gerade erhöhte
+Ladegrenze.
 
 DC-Leistung wird mit `charge_efficiency` und `discharge_efficiency` (jeweils
 Standard 0,95) auf AC angenähert. Bei DC-gekoppelter PV und wechselnden Verlusten
@@ -167,7 +191,10 @@ source to expose its grid/direct consumption readings. General sensors take prio
 
 Read-only is the default. ESS Mode 2 control requires fresh grid power, the
 optimized ESS user-mode select, AC grid setpoint (W), charge limit (A or W/kW),
-and inverter power limit (W/kW). A-based charging also requires fresh voltage.
+and inverter power limit (W/kW). A-based charging also requires fresh voltage and
+**DVCC enabled on the GX**: without DVCC the charge current has no effect, and while
+charging from the grid it is the only limit, so the battery would take all that the charger
+and the permitted import allow. The plugin can neither check nor enable DVCC.
 Match `ess_mode_option` to the raw `optimized_no_battery_life` or
 `optimized_battery_life` state. The adapter never changes ESS mode or enters Mode 3.
 Disable competing controllers; older firmware may lack required controls.
@@ -183,8 +210,26 @@ While discharging is blocked (EOS command, minimum SoC or zero discharge power) 
 house imports, the grid setpoint is 0 W. The discharge limit of 0 is written and confirmed
 first and prevents discharging. With the current demand of the house as setpoint, a falling
 load could charge the battery from the grid until the next command, or permanently after a
-crash of Home Assistant. PV surplus and grid charging still use the calculated setpoint. An
-unclean stop during grid charging can still leave its setpoint in place.
+crash of Home Assistant. PV surplus still uses the calculated setpoint.
+
+While charging from the grid the setpoint is fixed to the **permitted import**: `grid_limit_w` or the
+lower peak shaving threshold of the EOS plan, less the power of household appliances about to start, at
+most the maximum of the entity. The charge current in `charge_limit` alone decides on the charging power.
+With an entity in W or kW the calculated setpoint still applies, because it has not been measured whether
+that limit holds against a high setpoint. The GX measures the
+grid connection itself: a changed house load needs no new value in this persistent setting, and the GX
+lowers the charge when the import would exceed the setpoint. If the battery cannot charge, the setpoint
+is 0 W while the house imports. A group of storages keeps the calculated setpoint. With DC-coupled PV the
+limitation described for [Victron Modbus](VICTRON_MODBUS.md) applies as well.
+
+**Outage during a grid charge:** after an unclean stop of Home Assistant, a lost MQTT connection or an
+unconfirmed release, the setpoint and the limits stay on the GX, because these settings do not expire. The
+battery then keeps charging with the last charge limit, even if the house load rises, and does not
+discharge. It charges until it is full, as the GX does not know the maximum SoC of the Energiezentrale
+(`battery_max_soc`). Control resumes as soon as it can write again.
+
+Every command lowers limits first, then writes the setpoint and raises limits last. If a command fails in
+between, the high setpoint of a grid charge never meets a charge limit that was just raised.
 
 DC/AC efficiencies default to 0.95; powers are estimates, especially with DC-coupled
 PV. SoC expires after 360 s, battery power/voltage after 120 s and grid/PV/consumption

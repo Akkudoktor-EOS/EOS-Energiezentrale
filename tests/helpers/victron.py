@@ -160,6 +160,65 @@ class VictronContract:
             with self.assertRaises(DeviceConfirmationError):self.driver.apply(self.command('block_discharge'),{})
         self.assertEqual(self.ha.writes,[('number.discharge',0)])
 
+    def unconfirmed(self,entity,command):
+        """Apply a command whose write to ``entity`` is never confirmed; returns all attempted writes."""
+        self.ha.ignore.add(entity);self.ha.writes.clear()
+        with patch('custom_components.eos_energiezentrale.energy.sdk.device_io.monotonic',side_effect=[0,6]):
+            with self.assertRaises(DeviceConfirmationError):self.driver.apply(command,{})
+        return self.ha.writes
+
+    def test_grid_charging_holds_the_given_grid_target_while_the_load_changes(self):
+        charging=self.command('grid_charge',2000,0,grid_target_w=9257.9)
+        self.driver.apply(charging,{})
+        self.assertEqual(self.ha.writes,[('number.charge',40),('number.discharge',0),('number.setpoint',9250)])
+        self.ha.writes.clear()
+        for grid,battery in ((3000,2000),(5450,1980),(2300,2010),(-500,2000)):
+            self.ha.rows['sensor.grid']['state']=str(grid);self.ha.rows['sensor.battery']['state']=str(battery)
+            self.driver.apply(charging,{})
+        self.assertFalse(self.ha.writes)
+
+    def test_a_grid_target_beyond_the_entity_maximum_is_lowered_to_it(self):
+        self.ha.rows['number.setpoint']['attributes']['max']=9995
+        self.driver.apply(self.command('grid_charge',2000,0,grid_target_w=43000),{})
+        self.assertEqual(float(self.ha.rows['number.setpoint']['state']),9990)
+
+    def test_a_grid_charge_without_charge_current_never_keeps_the_grid_target(self):
+        for soc,charge in ((90,2000),(60,40),(60,0)):
+            with self.subTest(soc=soc,charge=charge):
+                self.ha.rows['number.setpoint']['state']='9250';self.ha.rows['sensor.soc']['state']=str(soc)
+                self.driver.apply(self.command('grid_charge',charge,0,grid_target_w=9250),{})
+                self.assertEqual([float(self.ha.rows['number.'+key]['state']) for key in ('charge','discharge','setpoint')],[0,0,0])
+
+    def test_a_charge_limit_in_watts_keeps_the_calculated_setpoint(self):
+        """Only the DVCC charge current is known to hold against a high setpoint."""
+        self.ha.rows['number.charge'].update(state='3000',attributes={'unit_of_measurement':'W','min':-1,'max':6000,'step':50})
+        self.driver.apply(self.command('grid_charge',2000,0,grid_target_w=9250),{})
+        self.assertEqual([float(self.ha.rows['number.'+key]['state']) for key in ('charge','setpoint')],[2000,3000])
+
+    def test_a_negative_grid_target_charges_from_the_surplus_only(self):
+        """The reserve for starting appliances may exceed the permitted import."""
+        self.ha.rows['sensor.grid']['state']='-3000'
+        self.driver.apply(self.command('grid_charge',2000,0,grid_target_w=-500),{})
+        self.assertEqual([float(self.ha.rows['number.'+key]['state']) for key in ('charge','discharge','setpoint')],[40,0,-500])
+
+    def test_the_grid_target_is_lowered_before_any_limit_is_raised(self):
+        """The setpoint is persistent: left in place with a raised limit, it would charge from the grid for good."""
+        for mode in ('limits','block_discharge'):
+            with self.subTest(mode=mode):
+                self.ha.ignore.clear()
+                self.driver.apply(self.command('grid_charge',2000,0,grid_target_w=9250),{})
+                self.assertEqual(self.unconfirmed('number.setpoint',self.command(mode)),[('number.setpoint',0)])
+
+    def test_limits_are_lowered_before_the_grid_target_is_raised(self):
+        for native in ('60','-1'):  # -1 is unlimited, the highest limit there is.
+            with self.subTest(native=native):
+                self.ha.ignore.clear();self.ha.rows['number.setpoint']['state']='0'
+                self.ha.rows['number.charge']['state']=self.ha.rows['number.discharge']['state']=native
+                charging=self.command('grid_charge',2000,0,grid_target_w=9250)
+                self.assertEqual(self.unconfirmed('number.charge',charging),[('number.charge',40)])
+                self.ha.ignore.clear();self.ha.writes.clear();self.driver.apply(charging,{})
+                self.assertEqual(self.ha.writes,[('number.charge',40),('number.discharge',0),('number.setpoint',9250)])
+
     def test_forced_export_requires_explicit_opt_in(self):
         with self.assertRaises(UnsupportedFeature):self.driver.apply(self.command('grid_discharge',0,2000),self.ha.rows)
         driver=BATTERY_DRIVERS[self.plugin_id](self.scope,{**self.params,'grid_discharge_supported':True})
