@@ -903,7 +903,10 @@ Grenzen:
 - Geschrieben wird nur bei Änderungen ab 100 W, beim Wechsel auf und von 10 W oder dem vorher
   eingestellten Wert und einmal nach einem Neustart. Lässt der Akku gerade weniger zu als
   gewünscht, etwa weil er kalt ist, löst das keinen Schreibzugriff aus. Ob das Gerät die Grenzen
-  im Flash speichert, sagt Sungrow nicht; der Schreibmonitor zählt sie mit.
+  und die Werte für das Netzladen dauerhaft speichert und wie viele Schreibzugriffe es verträgt,
+  sagt Sungrow im Protokoll (V1.1.17) nicht. Einziger Hinweis dort ist ein Alarm „FRAM Read
+  Alarm“: FRAM verträgt sehr viele Schreibzugriffe, ob diese Werte darin liegen, ist aber offen.
+  Der Schreibmonitor zählt sie deshalb mit.
 - **Bei einem Ausfall bleiben die Grenzen stehen.** Fällt Home Assistant aus, während das
   Entladen gesperrt ist, entlädt der Akku nicht, bis die Steuerung zurückkommt oder der Wert in
   der App geändert wird. Die ursprünglichen Werte merkt sich das Plugin über einen Neustart
