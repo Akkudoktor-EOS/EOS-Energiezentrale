@@ -26,7 +26,7 @@ export interface DiagnosticsView {
   readonly balance?: { readonly residual_w?: number | null; readonly tolerance_w?: number | null; readonly balanced?: boolean } | null
   readonly complete?: boolean
   readonly estimates?: readonly { readonly key: string; readonly reason: string }[]
-  readonly devices?: readonly { readonly name: string; readonly plugin?: string | null; readonly available?: boolean; readonly read_error?: string | null; readonly values?: Readonly<Record<string, number | null>> }[]
+  readonly devices?: readonly { readonly name: string; readonly plugin?: string | null; readonly available?: boolean; readonly read_error?: string | null; readonly read_reason?: string | null; readonly values?: Readonly<Record<string, number | null>> }[]
   readonly check?: MeasurementCheck | null
   readonly vehicles?: readonly { readonly name: string; readonly connected?: boolean; readonly car?: number | null; readonly car_soc?: number | null; readonly soc_source?: string | null; readonly car_range?: number | null }[]
 }
@@ -68,7 +68,8 @@ export function createDiagnostics(host: Pick<Host, 't' | 'decimal' | 'locale'>, 
   const kind = (row: DiagnosticSource) => (row.source_type ? `${t(`diagnostics.source_${row.source_type}`)}: ` : '')
   const deviceTitle = (device: NonNullable<DiagnosticsView['devices']>[number]) => device.name + (device.plugin ? ` · ${device.plugin}` : '')
   const deviceStatus = (device: NonNullable<DiagnosticsView['devices']>[number]) =>
-    t(device.available ? 'diagnostics.device_ok' : 'diagnostics.device_incomplete') + (device.read_error ? ` · ${t('diagnostics.read_error', { error: device.read_error })}` : '')
+    t(device.available ? 'diagnostics.device_ok' : 'diagnostics.device_incomplete')
+    + (device.read_reason ? ` · ${t(`diagnostics.read_reason.${device.read_reason}`)}` : device.read_error ? ` · ${t('diagnostics.read_error', { error: device.read_error })}` : '')
   const connection = (item: NonNullable<DiagnosticsView['vehicles']>[number]) => `${item.name} · ${t(item.connected === false ? 'diagnostics.disconnected' : 'diagnostics.connected')}`
   const estimate = (item: { soc_source?: string | null }) => (item.soc_source === 'estimate' ? ` (${t('source.estimate')})` : '')
   const unitOf = (key: string) => (key === 'battery_soc' ? '%' : 'W')

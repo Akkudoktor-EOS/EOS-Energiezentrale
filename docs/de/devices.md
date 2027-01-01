@@ -616,8 +616,8 @@ erlaubt, aus dem Netz laden; mehr als die eingetragene Leistung, etwa 800 W, ste
 [Voraussetzungen, Leistungsgrenze und Steuerung](../PLUGINS.md#marstek-venus-über-modbus-tcp).
 
 Für **Sungrow**-Hybridwechselrichter (SH, MG) gibt es eine lokale Anbindung per Modbus TCP. Sie
-kann optional Laden und Entladen begrenzen und, getrennt erlaubt, aus dem Netz laden (bisher
-nur mit einem Geräteemulator geprüft).
+kann optional Laden und Entladen begrenzen und, getrennt erlaubt, aus dem Netz laden (kurz an
+einem SH10RT-20 geprüft).
 [Voraussetzungen, Messwerte und Steuerung](../PLUGINS.md#sungrow-hybridwechselrichter-über-modbus-tcp).
 
 Speicher-/Wechselrichter und Wallboxen werden über versionierte Interfaces und lokale,
