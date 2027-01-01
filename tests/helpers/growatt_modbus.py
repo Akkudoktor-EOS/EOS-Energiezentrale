@@ -215,15 +215,18 @@ def growatt(solar=3000, battery=2000, house=500, *, name='RA1.0', code=None, met
 
         def now():
             return server.clock
-        with patch.object(modbus_tcp, 'sleep', sleep), patch.object(modbus_tcp, 'monotonic', now), \
-                patch.object(modbus_device, 'monotonic', now), patch.object(plugin, 'monotonic', now):
-            driver = BATTERY_DRIVERS['growatt_modbus'](None, {**address, **options})
-            try:
-                yield driver, server
-            finally:
-                driver.client.close()
-                server.shutdown()
-                thread.join(timeout=2)
+        try:
+            with patch.object(modbus_tcp, 'sleep', sleep), patch.object(modbus_tcp, 'monotonic', now), \
+                    patch.object(modbus_device, 'monotonic', now), patch.object(plugin, 'monotonic', now):
+                driver = BATTERY_DRIVERS['growatt_modbus'](None, {**address, **options})
+                try:
+                    yield driver, server
+                finally:
+                    driver.client.close()
+        finally:
+            # Also when the plugin refuses the options: a server left running keeps ports of later tests open.
+            server.shutdown()
+            thread.join(timeout=2)
 
 
 def controlled(solar=0, house=1000, **options):
