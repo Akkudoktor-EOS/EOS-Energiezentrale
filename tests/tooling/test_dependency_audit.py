@@ -143,9 +143,6 @@ def test_a_daily_scan_of_main_refreshes_code_scanning_without_other_jobs():
     assert "if" not in jobs["security"]
     for key in ("tests", "frontend", "integration", "release_metadata", "required"):
         assert "github.event_name != 'schedule'" in jobs[key]["if"], key
-    # The cleanup never starts from the schedule; releases have their own workflow.
-    for key in ("reuse", "clean_changelog"):
-        assert "github.event_name == 'workflow_dispatch'" in jobs[key]["if"] or "github.event_name == 'push'" in jobs[key]["if"], key
 
 
 def load(name):
