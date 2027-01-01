@@ -73,12 +73,13 @@ class PVSupport:
             self.reset()
         if stopped:
             self.reset()
-        self.policy, self.last = policy, clock
         if not charging and started is not None and 0 <= clock-started < START_GAP_S:
-            if stopped:
+            self.reset()
+            if stopped and enabled and eligible:
                 _LOGGER.info('The vehicle stopped, its next start with storage support follows after %d s at the '
                              'earliest', START_GAP_S-(clock-started))
             return False
+        self.policy, self.last = policy, clock
         if self.refused_until is not None:
             if clock < self.refused_until and policy == self.refused_policy:
                 self.reset()

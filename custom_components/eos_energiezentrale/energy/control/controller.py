@@ -2298,7 +2298,7 @@ class Controller:
             capacity=support_power, grid=live.get('grid'),
             threshold=daily['battery_pv_surplus_w'], pv_balance=pv_balance,
             running=box.charging and self.pv_session,
-            charging=bool(self.commanded_car_w) or box.charging and self.pv_session, started=self.car_started_at)
+            charging=bool(self.commanded_car_w), started=self.car_started_at)
         live['car_battery_support'] = supported
         if supported:
             # Confirm self-consumption discharge and block battery charging before
@@ -2501,7 +2501,8 @@ class Controller:
         if not box.enabled or abs(box.amps - amps) >= 0.05:
             released = amps*phase*voltage
             before = self.metered_car(box, sample)
-            reserved = (self.commanded_car_w, self.car_before_w, self.last_write, self.car_reduced_at, self.car_reduced_w)
+            reserved = (self.commanded_car_w, self.car_before_w, self.last_write, self.car_reduced_at,
+                        self.car_reduced_w, self.car_started_at)
             if not self.commanded_car_w:
                 self.car_started_at = clock
             if released > (self.commanded_car_w or 0):
@@ -2512,7 +2513,7 @@ class Controller:
             except DeviceReadError:
                 # Nothing was sent (SDK contract): the previous command stays in force.
                 (self.commanded_car_w, self.car_before_w, self.last_write,
-                 self.car_reduced_at, self.car_reduced_w) = reserved
+                 self.car_reduced_at, self.car_reduced_w, self.car_started_at) = reserved
                 raise
             self.note_car_release()
             self.release_car(released, before, self.command_time(now))

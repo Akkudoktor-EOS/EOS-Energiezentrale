@@ -14,6 +14,7 @@ from custom_components.eos_energiezentrale.energy.control.pv_support import (
     PVSupport, REFUSED_WAIT_S, SETTLE_S, START_GAP_S, UNUSED_S,
 )
 from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_tcp import ModbusError
+from custom_components.eos_energiezentrale.energy.sdk.failures import DeviceReadError
 from custom_components.eos_energiezentrale.energy.control.settings import daily_settings
 from helpers.common import NOW, instruction
 from helpers.controller import export_positive_meter, operate
@@ -843,3 +844,53 @@ def test_the_time_of_a_power_shortage_begins_anew_with_every_support():
     assert support.update(clock=40,capacity=500,**values)
     assert support.update(clock=65,capacity=500,**values)
     assert not support.update(clock=70,capacity=500,**values)
+
+
+def test_a_start_command_that_was_not_sent_is_repeated_without_a_wait(control):
+    plant=Plant(control,11000)
+    failures=[DeviceReadError('wallbox',reason='no_response')]
+    def charge(amps,box):
+        if failures: raise failures.pop()
+        plant.charge(amps,box)
+    control.box.charge.side_effect=charge
+    seen=plant.run(40,500)
+    assert not failures and control.app.armed
+    # Without the failure the vehicle charges from 70 s on.
+    started=next(index for index,(car,_,_) in enumerate(seen) if car)*10
+    assert started<=180 and seen[-1]==(1380,0,0) and plant.starts==1
+
+
+def test_the_wait_between_two_starts_lasts_15_minutes_and_leaves_the_storage_free():
+    support=PVSupport()
+    values=dict(enabled=True,eligible=True,soc=60,floor=50,wait=60,surplus=500,minimum=1380,required=880,
+                capacity=5000,grid=0,threshold=150,pv_balance=500,started=0)
+    assert support.update(clock=10,running=True,charging=True,**values)
+    for clock in range(20,900,10):
+        assert not support.update(clock=clock,running=False,charging=False,**values)
+        assert not support.active and not support.session and support.required_w==0
+    for clock in range(900,960,10):
+        assert not support.update(clock=clock,running=False,charging=False,**values)
+    assert support.update(clock=960,running=False,charging=False,**values)
+
+
+@pytest.mark.parametrize('enabled,eligible,logged',[(True,True,1),(False,True,0),(True,False,0)])
+def test_the_wait_is_only_logged_once_and_only_where_the_support_applies(caplog,enabled,eligible,logged):
+    support=PVSupport()
+    values=dict(enabled=enabled,eligible=eligible,soc=60,floor=50,wait=60,surplus=500,minimum=1380,required=880,
+                capacity=5000,grid=0,threshold=150,pv_balance=500,started=0)
+    with caplog.at_level(logging.INFO):
+        support.update(clock=10,running=True,charging=True,**values)
+        for clock in (20,30,40): support.update(clock=clock,running=False,charging=False,**values)
+    lines=[line for line in caplog.messages if 'next start with storage support' in line]
+    assert len(lines)==logged and all('880 s' in line for line in lines)
+
+
+def test_a_single_phase_charge_of_a_three_phase_wallbox_goes_on_with_one_phase(control):
+    plant=Plant(control,11000,phases=1)
+    plant.run(10,500)
+    assert plant.amps==6
+    control.box.pause.reset_mock()
+    control.config.options['grid_limit_w']=50
+    plant.run(SETTLE_S//10,500)
+    control.box.pause.assert_not_called()
+    assert plant.amps==6 and control.app.commanded_car_w==1380
