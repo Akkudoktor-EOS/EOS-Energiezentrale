@@ -250,9 +250,13 @@ wiederholt; `runtime` nennt die Ursache unter `details.reason` mit eigenem Hinwe
 `storage_mode` (Huawei: nicht „Eigenverbrauch maximieren“), `remote_block_unreadable`
 (Deye: Register 1100 liefert `0xFFFF`), `forcible_foreign` (fremde
 erzwungene Ladung/Entladung), `telemetry_missing` (kein gültiger Akkuzustand),
-`device_identity` (anderes Gerät am Anschluss), `power_limits_invalid`, `limit_unit_missing`
+`device_identity` (anderes Gerät am Anschluss), `protocol_unsupported` (Deye: Protokoll
+älter als V104), `power_limits_invalid`, `limit_unit_missing`
 (Speicher über Home Assistant: einer Lade- oder Entladegrenze fehlt die Einheit W oder kW)
-oder `limit_range_unsuitable` (ebenso: ungeeigneter Wertebereich, z. B. `min` über 100 W). Lehnt der
+oder `limit_range_unsuitable` (ebenso: ungeeigneter Wertebereich, z. B. `min` über 100 W).
+`device_identity` und `protocol_unsupported` verhindern schon das Lesen: Sie stehen auch in
+`plugin_read_failed` unter `details.reason` und bei Geräten der Geräteliste in der
+Messwert-Diagnose der Einstellungen. Lehnt der
 Speicher ein von EOS geplantes Netzladen ab, weil „Laden aus dem Netz“ im Wechselrichter
 ausgeschaltet ist (`reason` `grid_charge_disabled`), läuft die Steuerung dagegen weiter:
 Sie hält den Ladestand (Entladesperre, PV-Laden bleibt möglich), und die Warnung
@@ -759,9 +763,13 @@ If the state of a storage forbids a command, nothing is written and nothing is r
 (Huawei: not "Maximise self-consumption"), `remote_block_unreadable` (Deye: register 1100
 reads `0xFFFF`), `forcible_foreign` (a forced charge/discharge
 from elsewhere), `telemetry_missing` (no valid battery state), `device_identity` (another
-device at the connection), `power_limits_invalid`, `limit_unit_missing` (storage through Home
+device at the connection), `protocol_unsupported` (Deye: protocol older than V104),
+`power_limits_invalid`, `limit_unit_missing` (storage through Home
 Assistant: a charge or discharge limit has no unit W or kW) or `limit_range_unsuitable`
-(likewise: unsuitable range, e.g. `min` above 100 W). If the storage refuses a grid charge
+(likewise: unsuitable range, e.g. `min` above 100 W). `device_identity` and
+`protocol_unsupported` already prevent reading: they also appear in `plugin_read_failed` under
+`details.reason` and, for devices of the device list, in the source diagnostics of the settings.
+If the storage refuses a grid charge
 planned by EOS because "Charge from grid" is off in the inverter (`reason`
 `grid_charge_disabled`), control keeps running instead: it holds the state of charge (no
 discharge, PV charging stays possible), and the warning `battery_grid_charge` (ID
