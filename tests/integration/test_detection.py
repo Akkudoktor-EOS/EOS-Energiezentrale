@@ -553,6 +553,9 @@ def test_a_foxess_storage_is_offered_with_its_plugin_but_not_as_a_sure_match(int
     entities = [EntityRecord('sensor.h3_battery_soc', 'h3', integration, 'battery', '%', 'Battery SoC')]
     (storage,) = detect(devices, entities, registries=PLUGINS)[STORAGE]
     assert (storage.plugin, storage.values) == ('foxess_modbus', {}) and storage.confidence != HIGH
+    # The battery of the energy dashboard is meant for sure.
+    (storage,) = detect(devices, entities, {'battery_soc': entities[0].entity_id}, registries=PLUGINS)[STORAGE]
+    assert storage.confidence == HIGH
 
 
 def test_an_sma_storage_is_offered_with_its_plugin_but_not_as_a_sure_match():
