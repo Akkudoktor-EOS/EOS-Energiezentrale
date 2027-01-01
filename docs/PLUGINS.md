@@ -802,7 +802,8 @@ Betriebsart. Das Plugin setzt ihr dafür nur Grenzen:
   schaltet die Energiezentrale die Steuerung der Gruppe aus.
 - Ob eine Grenze wirkt, prüft das Plugin an der Akkuleistung: Liegt sie länger mehr als 300 W
   darüber, sendet es die Grenzen nach 75 s noch einmal. Hilft das nicht, schaltet sich die
-  Steuerung nach drei Minuten mit `readback_mismatch` ab.
+  Steuerung nach drei Minuten mit `readback_mismatch` ab. Solange die Leistung sinkt (um je 500 W),
+  wartet das Plugin weiter.
 - **Nur ein Regler:** Ist die Fernsteuerung (Remote EMS) schon durch etwas anderes aktiv, schreibt das
   Plugin nicht, und die Steuerung schaltet sich mit `forcible_foreign` ab; bei Volleinspeisung und eigenen
   Betriebsarten mit `storage_mode`. Vor und während eines Netzladens prüft es das bei jedem Befehl. Auch die
@@ -836,11 +837,12 @@ Betriebsart. Das Plugin setzt ihr dafür nur Grenzen:
 - Nur in der Betriebsart Eigenverbrauch: Nach dem Laden kehrt die Anlage immer in den
   Eigenverbrauch zurück, nie in die AI- oder die zeitabhängige Betriebsart. Ist eine davon
   eingestellt, lädt das Plugin nicht (`grid_charge_mode`); die Grenzen wirken trotzdem.
-- Lädt der Akku unterhalb seiner oberen Ladestandsgrenze 180 s lang nicht oder deutlich stärker
-  als vorgegeben, oder lehnt das Gerät einen Schritt ab, beendet das Plugin den Versuch als
-  Fehlschlag. Danach hält die Steuerung den Ladestand und meldet das. Das Plugin versucht es
-  nach 15 Minuten erneut, nach drei Fehlschlägen in Folge alle sechs Stunden: Eine Anlage in Bereitschaft
-  mit leerem Akku lädt nicht, eine später aufgewachte schon.
+- Lädt der Akku unterhalb seiner oberen Ladestandsgrenze 180 s lang nicht oder deutlich stärker als
+  vorgegeben, oder lehnt das Gerät einen Schritt ab, beendet das Plugin den Versuch als Fehlschlag. Lädt
+  er zu stark, sinkt die Leistung aber (um je 500 W), wartet es weiter. Danach hält die Steuerung den
+  Ladestand und meldet das. Das Plugin versucht es nach 15 Minuten erneut, nach drei Fehlschlägen in
+  Folge alle sechs Stunden: Eine Anlage in Bereitschaft mit leerem Akku lädt nicht, eine später
+  aufgewachte schon.
 - Nimmt der Akku gerade nichts an, etwa bei Kälte (30047 = 0 W, 30049 aber nicht), beginnt kein Netzladen.
   Das zählt nicht als Fehlschlag.
 - Übernimmt eine andere Steuerung ein eigenes Laden, während Home Assistant aus ist, hält das Plugin es nach

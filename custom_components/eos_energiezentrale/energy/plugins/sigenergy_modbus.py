@@ -422,7 +422,7 @@ class SigenergyModbus(BatteryDriver):
             goes_on=not limits.ended() and min(watts,self.connection.import_w)>EFFECT_MARGIN_W
             excess=goes_on or any(limit is not None and power>limit+EFFECT_MARGIN_W for limit,power in (
                 (limits.limit(MAX_CHARGE),watts),(limits.limit(MAX_DISCHARGE),-watts)))
-        limits.watch(excess)
+        limits.watch(excess,watts)
         self.idle_since=(self.idle_since or monotonic()) if charging is not None and not (follows or excess) else None
 
     def _check(self,since,sending):

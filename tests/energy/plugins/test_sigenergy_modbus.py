@@ -1556,6 +1556,44 @@ def test_the_state_of_the_plant_is_only_asked_for_before_something_is_sent():
         assert server.requests.count((4, 30051, 1)) == 1
 
 
+# Seen on an inverter of another maker: the battery power comes down by 8 W/s.
+SLOW = pytest.mark.parametrize('before,command,start,rest', [
+    (FREE, BatteryCommand('limits', 1000, 1000), 5000, 1000), (FREE, BatteryCommand('limits', 1000, 1000), -5000, 1000),
+    (BatteryCommand('grid_charge', 5000), BatteryCommand('grid_charge', 1000), 5000, 1000),
+    (BatteryCommand('grid_charge', 5000), BatteryCommand('limits', 1000, 1000), 5000, 1000)],
+    ids=['charge_limit', 'discharge_limit', 'lower_grid_charge', 'end_of_grid_charge'])
+
+
+@SLOW
+def test_a_battery_that_comes_down_slowly_follows_the_command(before, command, start, rest):
+    with controlled(solar=0) as (driver, server, advance):
+        for order in (before, command):
+            driver.apply(order, {})
+        for seconds in range(0, 900, 10):
+            server.forced = max(5000 - 8 * seconds, rest) * (1 if start > 0 else -1)
+            advance(10)
+            driver.apply(command, {})
+
+
+@SLOW
+@pytest.mark.parametrize('slow', [-5, 0, 1])
+def test_a_battery_that_hardly_comes_down_ignores_the_command(before, command, start, rest, slow):
+    with controlled(solar=0) as (driver, server, advance):
+        for order in (before, command):
+            driver.apply(order, {})
+        with pytest.raises((ModbusError, GridChargeUnavailable)) as failure:
+            for seconds in range(0, 900, 10):
+                # Up and down by more than it falls.
+                watts = 5000 - slow * seconds + (200 if seconds % 20 else -200)
+                server.forced = watts if start > 0 else -watts
+                advance(10)
+                driver.apply(command, {})
+        # Control goes on without a charge that the battery does not follow.
+        assert isinstance(failure.value, GridChargeUnavailable) == (command.mode == 'grid_charge')
+        assert command.mode == 'grid_charge' or failure.value.reason == 'readback_mismatch'
+        assert seconds <= kept_settings.EFFECT_S + 20
+
+
 def test_a_missing_battery_power_neither_clears_nor_confirms_an_excess():
     with controlled(solar=0, house=3000) as (driver, server, advance):
         driver.apply(HOLD, {})
