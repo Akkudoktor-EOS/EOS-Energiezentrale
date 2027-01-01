@@ -132,7 +132,8 @@ Ihre jeweils letzten Werte gehören deshalb zu verschiedenen Zeitpunkten. Neben 
 bisherigen Bilanz rechnet die Energiezentrale die Energie jeder Quelle zusätzlich auf
 gemeinsamen Zeitscheiben von einer Minute. Dieser Vergleichslauf ändert weder die
 Kostenbilanz noch die Anzeige oder die Regelung; sein Ergebnis steht in der Diagnose der
-Integration unter `energy_slices`.
+Integration unter `energy_slices`. Aus den Zeitscheiben stammen außerdem die Energiezähler, die die
+Energiezentrale an EOS sendet (siehe [Messwerte an EOS übertragen](setup.md#messwerte-an-eos-übertragen)).
 
 - **Je Quelle eine eigene Zeitachse.** PV, Netz, Laden und Entladen des Speichers, Wallbox,
   Wärmepumpe und der gemessene Hausverbrauch werden zwischen ihren eigenen Meldungen
@@ -154,9 +155,8 @@ Integration unter `energy_slices`.
   sondern als `energy_slices.rejected.json` beiseitegelegt und im Protokoll genannt.
 
 **Energiezähler (optional).** Der Vorteil: Mit Zählern werden genauere Auswertungen möglich,
-denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Zurzeit nutzt sie der
-Vergleichslauf, und EOS kann die Zähler für PV und Netz selbst lesen (siehe [Messwerte an EOS
-übertragen](setup.md#messwerte-an-eos-übertragen)); Kostenbilanz und Anzeige rechnen noch wie bisher. Angegeben wird jeder Zähler
+denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Zurzeit nutzen sie der
+Vergleichslauf und die Energiezähler für EOS, die damit genauer werden; Kostenbilanz und Anzeige rechnen noch wie bisher. Angegeben wird jeder Zähler
 dort, wo auch die zugehörige Leistung steht. Er steigt nur (Wh, kWh oder MWh):
 
 | Zähler | Wo |

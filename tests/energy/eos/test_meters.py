@@ -2,7 +2,7 @@
 import pytest
 
 from custom_components.eos_energiezentrale.energy.eos.meters import (
-    KEEP, KEYS, LEAVE, SEND, OwnMeters, adapter_reads, default_choice, meter_keys, meter_patch, meter_states,
+    KEEP, KEYS, LEAVE, SEND, OwnMeters, adapter_reads, default_choice, meter_keys, meter_patch, meter_states, unsendable,
 )
 
 OWN = OwnMeters(meter_keys(), frozenset(KEYS))
@@ -25,7 +25,9 @@ def eos(keys=(), entities=(), adapter=True, **more):
     (eos([], ['sensor.house']), 'other', ['sensor.house'], LEAVE),
     # EOS enters what its adapter reads in the keys: that is one meter, not two.
     (eos(['sensor.house'], ['sensor.house']), 'other', ['sensor.house'], LEAVE),
-    (eos([LOAD], ['sensor.house']), 'parallel', ['sensor.house'], KEEP),
+    # Without an answer both stay: no meter is removed for the user.
+    (eos([LOAD], ['sensor.house']), 'parallel', ['sensor.house'], LEAVE),
+    (eos([LOAD + '-2', 'node_red']), 'parallel', ['node_red'], LEAVE),
     # An adapter that is off reads nothing.
     (eos([LOAD], ['sensor.house'], adapter=False), 'own', [], SEND),
     (eos([HOUSE], **HEAT), 'own', [], SEND),
@@ -36,10 +38,35 @@ def test_the_configuration_of_eos_says_who_sends_an_energy(configuration, state,
 
 
 def test_accepted_meters_are_asked_about_again_only_when_they_change():
-    own = OwnMeters(OWN.keys, OWN.measured, {'load': sorted([LOAD, 'east'])})
+    own = OwnMeters(OWN.keys, OWN.measured, {'load': ['east']})
     assert meter_states(eos([LOAD, 'east']), own)['load']['state'] == 'accepted'
     assert meter_states(eos(['east', LOAD]), own)['load']['state'] == 'accepted'
     assert meter_states(eos([LOAD, 'east', 'west']), own)['load']['state'] == 'parallel'
+    assert meter_states(eos([LOAD, 'west']), own)['load']['state'] == 'parallel'
+    # EOS waits for a former key of the Energiezentrale, which gets no values any more.
+    assert meter_states(eos([LOAD + '-2', 'east']), own)['load']['state'] == 'parallel'
+
+
+def test_leaving_meters_side_by_side_renews_a_former_own_key():
+    former = eos(['east', LOAD + '-2', 'sensor.house'], ['sensor.house'])
+    assert meter_patch(former, OWN, {'load': LEAVE}) == {'measurement': {'load_emr_keys': [LOAD, 'east', 'sensor.house']}}
+    # The accepted meters stay accepted with the new key.
+    renewed = eos([LOAD, 'east', 'sensor.house'], ['sensor.house'])
+    own = OwnMeters(OWN.keys, OWN.measured, {'load': ['east', 'sensor.house']})
+    assert meter_states(renewed, own)['load']['state'] == 'accepted'
+    # Nothing is written while the key is the current one, a single meter from elsewhere stays alone, and a
+    # former key alone is only renewed by sending.
+    for configuration in (eos(['east', LOAD]), eos(['east']), eos([LOAD + '-2'])):
+        assert meter_patch(configuration, OWN, {'load': LEAVE}) == {}
+
+
+def test_a_value_that_is_not_measured_cannot_replace_a_meter():
+    silent = OwnMeters(OWN.keys, frozenset({'solar'}))
+    for configuration, refused in ((eos(['node_red']), ['load']), (eos([LOAD, 'node_red']), ['load']),
+                                   (eos([LOAD + '-2']), []), (eos(), [])):
+        assert unsendable(meter_states(configuration, silent), {'load': SEND, 'solar': SEND}) == refused
+    assert unsendable(meter_states(eos([LOAD, 'node_red']), silent), {'load': KEEP}) == []
+    assert unsendable(meter_states(eos(['node_red']), OWN), {'load': SEND}) == []
 
 
 @pytest.mark.parametrize('choice, keys, entities', [

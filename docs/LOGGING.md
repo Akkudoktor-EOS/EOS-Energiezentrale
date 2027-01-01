@@ -35,7 +35,9 @@ protokolliert. Ein Smartphone-Ortungsfehler bleibt ausschließlich im Browser.
 Steht in EOS neben dem Energiezähler der Energiezentrale ein weiterer (`parallel`) oder noch ihr
 früherer (`outdated`), warnt `eos_meters_conflict` einmal je Änderung mit Energie und Zustand, nie mit dem
 Namen des Zählers. Ist EOS bei der Prüfung nicht erreichbar, erscheint `eos_meters_unchecked` (INFO) einmal
-je Ausfall, mit beschädigter `eos_meters.json` `eos_meters_rejected` (Warnung). Die Diagnose nennt unter
+je Ausfall, mit beschädigter `eos_meters.json` `eos_meters_rejected` (Warnung). Lässt sich nach einer Einrichtung
+nicht speichern, welche Zähler nebeneinander bleiben sollen, warnt `eos_meters_unsaved`; die Frage kommt dann
+noch einmal. Die Diagnose nennt unter
 `eos_meters` nur die Zustände.
 Die Plansperre nach einer Änderung wird als `setup_plan_pending` im bestehenden
 EOS-Planfehler erfasst und mit einem neuen gültigen Plan behoben.

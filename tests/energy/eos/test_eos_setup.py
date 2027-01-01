@@ -758,6 +758,43 @@ def test_a_changed_meter_eos_does_not_save_is_no_success(setup_backend):
     with pytest.raises(BackendError) as error:
         setup.change_meters(OWN, {'load': SEND})
     assert error.value.reason == 'setup_save_failed'
+    # EOS holds the choice already: the next try still has to save it.
+    backend.fail_save = False
+    assert setup.change_meters(OWN, {'load': SEND})['load']['state'] == 'own'
+    assert backend.saved
+    # Leaving everything as it is writes nothing at all.
+    backend.calls.clear()
+    setup.change_meters(OWN, {'load': LEAVE})
+    assert not any(method == 'PUT' for method, _, _ in backend.calls)
+
+
+def test_a_value_the_energiezentrale_does_not_measure_replaces_no_meter(setup_backend):
+    setup, backend = setup_backend
+    backend.current['measurement'] = {'load_emr_keys': ['node_red'], 'pv_production_emr_keys': [KEYS['solar'] + '-2']}
+    silent = OwnMeters(KEYS, frozenset())
+    for write in (lambda: setup.change_meters(silent, {'load': SEND}),
+                  lambda: setup.preview({**draft(setup), 'meter_sources': {'load': SEND}}, HARDWARE, silent)):
+        with pytest.raises(BackendError) as error:
+            write()
+        assert error.value.fields == ['meter_sources']
+    assert not any(method == 'PUT' for method, _, _ in backend.calls)
+    # A former own key is renewed all the same: no other meter is lost by it.
+    assert setup.change_meters(silent, {'solar': SEND})['solar']['state'] == 'own'
+
+
+def test_a_setup_tells_which_meters_the_user_left_side_by_side(setup_backend):
+    setup, backend = setup_backend
+    backend.current['measurement'] = {'load_emr_keys': ['node_red', KEYS['load']], 'grid_import_emr_keys': ['meter']}
+    told = []
+    own = OwnMeters(KEYS, frozenset(KEYS), applied=lambda states, left: told.append((states['load']['state'], left)))
+    loaded = setup.load(HARDWARE, LOCATION, own)['draft']
+    # Two side by side have no answer yet; without one nothing of them changes and nothing is remembered.
+    assert 'load' not in loaded['meter_sources']
+    setup.apply(setup.preview(loaded, HARDWARE, own)['token'], HARDWARE)
+    assert configured(backend, 'load') == ['node_red', KEYS['load']] and 'load' not in told[-1][1]
+    setup.apply(setup.preview({**loaded, 'meter_sources': {**loaded['meter_sources'], 'load': LEAVE}}, HARDWARE, own)['token'], HARDWARE)
+    assert told[-1][0] == 'parallel' and 'load' in told[-1][1]
+    assert configured(backend, 'load') == ['node_red', KEYS['load']]
 
 
 @pytest.mark.parametrize('wanted', [True, False])
@@ -823,8 +860,27 @@ def test_the_access_of_eos_is_only_written_when_it_changes(stored, given, writte
         'ftp://ha', 'ha:8123', 'http://', 'http://user:pw@ha', 'http://ha/api', 'http://ha?x=1', 'http://ha:99999', 7))])
 def test_an_invalid_access_is_rejected_without_naming_its_value(setup_backend, given, field):
     setup, backend = setup_backend
-    backend.current['adapter']['homeassistant'] = {}
+    backend.current['adapter'] = {'provider': ['HomeAssistant'], 'homeassistant': {'load_emr_entity_ids': ['sensor.house']}}
     with pytest.raises(BackendError) as error:
         setup.preview({**draft(setup), **given}, HARDWARE)
     assert error.value.fields == [field] and HA_TOKEN not in str(error.value)
     assert not any(method == 'PUT' for method, _, _ in backend.calls)
+
+
+@pytest.mark.parametrize('adapter, sources', [
+    # EOS reads no meter through Home Assistant, or the only one it reads is replaced.
+    ({'provider': [], 'homeassistant': {'token': 'kept'}}, {}),
+    ({'provider': ['HomeAssistant'], 'homeassistant': {'load_emr_entity_ids': ['sensor.house']}}, {'load': SEND})])
+def test_eos_gets_no_access_it_does_not_read_meters_with(setup_backend, adapter, sources):
+    setup, backend = setup_backend
+    backend.current['adapter'] = adapter
+    backend.current['measurement'] = {'load_emr_keys': [KEYS['load'], 'sensor.house']} if sources else {}
+    for token in (HA_TOKEN, 'left over'):
+        values = {**setup.load(HARDWARE, LOCATION, OWN)['draft'], 'ha_url': 'http://192.168.1.5:8123', 'ha_token': token}
+        values['meter_sources'] = {**values['meter_sources'], **sources}
+        preview = setup.preview(values, HARDWARE, OWN)
+        assert not [row['path'] for row in preview['changes'] if row['path'].endswith(('token', 'base_url'))]
+    setup.apply(preview['token'], HARDWARE)
+    assert backend.current['adapter']['provider'] == []
+    assert backend.current['adapter']['homeassistant'].get('token') == adapter['homeassistant'].get('token')
+    assert 'base_url' not in backend.current['adapter']['homeassistant']

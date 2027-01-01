@@ -5,6 +5,7 @@ previous configuration is used afterwards.
 """
 from datetime import datetime, timezone
 
+from homeassistant.auth.models import TOKEN_TYPE_LONG_LIVED_ACCESS_TOKEN
 from homeassistant.helpers.network import NoURLAvailableError, get_url
 
 from ..energy.control.controller import Controller
@@ -121,8 +122,10 @@ class Commissioning:
                         'timezone': app.config.options['timezone']}
 
             token = values['draft'].get('ha_token') if operation == 'preview' and isinstance(values['draft'], dict) else None
-            if token and (not isinstance(token, str) or coordinator.hass.auth.async_validate_access_token(token) is None):
-                # Checked here, where it was issued: EOS would only fail silently with a wrong one.
+            refresh = coordinator.hass.auth.async_validate_access_token(token) if token and isinstance(token, str) else None
+            if token and (refresh is None or refresh.token_type != TOKEN_TYPE_LONG_LIVED_ACCESS_TOKEN):
+                # Checked here, where it was issued: EOS would only fail silently with a wrong one, and with the
+                # token of a session after half an hour.
                 rejected('invalid_type', 'ha_token')
 
             def run():

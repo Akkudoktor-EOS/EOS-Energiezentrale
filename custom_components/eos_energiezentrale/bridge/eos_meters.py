@@ -1,7 +1,8 @@
 """Who sends EOS the energy meters: checked regularly, shown in the settings, changed by the user.
 
 Nothing is changed by itself: a meter next to the one of the Energiezentrale may be the same house twice or another
-solar system. What the user accepts is kept in ``eos_meters.json``; everything else is read from EOS.
+solar system. The meters the user accepts next to the own one are kept in ``eos_meters.json``; everything else is
+read from EOS.
 """
 import json
 import logging
@@ -12,7 +13,7 @@ from homeassistant.helpers import issue_registry as ir
 from ..const import DOMAIN
 from ..energy.adapters.storage import save_json
 from ..energy.control.controller import Controller
-from ..energy.eos.meters import LEAVE, SETTINGS, OwnMeters, meter_keys
+from ..energy.eos.meters import LEAVE, PREFIX, SETTINGS, OwnMeters, meter_keys
 from ..energy.eos.setup import rejected
 from ..energy.sdk.planning import external_planning
 
@@ -26,14 +27,14 @@ RETRY_S = 120
 PROBLEMS = ('parallel', 'outdated')
 
 
-def own_meters(coordinator, accepted=None):
+def own_meters(coordinator, accepted=None, applied=None):
     """What the Energiezentrale can send; before the first setup ends only the keys are known."""
     slices = getattr(coordinator, 'energy_slices', None)
     if slices is None:
         options = coordinator.app.config.options
         return OwnMeters(meter_keys(load_meter=options.get('load_energy_entity') or '',
                                     heat_measured=bool(options.get('heat_entity'))))
-    return OwnMeters(slices.own_keys(), slices.measured(), accepted or {})
+    return OwnMeters(slices.own_keys(), slices.measured(), accepted or {}, applied)
 
 
 class EOSMeters:
@@ -54,21 +55,27 @@ class EOSMeters:
         if self.accepted is None:
             try:
                 saved = json.loads(self.path.read_text(encoding='utf-8'))
-                self.accepted = {name: sorted(keys) for name, keys in saved.items() if name in SETTINGS}
+                self.accepted = {name: sorted(key for key in keys if not key.startswith(PREFIX))
+                                 for name, keys in saved.items() if name in SETTINGS}
             except FileNotFoundError:
                 self.accepted = {}
             except (OSError, ValueError, TypeError, AttributeError):
                 # The question is asked once more; nothing is lost.
                 _LOGGER.warning('The accepted energy meters are damaged and are asked for again (eos_meters_rejected)')
                 self.accepted = {}
-        return own_meters(self.coordinator, self.accepted)
+        return own_meters(self.coordinator, self.accepted, self.applied)
 
     def view(self):
-        """For the panel: the energies with their state and the meters next to the own one; None before the first check."""
+        """For the panel: the energies with their state and the meters next to the own one; None before the first check.
+
+        Whether the Energiezentrale measures an energy is told as of now, not as of the check."""
         if self.states is None:
             return None
-        return [{'name': name, **{key: row[key] for key in ('state', 'others', 'available')}, 'problem': row['state'] in PROBLEMS}
-                for name, row in self.states.items()]
+        slices = getattr(self.coordinator, 'energy_slices', None)
+        measured = slices.measured() if slices is not None else None
+        return [{'name': name, 'state': row['state'], 'others': row['others'],
+                 'available': row['key'] is not None and (measured is None or row['source'] in measured),
+                 'problem': row['state'] in PROBLEMS} for name, row in self.states.items()]
 
     def external(self):
         return external_planning(self.coordinator.app.config.options)
@@ -83,14 +90,21 @@ class EOSMeters:
         self.task = coordinator.hass.async_create_background_task(self.check(), 'EOS energy meters')
 
     def cancel(self):
+        """Event loop: the check ends, and with it what it found. A start finds it again."""
         if self.task and not self.task.done():
             self.task.cancel()
+        self.states = None
+        ir.async_delete_issue(self.coordinator.hass, DOMAIN, ISSUE)
 
     async def check(self):
         coordinator = self.coordinator
         setup = coordinator.commissioning.setup
+        def read():
+            states = setup.read_meters(self.own())
+            self.remember(states)
+            return states
         try:
-            states = await coordinator.hass.async_add_executor_job(lambda: setup.read_meters(self.own()))
+            states = await coordinator.hass.async_add_executor_job(read)
         except Exception as error:
             # EOS may just be away, which other notices say; the last result stays.
             _LOGGER.log(logging.DEBUG if self.failed else logging.INFO,
@@ -118,13 +132,27 @@ class EOSMeters:
             ir.async_delete_issue(self.coordinator.hass, DOMAIN, ISSUE)
 
     # Decision of the user --------------------------------------------------------------------
-    def accept(self, names):
-        """Executor only: the meters EOS has for ``names`` now are right side by side."""
-        own = self.own()
-        states = self.coordinator.commissioning.setup.read_meters(own)
-        self.accepted = {**self.accepted, **{name: sorted([states[name]['key'], *states[name]['others']]) for name in names
-                                             if states[name]['key'] and states[name]['others']}}
-        save_json(self.path, self.accepted)
+    def remember(self, states, left=()):
+        """Executor only: the other meters of ``left`` are right next to the own one; what EOS no longer has side by
+        side is forgotten, so a meter that comes back is asked about again. Returns whether an energy was added."""
+        self.own()
+        side_by_side = {name: sorted(row['others']) for name, row in states.items() if row['state'] in ('parallel', 'accepted')}
+        accepted = {name: keys for name, keys in self.accepted.items() if side_by_side.get(name) == keys}
+        added = {name: side_by_side[name] for name in left if name in side_by_side and accepted.get(name) != side_by_side[name]}
+        accepted.update(added)
+        if accepted != self.accepted:
+            self.accepted = accepted
+            save_json(self.path, accepted)
+        return bool(added)
+
+    def applied(self, states, left):
+        """Executor only: a setup wrote EOS. Its answers are remembered, and the next cycle checks anew."""
+        self.due = float('-inf')
+        try:
+            self.remember(states, left)
+        except OSError as error:
+            # EOS is set up; the question is only asked once more.
+            _LOGGER.warning('The accepted energy meters were not saved (eos_meters_unsaved): %s', type(error).__name__)
 
     def change(self, choices):
         """Executor only: write the choices ({energy: SEND, KEEP or LEAVE}) and return the new states."""
@@ -132,7 +160,7 @@ class EOSMeters:
         choices = setup.meter_choices({'meter_sources': choices})
         if not choices:
             rejected('invalid_type', 'meter_sources')
-        setup.refuse_external()
-        if left := [name for name, choice in choices.items() if choice == LEAVE]:
-            self.accept(left)
-        return setup.change_meters(self.own(), choices)
+        states = setup.change_meters(self.own(), choices)
+        if self.remember(states, [name for name, choice in choices.items() if choice == LEAVE]):
+            states = setup.read_meters(self.own())
+        return states

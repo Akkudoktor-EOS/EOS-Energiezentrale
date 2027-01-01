@@ -252,7 +252,8 @@ class EnergySlices:
             for key in self.traces:
                 self._hold(key, end)
             row.update(closed=True, expected=sorted(expected))
-            self.closed_until = float(end)
+            # Never back: holding a value that rests since before the start makes earlier slices, which close later.
+            self.closed_until = max(self.closed_until, float(end))
 
     # Counters ------------------------------------------------------------------------------
     def _count(self, name, reading, now):

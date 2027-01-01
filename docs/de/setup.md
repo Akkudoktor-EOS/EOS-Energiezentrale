@@ -616,11 +616,16 @@ Reparaturen**. Von selbst ändert sie nichts; du entscheidest unter **Energiezä
 |---|---|
 | Energiezentrale sendet | Die anderen Zähler werden aus EOS ausgetragen, auch aus `adapter.homeassistant`. |
 | Nur die anderen Zähler | Der Schlüssel der Energiezentrale wird ausgetragen; sie sendet den Wert nicht mehr. |
-| So lassen | Nichts ändert sich. Richtig, wenn der andere Zähler eine zweite Anlage misst, die die Energiezentrale nicht kennt. Der Hinweis kommt erst wieder, wenn ein Zähler dazukommt oder wegfällt. |
+| So lassen | Die Zähler bleiben nebeneinander. Wartet EOS noch auf einen früheren Schlüssel der Energiezentrale, wird er durch den aktuellen ersetzt. Richtig, wenn der andere Zähler eine zweite Anlage misst, die die Energiezentrale nicht kennt. Der Hinweis kommt erst wieder, wenn ein anderer Zähler dazukommt oder wegfällt. |
 
 Steht für eine Energie nur ein fremder Zähler in EOS, ist das kein Fehler: Er bleibt, bis du etwas anderes
 wählst. Die Änderung geht auch bei eingeschalteter Steuerung. Eine Automation, die den anderen
 Zähler sendet, läuft weiter, wirkt aber nicht mehr; du kannst sie löschen.
+
+Ohne Auswahl bleiben zwei Zähler nebeneinander stehen, auch wenn die Einrichtung erneut läuft, und der Hinweis
+bleibt. Einen Wert, den die Energiezentrale gerade nicht misst (etwa in den ersten Minuten nach einem Neustart
+oder solange die Wallbox nicht antwortet), kann sie nicht anstelle eines anderen Zählers senden: **Energiezentrale
+sendet** steht dann nicht zur Wahl.
 
 Nicht erkennen lässt sich, ob ein fremder Verbrauchszähler Auto oder Wärmepumpe mitzählt, ob zwei fremde Zähler
 dasselbe messen und ob eine Automation unter dem Schlüssel der Energiezentrale sendet.
@@ -649,7 +654,8 @@ den neuen. Eine neue IP-Adresse, ein Passwort oder ein ergänzter Energiezähler
 **Zugriff von EOS auf Home Assistant** ist nur nötig, wenn EOS Zähler weiter selbst lesen soll: als
 Add-on von selbst, sonst mit Adresse und langlebigem Zugriffstoken. Beides nimmt der Assistent im Panel im
 Schritt **Planung** entgegen und gibt es an EOS weiter (`base_url`, `token` unter `adapter.homeassistant`); die
-Energiezentrale prüft den Token und speichert ihn nicht.
+Energiezentrale prüft den Token und speichert ihn nicht. Den Token einer Anmeldung lehnt sie ab, weil er nach
+einer halben Stunde endet. EOS bekommt Adresse und Token nur, solange es einen Zähler darüber liest.
 
 ### Optionaler Speicher-SoC-Faktor für einen EOS-Eingang
 

@@ -61,7 +61,36 @@ def test_the_unit_of_a_victron_meter_names_its_counters_not_the_measured_power()
     def site(**parameters):
         return scopes({**HOME, 'devices': [device('primary', 'victron_modbus', grid=True, host='192.0.2.1', **parameters)]})
     without, first, second = site(), site(grid_meter_unit_id=30), site(grid_meter_unit_id=31)
-    assert {name for name in ALL if without[name] != first[name]} == {name for name in ALL if first[name] != second[name]} == {GRID_METER}
+    assert {name for name in ALL if first[name] != second[name]} == {GRID_METER}
+    # Without the unit there is no counter at all, and the power is the same.
+    assert GRID_METER not in without and all(without[name] == first[name] for name in without)
+
+
+def test_pv_a_device_reads_in_addition_is_another_meter():
+    def site(**parameters):
+        return scopes({**HOME, 'devices': [device('primary', 'victron_modbus', grid=True, host='192.0.2.1', **parameters)]},
+                      lambda plugin: {'dc_pv_enabled': True, 'ac_pv_output_enabled': False, 'control_enabled': False})
+    plain = site()
+    # A stored default and what only controls the device say nothing new.
+    assert site(dc_pv_enabled=True, ac_pv_output_enabled=False, control_enabled=True) == plain
+    for more in ({'ac_pv_output_enabled': True}, {'dc_pv_enabled': False}):
+        other = site(**more)
+        # The device is the grid meter as well, and a device is told apart as a whole.
+        assert {name for name in plain if plain[name] != other[name]} == ALL - {GRID_METER}
+
+
+def test_the_first_counter_of_a_grid_meter_has_no_number():
+    def site(**parameters):
+        return scopes({**HOME, 'devices': [device('primary', 'victron_modbus', grid=True, host='192.0.2.1', **parameters)]})
+    editions = Editions()
+    assert editions.follow(site(), {}) == [] and GRID_METER not in editions.numbers()
+    # An existing installation names the unit of its meter: its first counters, not other ones.
+    assert editions.follow(site(grid_meter_unit_id=30), {}) == [] and editions.numbers()[GRID_METER] == 1
+    assert editions.follow(site(grid_meter_unit_id=31), {}) == [GRID_METER] and editions.numbers()[GRID_METER] == 2
+    # A meter that was taken out and comes back may be another one.
+    restored = Editions(editions.state())
+    assert restored.follow(site(), {}) == [] and restored.numbers()[GRID_METER] == 2
+    assert Editions(restored.state()).follow(site(grid_meter_unit_id=31), {}) == [GRID_METER]
 
 
 def test_a_single_device_and_wallbox_of_the_plain_options_count_too():

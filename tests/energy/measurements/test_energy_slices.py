@@ -68,6 +68,23 @@ def test_a_load_step_between_two_reports_of_a_slow_wallbox_stays_with_the_car():
     assert balance(site.slice(2))['house_wh'] == pytest.approx(500 / 60)
 
 
+def test_a_final_slice_is_handed_on_only_once():
+    """PV rests at 0 W since before the start (a sensor that reports on change), the grid reports with every poll,
+    and the wallbox is away for a few minutes: coming back, it must not open a slice again that is final."""
+    recorder, hours, totals, starts, measured = EnergySlices(), HourTotals(), EnergyTotals(), [], {}
+    for second in range(0, 400, 5):
+        readings = {'solar': (0., at(-100)), 'grid': (600., at(second)), 'car': None if 40 <= second <= 245 else (900., at(second))}
+        for row in recorder.observe(at(second), readings, None, ('solar', 'grid', 'car')):
+            hours.add(row)
+            totals.add(row)
+            starts.append(row['start'] - START)
+        measured[second] = totals.measured
+    assert starts == sorted(set(starts)) and starts[-3:] == [0, 60, 120]
+    assert hours.hours[START]['slices'] == 3
+    # The totals stay measured from one final slice to the next.
+    assert all(measured[second] for second in range(250, 400, 5))
+
+
 def test_a_value_after_a_long_silence_does_not_reach_back():
     reports = {0: 0, 300: 3000, 305: 3000, 370: 3000}
     recorder, settled = EnergySlices(), []

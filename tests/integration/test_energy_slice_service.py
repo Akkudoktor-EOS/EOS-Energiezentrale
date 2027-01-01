@@ -157,6 +157,15 @@ class EnergySliceServiceTest(HomeAssistantCase):
             await coordinator.async_stop()
         self.assertEqual(self.saved()['slices']['polled'], START + 10)
 
+    async def test_a_state_file_that_is_no_text_is_set_aside_too(self):
+        (self.directory / energy_slices.FILE).write_bytes(b'{"slices": \xff\xfe}')
+        coordinator, app = self.controller()
+        with self.assertLogs(LOGGER, 'WARNING') as logs:
+            await self.run_polls(coordinator, app, (0, 5))
+        self.assertIn('energy_slices_state_rejected', '\n'.join(logs.output))
+        self.assertEqual((self.directory / energy_slices.REJECTED_FILE).read_bytes(), b'{"slices": \xff\xfe}')
+        self.assertEqual(self.saved()['slices']['polled'], START)
+
     async def test_a_damaged_state_file_is_set_aside_and_named_in_the_log(self):
         (self.directory / energy_slices.FILE).write_text('{"slices": {"version": 1}, "hours": {}}', encoding='utf-8')
         coordinator, app = self.controller()

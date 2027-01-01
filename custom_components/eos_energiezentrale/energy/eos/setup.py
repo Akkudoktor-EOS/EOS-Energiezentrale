@@ -19,7 +19,7 @@ from ..sdk.http import request
 from ..sdk.values import number
 from ..sdk.failures import BackendError
 from .battery_profile import confirmed, limits_patch
-from .meters import CHOICES, SETTINGS as METER_SETTINGS, adapter_reads, default_choice, meter_patch, meter_states
+from .meters import CHOICES, LEAVE, SETTINGS as METER_SETTINGS, adapter_reads, default_choice, meter_patch, meter_states, unsendable
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -726,6 +726,8 @@ class EOSSetup:
         patch = {}
         if own is not None:
             states = meter_states(current, own)
+            if unsendable(states, choices or {}):
+                rejected('invalid_type', 'meter_sources')
             # Without an answer nothing that is there is replaced.
             patch = meter_patch(current, own, {**{name: default_choice(row) for name, row in states.items()}, **(choices or {})})
             if not self.supported(patch, schema, api):
@@ -754,8 +756,13 @@ class EOSSetup:
         choices = self.meter_choices({'meter_sources': choices})
         with self.eos._configuration_lock:
             current = self.configuration()
+            if unsendable(meter_states(current, own), choices):
+                rejected('invalid_type', 'meter_sources')
             patch = meter_patch(current, own, choices)
             if not patch:
+                if any(choice != LEAVE for choice in choices.values()):
+                    # EOS may hold the choice of a try whose save failed: only the file makes it last.
+                    self.save({})
                 return meter_states(current, own)
             api, schema = self.schema()
             checked_schema(patch, schema, api)
@@ -787,8 +794,10 @@ class EOSSetup:
             current = self.configuration()
             api, schema = self.schema()
             patch = self.build(draft, current, hardware, optimization_layout(schema, api))
-            access = self.new_access(draft, current)
-            patch.update(self.meters(current, meters, schema, api, self.meter_choices(draft)))
+            choices = self.meter_choices(draft)
+            patch.update(self.meters(current, meters, schema, api, choices))
+            # EOS gets an address or a token only while it reads meters with them.
+            access = self.new_access(draft, current) if patch['adapter']['provider'] else {}
             if access:
                 patch['adapter'].setdefault('homeassistant', {}).update(access)
             checked_schema(patch, schema, api)
@@ -822,7 +831,8 @@ class EOSSetup:
             collect(patch, current)
             token = secrets.token_urlsafe(32)
             self.pending = {'token': token, 'at': monotonic(), 'patch': patch,
-                            'basis': basis(current, patch), 'hardware': digest(hardware)}
+                            'basis': basis(current, patch), 'hardware': digest(hardware), 'meters': meters,
+                            'left': sorted(name for name, choice in choices.items() if choice == LEAVE)}
             return {'token': token, 'changes': changes, 'expires_seconds': TTL}
 
     def apply(self, token, hardware, before_write=lambda: None):
@@ -851,4 +861,7 @@ class EOSSetup:
                 if number(returned.get('devices', {}).get('inverters', {}).get(resource, {}).get('effective_nominal_power_w')) != desired['profile_adjustment']['nominal_power_w']:
                     rejected('settings_unconfirmed', 'inverter_power_w')
             self.save(patch)
-            return {'ok': True, 'state': 'configured'}
+        own = pending.get('meters')
+        if own is not None and callable(own.applied):
+            own.applied(meter_states(returned, own), pending['left'])
+        return {'ok': True, 'state': 'configured'}

@@ -17,7 +17,9 @@ onBeforeUnmount(() => { mounted = false })
 const problem = computed(() => props.meters.some(row => row.problem))
 function choices(row: EOSMeter): MeterChoice[] {
   if (row.state === 'own') return []
-  if (row.state === 'missing' || row.state === 'outdated') return row.available ? ['send'] : []
+  // A former key is renewed or taken back even while nothing is measured: no other meter is lost by it.
+  if (row.state === 'outdated') return ['send']
+  if (row.state === 'missing') return row.available ? ['send'] : []
   return meterChoices(row).filter(choice => choice !== 'leave' || row.state === 'parallel')
 }
 // A choice the changed state no longer offers is not sent.

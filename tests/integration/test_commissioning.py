@@ -110,6 +110,16 @@ class Commissioning(HomeAssistantCase):
     def issue(self):
         return ir.async_get(self.hass).async_get_issue(DOMAIN, 'eos_meters')
 
+    async def measure(self, *names):
+        """The last final slice had a value for these energies."""
+        slices = self.coordinator.energy_slices
+        if slices.energy is None:
+            await self.hass.async_add_executor_job(slices.open)
+        slices.energy.measured = frozenset(names)
+
+    def shown(self):
+        return {row['name']: row for row in self.coordinator.data['eos_meters']}
+
     async def test_the_first_setup_knows_the_own_keys_before_there_is_a_controller(self):
         _, meters = setup_hardware({**DEFAULTS, 'wallbox_type': 'none', 'heat_entity': '', 'load_energy_entity': ''})
         self.assertEqual((meters.measured, 'house' in meters.keys), (None, False))
@@ -131,6 +141,11 @@ class Commissioning(HomeAssistantCase):
         self.assertEqual(self.writes(), [])
         self.app.armed = True
         self.app.eos_measurements.keys_at = 5
+        # A value that is not measured at the moment replaces no meter, whatever the panel showed.
+        refused = await self.decide(grid_import='send')
+        self.assertFalse(refused['success'])
+        self.assertEqual(self.writes(), [])
+        await self.measure('grid_import')
         answer = await self.decide(grid_import='send')
         self.assertTrue(answer['success'], answer)
         self.assertEqual(self.backend.current['measurement'], {'grid_import_emr_keys': [own], 'grid_export_emr_keys': ['node_red_2']})
@@ -152,6 +167,71 @@ class Commissioning(HomeAssistantCase):
         self.backend.current['measurement']['pv_production_emr_keys'].append('garage')
         self.assertEqual((await self.check())['solar'], 'parallel')
         self.assertIsNotNone(self.issue())
+
+    async def test_a_meter_the_user_removed_is_asked_about_again_when_it_comes_back(self):
+        await ir.async_load(self.hass, load_empty=True)
+        own = self.coordinator.energy_slices.own_keys()['solar']
+        self.backend.current['measurement'] = {'pv_production_emr_keys': [own, 'barn']}
+        await self.measure('solar')
+        await self.check()
+        self.assertTrue((await self.decide(solar='leave'))['success'])
+        self.assertEqual((await self.check())['solar'], 'accepted')
+        self.assertTrue((await self.decide(solar='send'))['success'])
+        self.assertEqual(json.loads(self.coordinator.eos_meters.path.read_text(encoding='utf-8')), {})
+        self.backend.current['measurement']['pv_production_emr_keys'] = [own, 'barn']
+        self.assertEqual((await self.check())['solar'], 'parallel')
+        self.assertIsNotNone(self.issue())
+
+    async def test_leaving_meters_side_by_side_replaces_a_former_own_key(self):
+        await ir.async_load(self.hass, load_empty=True)
+        own = self.coordinator.energy_slices.own_keys()['solar']
+        self.backend.current['measurement'] = {'pv_production_emr_keys': [own + '-9', 'barn']}
+        self.assertEqual((await self.check())['solar'], 'parallel')
+        self.assertTrue((await self.decide(solar='leave'))['success'])
+        self.assertEqual(self.backend.current['measurement']['pv_production_emr_keys'], [own, 'barn'])
+        self.assertTrue(self.backend.saved)
+        self.assertEqual(self.shown()['solar']['state'], 'accepted')
+        self.assertIsNone(self.issue())
+
+    async def test_meters_left_side_by_side_in_the_wizard_are_not_asked_about_again(self):
+        await ir.async_load(self.hass, load_empty=True)
+        own = self.coordinator.energy_slices.own_keys()['solar']
+        self.backend.current['measurement'] = {'pv_production_emr_keys': [own, 'barn']}
+        loaded = (await self.client.request('eos_setup', {'operation': 'load'}))['result']
+        self.assertNotIn('solar', loaded['draft']['meter_sources'])
+        for answer, state in (({}, 'parallel'), ({'solar': 'leave'}, 'accepted')):
+            draft = {**loaded['draft'], 'latitude': 48.1, 'longitude': 11.5, 'meter_sources': {**loaded['draft']['meter_sources'], **answer}}
+            preview = await self.client.request('eos_setup', {'operation': 'preview', 'draft': draft})
+            applied = await self.client.request('eos_setup', {'operation': 'apply', 'token': preview['result']['token'], 'confirm': True})
+            self.assertTrue(applied['success'], applied)
+            # Without an answer nothing of the two changes.
+            self.assertEqual(self.backend.current['measurement']['pv_production_emr_keys'], [own, 'barn'])
+            # The setup asks for a new check at once.
+            self.assertEqual(self.coordinator.eos_meters.due, float('-inf'))
+            self.assertEqual((await self.check())['solar'], state)
+        self.assertIsNone(self.issue())
+
+    async def test_the_notice_ends_with_the_check(self):
+        await ir.async_load(self.hass, load_empty=True)
+        own = self.coordinator.energy_slices.own_keys()['solar']
+        self.backend.current['measurement'] = {'pv_production_emr_keys': [own, 'barn']}
+        await self.check()
+        self.assertIsNotNone(self.issue())
+        # Unloading, also for another tool that plans EOS from now on: nothing checks the meters any more.
+        await self.coordinator.async_stop()
+        self.assertIsNone(self.issue())
+        self.assertIsNone(self.coordinator.eos_meters.view())
+
+    async def test_the_panel_tells_what_is_measured_now_not_at_the_time_of_the_check(self):
+        own = self.coordinator.energy_slices.own_keys()
+        self.backend.current['measurement'] = {'pv_production_emr_keys': [own['solar'] + '-7'], 'load_emr_keys': ['node_red']}
+        # Right after a start no slice is final yet.
+        await self.measure()
+        await self.check()
+        self.assertEqual({name: row['available'] for name, row in self.shown().items()}, dict.fromkeys(self.shown(), False))
+        await self.measure('solar', 'load')
+        await self.coordinator.publish_snapshot()
+        self.assertEqual({name for name, row in self.shown().items() if row['available']}, {'solar', 'load'})
 
     async def test_a_damaged_list_of_accepted_meters_only_asks_again(self):
         self.coordinator.eos_meters.path.write_text('[1', encoding='utf-8')
@@ -245,7 +325,7 @@ class Commissioning(HomeAssistantCase):
         self.assertIsNone(own('solar_3'))
 
     async def test_a_token_is_checked_by_home_assistant_before_eos_gets_it(self):
-        self.backend.current['adapter']['homeassistant'] = {}
+        self.backend.current['adapter'] = {'provider': ['HomeAssistant'], 'homeassistant': {'load_emr_entity_ids': ['sensor.house']}}
         await async_process_ha_core_config(self.hass, {'internal_url': 'http://192.168.1.5:8123'})
         user = await self.hass.auth.async_create_user('EOS')
         refresh = await self.hass.auth.async_create_refresh_token(
@@ -253,7 +333,9 @@ class Commissioning(HomeAssistantCase):
         valid = self.hass.auth.async_create_access_token(refresh)
         draft = (await self.client.request('eos_setup', {'operation': 'load'}))['result']['draft']
         self.assertEqual((draft['ha_url'], draft['ha_token']), ('http://192.168.1.5:8123', ''))
-        for token in ('eyJhbGciOiJIUzI1NiJ9.e30.unknown-token', 5, ['x']):
+        session = self.hass.auth.async_create_access_token(await self.hass.auth.async_create_refresh_token(user, client_id='http://panel'))
+        # The token of a session ends after half an hour: EOS needs a long-lived one.
+        for token in ('eyJhbGciOiJIUzI1NiJ9.e30.unknown-token', 5, ['x'], session):
             refused = await self.client.request('eos_setup', {'operation': 'preview', 'draft': {**draft, 'ha_token': token}})
             self.assertFalse(refused['success'])
             self.assertIn('ha_token', json.dumps(refused))

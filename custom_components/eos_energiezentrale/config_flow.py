@@ -463,7 +463,8 @@ class ConfigFlow(HouseCheckMixin, FirstSetupDevicesMixin, GuidedSetupMixin, conf
         """What EOS already has, to prefill the answers; nothing when it cannot be read (executor)."""
         try:
             # Nothing is measured yet; the keys are enough to tell own meters from others.
-            return eos_setup(self.values).load([], self.location(), OwnMeters(meter_keys()))
+            return eos_setup(self.values).load([], self.location(), OwnMeters(meter_keys(
+                load_meter=self.values.get('load_energy_entity') or '', heat_measured=bool(self.values.get('heat_entity')))))
         except (BackendError, OSError, ValueError, KeyError, TypeError) as error:
             _LOGGER.debug('EOS configuration not read for the setup: %s', type(error).__name__)
             return None

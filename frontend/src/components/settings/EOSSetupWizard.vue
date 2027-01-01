@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useSettingsStore } from '@/stores/settings'
 import { meterChoices, useEOSSetup, type MeterChoice } from '@/composables/useEOSSetup'
 
@@ -24,6 +24,10 @@ function set(key: string, event: Event, text = false) {
 const meters = computed(() => Object.entries(loaded.value?.meters ?? {}).filter(([, row]) => row.others.length))
 // EOS only needs its own access while it still reads a meter that stays.
 const readsMeters = computed(() => meters.value.some(([name, row]) => row.others.some(key => key.includes('.')) && draft.value?.meter_sources?.[name] !== 'send'))
+const accessFields = computed(() => Boolean(loaded.value?.homeassistant && readsMeters.value
+  && (!loaded.value.homeassistant.connected || loaded.value.homeassistant.token_stored)))
+// A token typed into fields that are gone is not sent: EOS would keep an access it does not use.
+watch(accessFields, shown => { if (!shown && draft.value?.['ha_token']) draft.value['ha_token'] = '' })
 function calibrated() {
   const provider = draft.value?.['pv_provider'] === 'keep' ? loaded.value?.current_providers['pvforecast'] : draft.value?.['pv_provider']
   return provider === 'PVForecastAkkudoktor' && typeof draft.value?.['pv_calibration'] === 'boolean'
@@ -193,7 +197,7 @@ function display(value: unknown): string {
             <fieldset v-if="loaded.homeassistant && readsMeters" class="wizard-device" data-ha-access>
               <legend>{{ t('wizard.ha_title') }}</legend>
               <p class="footnote">{{ t(loaded.homeassistant.connected ? 'wizard.ha_connected' : 'wizard.ha_missing') }}</p>
-              <template v-if="!loaded.homeassistant.connected || loaded.homeassistant.token_stored">
+              <template v-if="accessFields">
                 <div class="fields">
                   <label>{{ t('wizard.field_ha_url') }}<input name="ha_url" :value="draft['ha_url']" type="url" maxlength="255" :required="Boolean(draft['ha_token'])" @input="set('ha_url', $event, true)"></label>
                   <label>{{ t('wizard.field_ha_token') }}<input name="ha_token" :value="draft['ha_token']" type="password" autocomplete="off" maxlength="2048" :placeholder="loaded.homeassistant.token_stored ? t('wizard.ha_keep') : ''" @input="set('ha_token', $event, true)"></label>

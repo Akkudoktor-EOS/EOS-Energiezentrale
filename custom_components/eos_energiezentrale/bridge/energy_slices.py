@@ -83,12 +83,12 @@ class EnergySliceService:
     def restore(self):
         """The saved state, or an empty one; a damaged file is set aside, not continued."""
         try:
-            text = self.path.read_text(encoding='utf-8')
+            content = self.path.read_bytes()
         except FileNotFoundError:
             self.recorder, self.hours, self.energy = EnergySlices(), HourTotals(), EnergyTotals()
             return
         try:
-            saved = json.loads(text)
+            saved = json.loads(content.decode('utf-8'))
             recorder, hours, energy = EnergySlices(saved['slices']), HourTotals(saved['hours']), EnergyTotals(
                 saved.get('totals'), saved.get('totals_until'))
             editions = Editions(saved.get('editions'))

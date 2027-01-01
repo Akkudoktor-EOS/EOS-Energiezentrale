@@ -560,11 +560,15 @@ you decide under **Energy meters in EOS**:
 |---|---|
 | The Energiezentrale sends | The other meters are removed from EOS, also from `adapter.homeassistant`. |
 | Only the other meters | The key of the Energiezentrale is removed; it no longer sends the value. |
-| Leave as it is | Nothing changes. Right if the other meter measures a second system the Energiezentrale does not know. The notice only returns when a meter is added or removed. |
+| Leave as it is | The meters stay side by side. If EOS still waits for a former key of the Energiezentrale, it is replaced by the current one. Right if the other meter measures a second system the Energiezentrale does not know. The notice only returns when another meter is added or removed. |
 
 If EOS lists only a meter from elsewhere for an energy, that is no error: it stays until you choose something else.
 The change also works while control is on. An automation that sends the other meter keeps running but no longer has
 an effect; you can delete it.
+
+Without a choice two meters stay side by side, also when the setup runs again, and the notice stays. A value the
+Energiezentrale does not measure at the moment (for example in the first minutes after a restart, or while the
+wallbox does not answer) cannot be sent in place of another meter: **Energiezentrale sends** is not offered then.
 
 What cannot be recognised: whether a consumption meter from elsewhere contains the car or the heat pump, whether two
 meters from elsewhere measure the same, and whether an automation sends under the key of the Energiezentrale.
@@ -592,7 +596,8 @@ new one there. A new IP address, a password or an added energy counter do not co
 **Access of EOS to Home Assistant** is only needed if EOS is to keep reading meters itself: as an add-on it has access
 by itself, otherwise with an address and a long-lived access token. The wizard in the panel takes both in the step
 **Planning** and passes them to EOS (`base_url`, `token` under `adapter.homeassistant`); the Energiezentrale checks the
-token and does not store it.
+token and does not store it. It refuses the token of a login session, which ends after half an hour. EOS only gets
+the address and the token while it reads a meter with them.
 
 ### Optional battery SoC factor for an EOS input
 

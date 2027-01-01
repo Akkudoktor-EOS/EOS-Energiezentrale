@@ -662,8 +662,11 @@ class GuidedSetupMixin:
         return []
 
     def foreign_meters(self):
-        """The energies EOS already gets from elsewhere, where the user decides who sends them."""
-        return {name: row for name, row in self.eos_meters.items() if row['state'] in ('other', 'parallel') and row['available']}
+        """The energies EOS already gets from elsewhere, where the user decides who sends them. A single meter from
+        elsewhere can only stay while the Energiezentrale does not measure that energy; two side by side are asked
+        about all the same."""
+        return {name: row for name, row in self.eos_meters.items()
+                if row['state'] == 'parallel' or row['state'] == 'other' and row['available']}
 
     async def async_step_meters(self, user_input=None):
         """EOS already gets energy meters from elsewhere, e.g. an automation: who sends them from now on."""
@@ -680,7 +683,8 @@ class GuidedSetupMixin:
             # Two meters side by side need an answer, a single one from elsewhere stays unless the user says otherwise.
             vol.Required(name, **({'default': chosen.get(name) or default_choice(row)} if name in chosen or row['state'] != 'parallel'
                                   else {})): choice(
-                (SEND, KEEP, LEAVE) if row['state'] == 'parallel' else (SEND, LEAVE), 'meter_source') for name, row in found.items()}),
+                tuple(item for item in ((SEND, KEEP, LEAVE) if row['state'] == 'parallel' else (SEND, LEAVE))
+                      if item != SEND or row['available']), 'meter_source') for name, row in found.items()}),
             description_placeholders={'meters': '\n'.join(lines)})
 
     async def async_step_summary(self, user_input=None):

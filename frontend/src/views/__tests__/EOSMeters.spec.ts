@@ -70,6 +70,13 @@ describe('energy meters of EOS', () => {
     expect(refresh).not.toHaveBeenCalled()
   })
 
+  it('lets a former key be renewed while nothing is measured, but no other meter be replaced', () => {
+    mount([row('solar', 'outdated', [], false), row('grid_import', 'other', ['meter'], false), row('load', 'parallel', ['meter'], false)])
+    expect(options('solar')).toEqual(['', 'send'])
+    expect(select('grid_import')).toBeNull()
+    expect(options('load')).toEqual(['', 'keep', 'leave'])
+  })
+
   it('shows no alarm when everything is right', () => {
     mount([row('load', 'accepted', ['roof'])])
     expect(root.querySelector('[data-meter-problem]')).toBeNull()

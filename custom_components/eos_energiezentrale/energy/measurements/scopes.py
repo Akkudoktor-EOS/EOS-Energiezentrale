@@ -27,8 +27,8 @@ def _decoded(value, default):
 
 
 def _measured(parameters, defaults):
-    """The parameters that name a source: sensors, bus addresses, signs and further devices. A stored default
-    says the same as a missing one, as saving a form fills it in."""
+    """The parameters that name a source: sensors, bus addresses, signs, further devices and which PV a device
+    reads. A stored default says the same as a missing one, as saving a form fills it in."""
     result = {}
     for key, value in sorted(_decoded(parameters, {}).items()):
         if key == 'additional_inverters':
@@ -39,7 +39,8 @@ def _measured(parameters, defaults):
             found = _measured(value, {})
         elif isinstance(value, str) and SENSOR.fullmatch(value):
             found = value
-        elif value != defaults.get(key) and ('unit_id' in key or 'invert' in key or key.endswith('_sign')):
+        elif value != defaults.get(key) and ('unit_id' in key or 'invert' in key or key.endswith('_sign')
+                                             or 'pv' in key and key.endswith('_enabled')):
             found = str(float(value)) if type(value) in (int, float) else str(value)
         else:
             continue
@@ -69,16 +70,19 @@ def _cars(options, defaults):
 def scopes(options, defaults=lambda plugin: {}):
     """{name of a total of ``EnergyTotals`` or ``GRID_METER``: fingerprint of its sources}.
 
-    ``defaults`` gives the default parameters of a plugin."""
+    ``defaults`` gives the default parameters of a plugin. There is no ``GRID_METER`` while no device at the grid
+    can show a counter: naming where to read it is then the first meter, not another one."""
     devices = sorted(_devices(options, defaults), key=lambda row: row[0])
     pv, grid = options.get('pv_entity') or '', options.get('grid_entity') or ''
     meter = [row for _, _, source, row in devices if source]
     own = [row[2].pop(COUNTER_ONLY[row[1]], None) if row[1] in COUNTER_ONLY else None for _, _, _, row in devices]
+    counting = any(source and (row[1] not in COUNTER_ONLY or named) for (_, _, source, row), named in zip(devices, own))
     solar = pv if pv and not pv.startswith('@') else [row for _, _, _, row in devices]
     grid = [grid, options.get('grid_power_sign')] if grid and not grid.startswith('@') else meter
     load = [solar, grid, [row for _, battery, _, row in devices if battery], _cars(options, defaults)]
     parts = {'solar': solar, 'grid_import': grid, 'grid_export': grid, 'load': load,
-             'house': [*load, options.get('heat_entity') or ''], GRID_METER: [meter, *filter(None, own)] if any(own) else meter}
+             'house': [*load, options.get('heat_entity') or ''],
+             **({GRID_METER: [meter, *filter(None, own)] if any(own) else meter} if counting else {})}
     return {name: hashlib.sha256(json.dumps(part, sort_keys=True).encode()).hexdigest()[:16] for name, part in parts.items()}
 
 
@@ -101,6 +105,9 @@ class Editions:
         for name, value in found.items():
             number = self.rows[name][1] if name in self.rows else registered.get(name, 1)
             self.rows[name] = (value, max(number, registered.get(name, 1)) + (name in changed))
+        for name in self.rows.keys() - found.keys():
+            # Gone for now; what comes back is another one.
+            self.rows[name] = ('', self.rows[name][1])
         return changed
 
     def numbers(self):

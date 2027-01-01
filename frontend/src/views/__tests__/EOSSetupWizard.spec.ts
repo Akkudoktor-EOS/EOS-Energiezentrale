@@ -221,10 +221,16 @@ describe('EOS setup wizard', () => {
     await submit()
     // Without an answer nothing is sent.
     expect(request).toHaveBeenCalledTimes(1)
+    choice.value = 'leave'; choice.dispatchEvent(new Event('change')); await flush()
+    const token = root.querySelector<HTMLInputElement>('[name="ha_token"]')!
+    token.value = 'long-lived-test-token'; token.dispatchEvent(new Event('input')); await flush()
     choice.value = 'send'; choice.dispatchEvent(new Event('change')); await flush()
     expect(root.querySelector('[data-ha-access]')).toBeNull()
     await submit()
-    expect(request.mock.calls.at(-1)![1]['draft']['meter_sources']).toEqual({ solar: 'send', load: 'send' })
+    const sent = request.mock.calls.at(-1)![1]['draft']
+    expect(sent['meter_sources']).toEqual({ solar: 'send', load: 'send' })
+    // A token typed for an access EOS no longer needs is not passed on.
+    expect(sent['ha_token']).toBe('')
   })
 
   it('offers the PV calibration only for the provider that has it', async () => {

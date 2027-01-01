@@ -5,6 +5,7 @@ the entities it reads). Two meters of the same house therefore count twice, two 
 right; EOS cannot tell, so the user decides. Whether the Energiezentrale sends an energy is only kept in EOS:
 EOS takes a value exactly when its key is in the list.
 """
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from hashlib import sha256
 
@@ -24,8 +25,10 @@ class OwnMeters:
     """What the Energiezentrale can send: the key of each energy and those it measures (None: not known yet)."""
     keys: dict = field(default_factory=dict)
     measured: frozenset | None = None
-    # {energy: meters} the user accepted side by side.
+    # {energy: other meters} the user accepted next to the own one.
     accepted: dict = field(default_factory=dict)
+    # Told what a setup wrote: (the new ``meter_states``, the energies the user left side by side).
+    applied: Callable | None = field(default=None, compare=False)
 
 
 def meter_keys(edition=lambda name: 1, load_meter='', heat_measured=True):
@@ -55,11 +58,12 @@ def _names(value):
 
 
 def meter_states(configuration, own=None):
-    """{energy: {'state', 'others', 'key', 'available'}} of the configuration of EOS.
+    """{energy: {'state', 'others', 'key', 'source', 'available'}} of the configuration of EOS.
 
     'missing': EOS has no meter. 'own': only the Energiezentrale sends it. 'outdated': EOS still has a former key of
     the Energiezentrale. 'other': it comes from elsewhere. 'parallel': both, EOS adds them up. 'accepted': both, and
-    the user said that this is right."""
+    the user said that this is right. ``source`` is the total the key counts, ``available`` whether the
+    Energiezentrale measures it."""
     own = own or OwnMeters()
     measured, (adapter, reading) = configuration.get('measurement') or {}, _adapter(configuration)
     result = {}
@@ -70,24 +74,28 @@ def meter_states(configuration, own=None):
         ours, others = [key for key in listed if key.startswith(PREFIX)], [key for key in listed if not key.startswith(PREFIX)]
         key = own.keys.get(source)
         if ours and others:
-            state = 'accepted' if own.accepted.get(name) == sorted(listed) and ours == [key] else 'parallel'
+            # A former own key gets no values any more: that needs a decision again.
+            state = 'accepted' if ours == [key] and own.accepted.get(name) == sorted(others) else 'parallel'
         elif others:
             state = 'other'
         elif ours:
             state = 'own' if ours == [key] else 'outdated'
         else:
             state = 'missing'
-        result[name] = {'state': state, 'others': others, 'key': key,
+        result[name] = {'state': state, 'others': others, 'key': key, 'source': source,
                         'available': key is not None and (own.measured is None or source in own.measured)}
     return result
 
 
 def default_choice(row):
-    """What the setup does without an answer: it takes an empty place and renews its own, but replaces no meter."""
-    if row['state'] in ('missing', 'own', 'outdated'):
-        return SEND
-    # Both count: the former meter was there first.
-    return KEEP if row['state'] == 'parallel' else LEAVE
+    """What the setup does without an answer: it takes an empty place and renews its own key, but removes no meter."""
+    return SEND if row['state'] in ('missing', 'own', 'outdated') else LEAVE
+
+
+def unsendable(states, choices):
+    """The energies of ``choices`` that would replace a meter by a value the Energiezentrale does not measure."""
+    return [name for name, choice in choices.items()
+            if choice == SEND and states[name]['others'] and not states[name]['available']]
 
 
 def meter_patch(configuration, own, choices):
@@ -98,6 +106,7 @@ def meter_patch(configuration, own, choices):
     for name, choice in choices.items():
         row, setting = states[name], SETTINGS[name]
         listed = _names(measured.get(setting + '_keys'))
+        others = [key for key in listed if not key.startswith(PREFIX)]
         if choice == SEND:
             # Without its key (the heat pump EOS plans is not measured) the Energiezentrale only takes back its own.
             wanted = [row['key']] if row['key'] else row['others']
@@ -105,7 +114,11 @@ def meter_patch(configuration, own, choices):
                 # Otherwise the adapter of EOS would enter them again.
                 entities[setting + '_entity_ids'] = []
         elif choice == KEEP and row['others']:
-            wanted = [key for key in listed if not key.startswith(PREFIX)]
+            wanted = others
+        elif choice == LEAVE and row['key'] and row['others'] and listed != others and [
+                key for key in listed if key.startswith(PREFIX)] != [row['key']]:
+            # Side by side stays, with the key the Energiezentrale sends now instead of a former one.
+            wanted = [row['key'], *others]
         else:
             continue
         if wanted != listed:

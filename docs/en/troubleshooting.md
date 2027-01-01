@@ -111,7 +111,9 @@ logic does not depend on the 30-second display delay.
 Grid meter, inverter, battery, wallbox and heat pump report at different rates, so their latest values belong
 to different points in time. Besides the existing balance, the Energiezentrale also calculates the energy of
 each source on common time slices of one minute. This comparison run changes neither the cost report nor the
-display nor the control; its result is in the diagnostics of the integration under `energy_slices`.
+display nor the control; its result is in the diagnostics of the integration under `energy_slices`. The energy
+meters the Energiezentrale sends to EOS also come from the time slices (see
+[Sending measurements to EOS](setup.md#sending-measurements-to-eos)).
 
 - **A time axis for each source.** PV, grid, charging and discharging of the battery, wallbox, heat pump and the
   measured house consumption are integrated between their own reports. If two reports are at most 120 seconds
@@ -130,9 +132,8 @@ display nor the control; its result is in the diagnostics of the integration und
   file is not continued but set aside as `energy_slices.rejected.json` and named in the log.
 
 **Energy counters (optional).** Counters make more accurate evaluations possible, because a counter also covers
-the energy between two power values. For now the comparison run uses them, and EOS can read the counters for PV
-and grid itself (see [Sending measurements to EOS](setup.md#sending-measurements-to-eos)); the cost report and
-the display still calculate as before. Each counter is entered where the matching power is. It only ever rises
+the energy between two power values. For now the comparison run uses them, and so do the energy meters for EOS,
+which become more accurate with them; the cost report and the display still calculate as before. Each counter is entered where the matching power is. It only ever rises
 (Wh, kWh or MWh):
 
 | Counter | Where |
