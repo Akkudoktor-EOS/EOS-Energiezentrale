@@ -171,7 +171,7 @@ describe('characteristic map editor', () => {
     const plot = $<HTMLElement>('[data-curve="charge_efficiency"] .pe-plot')!
     plot.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 240, right: 1000, bottom: 240, x: 0, y: 0, toJSON: () => ({}) })
     const handle = $<HTMLElement>('[data-curve="charge_efficiency"] [data-point="2"]')!
-    handle.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 500, clientY: 100 }))
+    handle.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, bubbles: true, cancelable: true, clientX: 500, clientY: 100 }))
     plot.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 500, clientY: 170 }))
     expect(curves()).toHaveLength(0)
     plot.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }))
@@ -187,7 +187,7 @@ describe('characteristic map editor', () => {
     const { $, curves } = await open()
     const plot = $<HTMLElement>('[data-curve="charge_efficiency"] .pe-plot')!
     const handle = $<HTMLElement>('[data-curve="charge_efficiency"] [data-point="2"]')!
-    handle.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 500, clientY: 100 }))
+    handle.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, bubbles: true, cancelable: true, clientX: 500, clientY: 100 }))
     plot.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }))
     await flush()
     expect(curves()).toHaveLength(0)
@@ -224,7 +224,7 @@ describe('characteristic map editor', () => {
     const ticks = () => $$('[data-curve="charge_efficiency"] .forecast-axis span').map(tick => tick.textContent)
     const before = ticks()
     const handle = $<HTMLElement>('[data-curve="charge_efficiency"] [data-point="2"]')!
-    handle.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 500, clientY: 20 }))
+    handle.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, bubbles: true, cancelable: true, clientX: 500, clientY: 20 }))
     for (const clientY of [100, 400, 5000, 20000]) {
       plot.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientY }))
       await flush()
