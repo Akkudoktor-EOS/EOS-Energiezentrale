@@ -2174,6 +2174,10 @@ class AnnualEnergy(GuidedSetup):
             result = await self.step(site, {'annual_kwh': 4000, 'energy_meters': {'house': house, 'heat': [heat, heater]}})
         self.assertEqual(result['step_id'], 'annual_energy')
         self.assertEqual(result['data_schema']({})['annual_kwh'], 6205)
+        report = result['description_placeholders']['meter_report']
+        self.assertIn('`sensor.house_energy`: 365 Tage, 3650,0 kWh.', report)
+        self.assertIn('`sensor.heat_energy`: 365 Tage, 1825,0 kWh.', report)
+        self.assertIn('`sensor.heater_energy`: 365 Tage, 730,0 kWh.', report)
         self.assertEqual(read.await_args.args[1], [house, heat, heater])
         self.assertEqual(read.await_args.kwargs, {'period': 'day', 'types': ('sum',), 'units': {'energy': 'kWh'}})
         result = await self.step(result, {'annual_kwh': 5500})
@@ -2193,8 +2197,12 @@ class AnnualEnergy(GuidedSetup):
             result = await self.step(result, {'annual_kwh': 4000, 'energy_meters': {'house': house, 'heat': [heat, heat]}})
             self.assertEqual(result['errors'], {'base': 'duplicate_energy_meter'})
             read.assert_not_awaited()
-            read.return_value = {house: [{'sum': day} for day in range(100)]}
-            result = await self.step(result, {'annual_kwh': 4000, 'energy_meters': {'house': house}})
+            read.return_value = {house: [{'sum': day} for day in range(366)],
+                                 heat: [{'sum': day} for day in range(100)]}
+            result = await self.step(result, {'annual_kwh': 4000, 'energy_meters': {'house': house, 'heat': [heat]}})
         self.assertEqual(result['errors'], {'base': 'annual_energy_unavailable'})
+        report = result['description_placeholders']['meter_report']
+        self.assertIn('`sensor.house_energy`: 365 Tage', report)
+        self.assertIn('`sensor.heat_energy`: 100 von 366 Tageswerten', report)
         result = await self.step(result, {'annual_kwh': 4200, 'energy_meters': {}})
         self.assertEqual(result['step_id'], 'pv')

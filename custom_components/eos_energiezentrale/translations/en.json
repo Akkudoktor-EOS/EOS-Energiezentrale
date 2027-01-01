@@ -33,7 +33,7 @@
       },
       "site": {
         "title": "Your home",
-        "description": "The place decides the sun and weather forecast. The yearly consumption tells EOS how much electricity your home needs.",
+        "description": "The place decides the sun and weather forecast. The yearly consumption tells EOS how much electricity your home needs.\n\n{meter_report}",
         "data": {
           "location": "Location",
           "annual_kwh": "Electricity used per year (kWh)"
@@ -59,7 +59,7 @@
       },
       "annual_energy": {
         "title": "Review annual consumption",
-        "description": "Check the value calculated from Home Assistant. You can edit it before continuing.",
+        "description": "Check the value calculated from Home Assistant. You can edit it before continuing.\n\n{meter_report}",
         "data": {
           "annual_kwh": "Electricity used per year (kWh)"
         }
@@ -3359,7 +3359,7 @@
       },
       "site": {
         "title": "Your home",
-        "description": "The place decides the sun and weather forecast. The yearly consumption tells EOS how much electricity your home needs.",
+        "description": "The place decides the sun and weather forecast. The yearly consumption tells EOS how much electricity your home needs.\n\n{meter_report}",
         "data": {
           "location": "Location",
           "annual_kwh": "Electricity used per year (kWh)"
@@ -3385,7 +3385,7 @@
       },
       "annual_energy": {
         "title": "Review annual consumption",
-        "description": "Check the value calculated from Home Assistant. You can edit it before continuing.",
+        "description": "Check the value calculated from Home Assistant. You can edit it before continuing.\n\n{meter_report}",
         "data": {
           "annual_kwh": "Electricity used per year (kWh)"
         }
@@ -4438,6 +4438,13 @@
       "options": {
         "night": "Example: cheap night (e.g. Go)",
         "heat": "Example: heat pump tariff with midday and night window (e.g. Heat)"
+      }
+    },
+    "annual_energy_report": {
+      "options": {
+        "recorder_unavailable": "Home Assistant could not read the long-term statistics.",
+        "contribution": "`{entity}`: 365 days, {energy} kWh.",
+        "incomplete": "`{entity}`: {days} of 366 daily totals available, including the starting balance. Check for gaps or inconsistent statistics."
       }
     },
     "summary_text": {

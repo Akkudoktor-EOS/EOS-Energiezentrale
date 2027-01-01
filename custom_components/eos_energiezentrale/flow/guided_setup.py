@@ -246,8 +246,11 @@ class GuidedSetupMixin:
     # "Einrichtung erneut ausführen": what is set is shown ("Zurzeit: …").
     rerun = False
 
+    annual_energy_report = ''
+
     async def async_step_site(self, user_input=None):
         errors = {}
+        self.annual_energy_report = ''
         if user_input is not None:
             place = user_input.get('location') or {}
             self.answers.update(latitude=float(place.get('latitude', self.answers['latitude'])),
@@ -261,18 +264,21 @@ class GuidedSetupMixin:
                 errors['base'] = 'house_energy_required'
             elif len({house, *heating}) != 1 + len(heating):
                 errors['base'] = 'duplicate_energy_meter'
-            elif (annual := await self._annual_energy([house, *heating])) is None:
-                errors['base'] = 'annual_energy_unavailable'
             else:
-                self.answers['annual_kwh'] = annual
-                return await self.async_step_annual_energy()
+                annual, self.annual_energy_report = await self._annual_energy([house, *heating])
+                if annual is not None:
+                    self.answers['annual_kwh'] = annual
+                    return await self.async_step_annual_energy()
+                errors['base'] = 'annual_energy_unavailable'
 
         energy_filter = selector.EntityFilterSelectorConfig(domain='sensor', device_class='energy')
         meter_schema = {
             vol.Optional('house'): selector.EntitySelector(selector.EntitySelectorConfig(filter=energy_filter)),
             vol.Optional('heat'): selector.EntitySelector(selector.EntitySelectorConfig(filter=energy_filter, multiple=True)),
         }
-        return self.async_show_form(step_id='site', last_step=False, errors=errors, data_schema=FoldedSchema({
+        return self.async_show_form(step_id='site', last_step=False, errors=errors,
+                                    description_placeholders={'meter_report': self.annual_energy_report},
+                                    data_schema=FoldedSchema({
             vol.Required('location', default={'latitude': self.answers['latitude'], 'longitude': self.answers['longitude']}):
                 selector.LocationSelector(selector.LocationSelectorConfig(radius=False)),
             vol.Required('annual_kwh', default=self.answers['annual_kwh']): number(500, 100000, 100, 'kWh'),
@@ -282,27 +288,40 @@ class GuidedSetupMixin:
         if user_input is not None:
             self.answers['annual_kwh'] = round(float(user_input['annual_kwh']))
             return await self.async_step_pv()
-        return self.async_show_form(step_id='annual_energy', last_step=False, data_schema=vol.Schema({
+        return self.async_show_form(step_id='annual_energy', last_step=False,
+                                    description_placeholders={'meter_report': self.annual_energy_report},
+                                    data_schema=vol.Schema({
             vol.Required('annual_kwh', default=self.answers['annual_kwh']): number(500, 100000, 1, 'kWh')}))
 
     async def _annual_energy(self, entities):
-        """Use recorder changes for 365 complete local days, including meter resets."""
+        """Read daily cumulative sums and report the usable coverage for every meter."""
         end = dt_util.start_of_local_day()
         start = end - timedelta(days=366)  # Include the baseline at the end of the preceding day.
+        language = flow_language(self)
+        labels = await self.hass.async_add_executor_job(option_texts, language, 'annual_energy_report')
         try:
             statistics = await read_statistics(self.hass, entities, start, end - timedelta(seconds=1),
                                                period='day', types=('sum',), units={'energy': 'kWh'})
         except (KeyError, TimeoutError):
-            return None
+            return None, labels['recorder_unavailable']
         total = 0.0
+        lines = []
+        complete = True
         for entity in entities:
             sums = [numeric_value(row.get('sum')) for row in statistics.get(entity, ())]
-            if len(sums) != 366 or any(value is None for value in sums):
-                return None
-            if any(previous > current for previous, current in zip(sums, sums[1:])):
-                return None
-            total += sums[-1] - sums[0]
-        return round(total) if 500 <= total <= 100000 else None
+            pairs = list(zip(sums, sums[1:]))
+            days = sum(previous is not None and current is not None and previous <= current
+                       for previous, current in pairs)
+            if len(sums) == 366 and days == 365:
+                energy = sums[-1] - sums[0]
+                total += energy
+                lines.append(labels['contribution'].format(entity=entity, energy=decimal(language, f'{energy:.1f}')))
+            else:
+                complete = False
+                available = sum(value is not None for value in sums)
+                lines.append(labels['incomplete'].format(entity=entity, days=available))
+        report = '\n'.join('- ' + line for line in lines)
+        return (round(total) if complete and 500 <= total <= 100000 else None), report
 
     def has_pv(self):
         return bool(self.answers['planes'])
