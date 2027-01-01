@@ -1477,6 +1477,59 @@ def test_the_power_before_a_command_may_last_a_moment():
         assert plant.refused('limits', 0, 0) == 'power_not_followed'
 
 
+@pytest.mark.parametrize('command,low', [
+    (('grid_charge', 1000), 1000), (('limits', 0, 0), 0), (('block_discharge', 1000), 0), (('limits', 0, 2000), -500)])
+@pytest.mark.parametrize('sign_known', [True, False])
+def test_a_battery_that_comes_down_slowly_follows_the_command(command, low, sign_known):
+    with controlled(solar=0, house=500) as plant:
+        plant.run(30, 'grid_charge', 5000)
+        plant.driver.connection.sign = plugin.SIGN_PROOF if sign_known else 0
+        for second in range(0, 800, 5):
+            # As fast as a real hybrid inverter of another maker.
+            plant.server.forced = max(low, 5000 - 8 * second)
+            plant.advance(5)
+            plant.send(*command)
+        assert plant.server.battery == low
+
+
+@pytest.mark.parametrize('command', [('grid_charge', 1000), ('limits', 0, 0), ('block_discharge', 1000)])
+@pytest.mark.parametrize('fallen', [0, 1600])
+def test_a_battery_that_no_longer_comes_down_does_not_follow_the_command(command, fallen):
+    with controlled(solar=0, house=500) as plant:
+        plant.run(30, 'grid_charge', 5000)
+        for second in range(0, fallen // 8, 5):
+            plant.server.forced = 5000 - 8 * second
+            plant.send(*command)
+            plant.advance(5)
+        for second in range(0, 2 * plugin.SETTLE_S, 5):
+            # Up and down around the same power.
+            plant.server.forced = 5000 - fallen + (200 if second % 10 else -200)
+            plant.advance(5)
+            try:
+                plant.send(*command)
+            except ModbusError as error:
+                assert error.reason == 'power_not_followed' and plant.server.writes == [STOPPED]
+                break
+        assert plugin.SETTLE_S - 30 <= second <= plugin.SETTLE_S
+
+
+@pytest.mark.parametrize('carried', [True, False])
+def test_a_battery_that_has_come_down_may_not_run_away_again(carried):
+    with controlled(solar=0, house=0) as plant:
+        plant.run(30, 'grid_charge', 5000)
+        for second in range(0, 600, 5):
+            plant.server.forced = max(1000, 5000 - 8 * second)
+            plant.send('grid_charge', 1000)
+            plant.advance(5)
+        plant.run(plugin.SETTLE_S, 'grid_charge', 1000)
+        plant.server.forced, plant.server.solar = 4900, 0 if carried else 4900
+        plant.advance(5)
+        if carried:
+            assert plant.refused('grid_charge', 1000) == 'power_not_followed'
+        else:
+            plant.send('grid_charge', 1000)
+
+
 def test_an_expired_command_is_not_judged():
     with controlled(solar=0, house=0) as plant:
         plant.send('limits', 0, 0)
@@ -1590,6 +1643,15 @@ def test_every_command_is_reported_as_one_power():
             plant.send(*command)
             plant.advance(5)
         assert reported == [('remote_power', -3000), ('remote_power', 1000), ('remote_mode', 0)]
+
+
+def test_the_write_monitor_knows_how_often_a_command_is_repeated():
+    with controlled(solar=0, house=1000) as plant:
+        reported = []
+        plant.driver.write_listener = lambda *item: reported.append(item)
+        plant.run(600, 'grid_charge', 3000)
+        renewed = plant.driver.write_durability.renewed
+        assert reported == [('remote_power', -3000)] * (600 // renewed['remote_power']) and len(renewed) == 1
 
 
 def test_two_spellings_of_an_address_are_the_same_device():

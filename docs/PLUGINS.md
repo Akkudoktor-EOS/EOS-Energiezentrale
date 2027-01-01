@@ -806,7 +806,8 @@ schreibt sie immer als Ganzes:
   und dort Eigenverbrauch einstellen.
 - Ob das Gerät die Fernsteuerung im Flash speichert, sagt AlphaESS nicht; nach Angaben in evcc tut es
   das nicht. Solange ein Befehl gilt, sind es am Tag rund 2600 bis 2800 Schreibvorgänge, beim Nachführen
-  einer in jedem Regelzyklus, also bis zu rund 33 000. Der Schreibmonitor zählt sie mit und warnt im Log, weil es mehr als 48 sind.
+  einer in jedem Regelzyklus, also bis zu rund 33 000. Der Schreibmonitor zählt sie mit. Die Wiederholungen alle 30 s
+  erwartet er; er warnt im Log, wenn sich die Vorgabe mehr als 48 Mal am Tag ändert, also meist beim Nachführen.
 - Es genügt, dass das Gerät einen Befehl bestätigt. Zeigt es ihn verspätet an, stört das nicht; ob er
   wirkt, prüft das Plugin an der Akkuleistung.
 - Die Freigabe ist erst fertig, wenn das Gerät das Ende anzeigt oder die Laufzeit abgelaufen ist, also nach
@@ -826,6 +827,9 @@ Akkuleistung mit der Vorgabe:
   90 s nachlaufen, weil manche Geräte verspätet messen.
 - Mehr als 300 W darüber oder in der falschen Richtung, 90 s ohne Unterbrechung: Es beendet den Befehl
   ebenso. Zeigt das Gerät fünf Minuten nach einer Änderung noch den Befehl davor, genügen 100 W.
+- Solange die Leistung sinkt (um je 500 W), wartet das Plugin weiter: Manche Wechselrichter brauchen nach einem
+  Netzladen oder einer kleineren Vorgabe Minuten. Was von der früheren Leistung noch übrig ist, zählt dann auch
+  nicht als zu viel Leistung im Sinne des ersten Punkts; steigt sie wieder weit darüber, endet der Befehl sofort.
 
 In beiden Fällen schaltet sich die Steuerung mit einer Meldung ab (`power_not_followed`), der Speicher
 regelt wieder selbst. Bis das bemerkt ist, vergehen einige Sekunden. Nimmt das Gerät das Ende nicht an,

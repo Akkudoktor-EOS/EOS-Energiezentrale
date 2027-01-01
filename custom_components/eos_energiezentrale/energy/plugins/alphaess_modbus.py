@@ -15,11 +15,12 @@ from math import ceil, floor, inf, trunc
 from time import monotonic
 from zlib import crc32
 
+from ._transport.falling import Falling
 from ._transport.modbus_device import ILLEGAL_ADDRESS, ModbusDevice, connection_fields, refused
 from ._transport.modbus_tcp import ModbusError
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, GridChargeUnavailable, Measurement,
-    PluginField, PluginInfo, bounded, house_consumption, parameters, plugin_operation,
+    PluginField, PluginInfo, WriteDurability, bounded, house_consumption, parameters, plugin_operation,
 )
 
 # Serial number (ASCII); active power at the grid and of a PV meter; battery block; power of the PV strings.
@@ -227,6 +228,8 @@ class AlphaessModbus(BatteryDriver):
     ids=dict.fromkeys(('soc','charge_power','discharge_power','mode'),'')
     # The demand of the house and the bounds of the state of charge come with each command.
     uses_dispatch_context=True
+    # AlphaESS does not say how the device keeps a command; it expires and is sent again.
+    write_durability=WriteDurability(renewed={SETTINGS[DISPATCH_COUNT]:RENEW_S})
 
     def __init__(self,ha,params):
         values=parameters(self.configuration,params)
@@ -270,6 +273,7 @@ class AlphaessModbus(BatteryDriver):
         # Battery power and state of charge last read; how and since when the power does not follow the command.
         self.seen=(None,None)
         self.deviation,self.looked_at=(None,0),0
+        self.falling=Falling()
         # Only a group asks for the power limits. Whether the house needed power when it last allotted none at all,
         # since when the battery is far from its share, and until when it gets that as a command.
         self.grouped,self.stopping,self.apart_since,self.guided_until=False,None,None,0
@@ -406,7 +410,13 @@ class AlphaessModbus(BatteryDriver):
             elif (mode==FIXED and power>0 and (watts<-IDLE_W or watts<min(IDLE_W,power/2)
                   and (soc is None or soc<min(FULL_SOC,self.target/SOC_STEPS-1)))): kind='idle'
         else: kind=None
-        if self.deviation[0]!=kind: self.deviation=(kind,now)
+        if self.deviation[0]!=kind:
+            self.deviation=(kind,now)
+            if kind=='beyond': self.falling.start(watts)
+        # Some inverters take minutes to come down. What is left of the power from before is no runaway either.
+        elif kind=='beyond' and self.falling.goes_on(watts):
+            self.deviation=(kind,now)
+            self.earlier=(*(item for item in self.earlier if item[0]>now),(now+SETTLE_S,watts))
         # Only a battery that charges as told proves that this works again, not one that is full.
         elif (kind is None and self.command is not None and self.command[0]==FIXED
               and watts is not None and watts>=IDLE_W and now-self.deviation[1]>=EFFECT_S): self.failures=0
