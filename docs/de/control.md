@@ -128,6 +128,14 @@ frühestens 15 Minuten nach seinem letzten Start wieder, egal warum es gestoppt 
 einer Last, die immer wieder kurz zuschaltet, z. B. einem Backofen, lädt es deshalb
 weniger; der PV-Überschuss geht so lange in den Speicher. Reicht der PV-Überschuss allein,
 gilt diese Wartezeit nicht.
+
+Reicht der PV-Überschuss allein, muss er vor jedem Start für die Dauer von `phase_wait_s`
+(Standard 60 s) anhalten, auch wenn die Wallbox nach dem letzten Stopp noch kurz „freigegeben“
+meldet. Zeigt der Netzzähler das ladende Auto früher als die Wallbox, sieht es aus wie ein anderer
+Verbraucher und passt scheinbar nicht mehr unter die Netzbezugsgrenze. Das Auto lädt dann bis zu
+30 Sekunden mit dem kleinsten Strom weiter, solange der gemessene Netzbezug die Grenze einhält.
+Liegt er darüber, stoppt es sofort.
+
 Ein Speicher ohne bestätigbare Lade- und Entladebegrenzung kann den unterstützten
 Start nicht freigeben. Die Funktion arbeitet auch bei mehreren Fahrzeugen mit
 gemeinsamen Speichergrenzen und konservativer Netzleistungsreservierung.

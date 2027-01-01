@@ -113,6 +113,12 @@ To spare the contactor of the wallbox, the vehicle starts with battery support n
 last start, whatever stopped it. With a load that switches on again and again, e.g. an oven, it therefore charges
 less; meanwhile the PV surplus goes into the battery. This wait does not apply when the PV surplus alone is enough.
 
+When the PV surplus alone is enough, it must last for `phase_wait_s` (default 60 s) before every start, also while the
+wallbox still reports its release for a moment after the last stop. If the grid meter shows the charging vehicle earlier
+than the wallbox does, it looks like another load and no longer seems to fit into the grid import limit. The vehicle
+then goes on charging with the lowest current for up to 30 seconds while the measured grid import keeps the limit. Above
+the limit it stops at once.
+
 A battery without
 charging and discharging limits that can be confirmed cannot allow the supported start. The function also works
 with several vehicles, with common battery limits and a conservative reservation of grid power.
