@@ -324,7 +324,10 @@ Wird eine Einstellung eines Speichers oder Wechselrichters an einem Tag (Ortszei
 befohlen, steht einmal je Einstellung und Tag eine Warnung im Log (`write_monitor frequent_writes`).
 Ein stündlicher Planwechsel erzeugt höchstens 24, mehr deutet auf flatternde Werte oder einen Wert,
 der nicht ankommt. Keine Warnung gibt es für Wallboxen, Haushaltsgeräte und Einstellungen, die das
-Gerät nur im Arbeitsspeicher hält. Dieser Zähler steht nur im Arbeitsspeicher und beginnt nach einem
+Gerät nur im Arbeitsspeicher hält. Bei Vorgaben, die am Gerät ablaufen und deshalb erneuert werden
+müssen (Fronius über Modbus TCP: Lade-/Entladerate, Zeitbegrenzung und Steuermodus), zählen für die
+Warnung nur geänderte Werte und Wiederholungen, die deutlich über die nötigen Erneuerungen
+hinausgehen (Fronius: mehr als 408 Befehle am Tag). Dieser Zähler steht nur im Arbeitsspeicher und beginnt nach einem
 Neustart neu.
 
 Gespeichert werden Stundensummen (Stunde in UTC, Gerät, Einstellung, Anzahl, davon mit geändertem

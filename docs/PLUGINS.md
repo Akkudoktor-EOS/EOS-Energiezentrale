@@ -428,7 +428,10 @@ Sollwert, nicht das Erreichen der gewünschten Leistung. Geräteschutz und Prior
 können die tatsächliche Leistung begrenzen. Eine fehlerhafte oder ausbleibende
 Rückbestätigung wird als Steuerfehler behandelt.
 
-Jeder Steueraufruf erneuert `InOutWRte_RvrtTms` auf 300 Sekunden. Ohne weitere
+Eine geänderte Vorgabe schreibt das Plugin sofort, eine unveränderte erneuert es alle 240 Sekunden
+(`RENEW_S`) und setzt dabei `InOutWRte_RvrtTms` wieder auf 300 Sekunden. Vor jedem Steueraufruf liest
+es die Register: Weichen sie von der Vorgabe ab, etwa nach einem Neustart des Wechselrichters,
+schreibt es sofort. Die Netzladefreigabe `ChaGriSet` schreibt es nur bei einer Änderung. Ohne weitere
 Aufrufe laufen die externen Leistungsgrenzen am Wechselrichter aus. Firmware, die
 diesen Wert nicht schreiben und zurückbestätigen kann, wird nicht ohne Zeitbegrenzung
 weitergesteuert. Bei normaler Rückgabe wird `StorCtl_Mod=0` bestätigt und die zuvor
@@ -1707,10 +1710,12 @@ der Einstellung ohne Adressen oder Kennungen; seinen Text führen die Sprachdate
 `writes.setting.<name>`. `written` wirft nie. Schreibt ein Treiber auf mehrere Geräte, liefert
 `write_sources()` sie als `(name, treiber)`. Nennt der Hersteller eine Haltbarkeit oder hält er
 Einstellungen im Arbeitsspeicher, steht das mit Quelle in `write_durability`
-(`WriteDurability(cycles=…, maker=…, source_url=…, volatile=…)`); ohne belegte Angabe bleibt der
+(`WriteDurability(cycles=…, maker=…, source_url=…, volatile=…, renewed=…)`); ohne belegte Angabe bleibt der
 Vorgabewert, eigene Grenzen werden nicht erfunden. Bei Speichern warnt der Schreibmonitor im Log,
 wenn eine Einstellung an einem Tag öfter als 48 Mal befohlen wird (außer den Einstellungen in
-`volatile`); ein Plugin braucht dafür keinen eigenen Zähler.
+`volatile`). Einstellungen, die am Gerät ablaufen und deshalb wiederholt werden müssen, nennt
+`renewed` mit dem Abstand der Wiederholungen in Sekunden. Für sie gelten 48 geänderte Werte am Tag
+und insgesamt 48 Befehle mehr, als die Wiederholungen brauchen; ein Plugin braucht dafür keinen eigenen Zähler.
 
 **Gesetzte Grenzen merken.** Kann ein Speicher-Plugin mit eigenem Transport eine Rückgabe unter
 Umständen nicht abschließen, ruft es vor dem ersten Schreibzugriff `self.hold_limits(True)` und nach
