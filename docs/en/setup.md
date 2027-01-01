@@ -277,7 +277,7 @@ optional; without it the local history is used) and looks for:
 
 | Finding | How it is recognised |
 |---|---|
-| Sign of the grid power or of the battery reversed | With a lot of PV, import rises instead of falling; the balance only works out with the opposite sign. |
+| Sign of the grid power or of the battery reversed | With a lot of PV, import rises instead of falling; the balance only works out with the opposite sign. Hours by day in which the battery charges with more than the PV power, that is from the grid, do not count for the first sign. |
 | Unit off by a factor of 1000 | The sensor is off by a factor of 1000 from the size of the system or the connection limit, and the balance works out with that factor. |
 | PV power not zero at night | Average above 20 W in the night hours: probably a consumption or daily meter. |
 | Grid and house consumption swapped | The balance only works out with the sensors swapped. |
