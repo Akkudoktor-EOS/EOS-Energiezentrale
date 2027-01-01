@@ -1110,6 +1110,33 @@ def test_a_battery_that_does_not_rest_is_told_once_more_and_then_reported(power)
         assert failure.value.reason == 'readback_mismatch'
 
 
+# Seen on an inverter of another maker: the battery power comes down by 8 W/s.
+@pytest.mark.parametrize('model', ['max_ac', 'solarbank_4', 'x1'])
+@pytest.mark.parametrize('start', [2500, -2500])
+def test_a_battery_that_comes_to_rest_slowly_is_waited_for(model, start):
+    with controlled(model, need=400) as rig:
+        written = rig.send(HOLD)
+        for second in range(0, 330, 10):
+            rest = max(0, abs(start) - 8 * second)
+            rig.server.forced = rest if start > 0 else -rest
+            rig.wait(10, HOLD, step=10)
+        # Nothing is told once more.
+        assert rig.server.forced == 0 and written == RESTED and rig.server.writes == RESTED
+
+
+@pytest.mark.parametrize('power', [2000, -2000])
+def test_a_battery_whose_power_only_goes_up_and_down_does_not_rest(power):
+    with controlled(need=400) as rig:
+        rig.send(HOLD)
+        begin = rig.server.now
+        with pytest.raises(ModbusError) as failure:
+            for turn in range(60):
+                rig.server.forced = power + (200 if turn % 2 else -200)
+                rig.wait(10, HOLD, step=10)
+        assert failure.value.reason == 'readback_mismatch'
+        assert rig.server.now - begin <= kept_settings.EFFECT_S + 20
+
+
 @pytest.mark.parametrize('power', [1000, -1000])
 @pytest.mark.parametrize('impossible', [{'forced': 200000}, {'solar': -5}])
 def test_a_value_that_is_missing_once_does_not_hide_a_battery_that_does_not_rest(impossible, power):

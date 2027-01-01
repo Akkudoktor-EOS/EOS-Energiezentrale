@@ -567,8 +567,9 @@ auf Eigenverbrauch, oder er **ruht** mit 0 W.
 - **Ende abgelehnt:** Lehnt der Speicher das Ende des Ruhens ab, obwohl er frei entladen dürfte, gilt der Befehl als
   unbestätigt (`not_acknowledged`): Nach 30 Sekunden schaltet sich die Steuerung ab und versucht die Freigabe weiter.
 - **Wirkung:** Bleibt die Akkuleistung beim Ruhen 75 s lang über 300 W, sendet das Plugin den Befehl noch einmal,
-  nach 150 s schaltet sich die Steuerung ab (`readback_mismatch`). Eine mögliche Ursache ist der Reserve-Ladestand der App: Liegt der
-  Ladestand darunter, lädt eine Solarbank von selbst mit voller Leistung aus dem Netz.
+  nach 150 s schaltet sich die Steuerung ab (`readback_mismatch`). Solange die Leistung sinkt (um je 500 W), wartet
+  das Plugin weiter. Eine mögliche Ursache ist der Reserve-Ladestand der App: Liegt der Ladestand darunter,
+  lädt eine Solarbank von selbst mit voller Leistung aus dem Netz.
 - **Notstrom:** Ohne Netz ruht der Speicher nie; ein laufendes Ruhen endet mit dem nächsten Befehl.
 - **Anderer Speicher unter derselben Adresse:** Das Plugin merkt sich beim Ruhen eine Prüfsumme der Seriennummer und
   liest die Nummer vor jedem Befehl und jeder Freigabe neu. Antwortet ein anderer Speicher, bekommt er die Freigabe nicht

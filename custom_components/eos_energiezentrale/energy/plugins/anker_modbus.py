@@ -342,7 +342,7 @@ class AnkerModbus(BatteryDriver):
         try:
             values=connection.read(now)
             soc,battery=values.pop('battery_soc'),values.pop('battery')
-            self.limits.watch(self._moves(battery,values['solar']))
+            self.limits.watch(self._moves(battery,values['solar']),battery)
         except OSError as error: return supply_alone(self,error,connection.supply,now)
         finally:
             # What was sent is compared also when the measurements are missing.
