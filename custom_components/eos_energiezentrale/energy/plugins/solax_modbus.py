@@ -50,7 +50,7 @@ UNLOCK, REMOTE = 0x0000, 0x007C
 class Model(NamedTuple):
     """Registers of the AC power, length of the block of measurements, oldest firmware with remote control."""
     ac: tuple
-    count: int
+    length: int
     dsp: int
     arm: int
 
@@ -158,8 +158,8 @@ class SolaxConnection(LateDevice):
         self.sample,self.told=None,False
         self.problems.clear()
         self.identity()
-        data=self.certain(self.inputs,0,self.model.count,'telemetry')
-        if not any(data): self.unread('telemetry',0,self.model.count)
+        data=self.certain(self.inputs,0,self.model.length,'telemetry')
+        if not any(data): self.unread('telemetry',0,self.model.length)
         told='backup' if data[OFF_GRID] else SUPPLY.get(data[RUN_MODE])
         if told: self.supply,self.told=told,True
         soc=watts=grid=None
