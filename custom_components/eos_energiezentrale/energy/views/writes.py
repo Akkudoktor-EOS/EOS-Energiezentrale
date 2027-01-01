@@ -5,7 +5,7 @@ time change has 23 or 25 bars. A yearly projection uses complete days only: the 
 and today are partial and would distort it.
 """
 import calendar
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta
 import json
 
 PERIODS = ('day', 'month', 'year')

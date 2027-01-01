@@ -53,6 +53,17 @@ GUARD_REFRESH_S = 60
 # Consumption L1-L3 (817), grid L1-L3 (820), genset (823) and active AC input (826) in one read.
 SYSTEM_BLOCK = (817, 10)
 
+# DC-coupled PV reaches the house through the inverter, which register 2704 limits. While PV is there, the
+# grid setpoint holds the battery instead, this many watts below the demand. The solar chargers only deliver
+# more when the battery takes less than it may, so a limited charge needs the larger margin.
+HOLD_MARGIN_W = 50
+LIMITED_CHARGE_MARGIN_W = 100
+# PV below this power for this time counts as gone, so a cloud causes no write to the persistent limit.
+DC_PV_MIN_W = 20
+DC_PV_IDLE_S = 600
+# PV of this share of the permitted charge covers it: throttled solar chargers deliver no more than that.
+PV_COVERS_CHARGE = .9
+
 
 class VictronModbus(BatteryDriver):
     info=PluginInfo('victron_modbus','Victron GX direct Modbus TCP','battery')
@@ -94,6 +105,7 @@ class VictronModbus(BatteryDriver):
         self._firmware=None;self._legacy_warning=False;self._legacy_guard_warning=False
         self._identity_at=None;self._guard_at=None;self._system_block=True;self._source=None
         self._identity_connection=self._guard_connection=self._ess_service_connection=None
+        self._dc_pv=self._pv_cover=0;self._pv_seen={}
         self._configured_firmware=configured_firmware(v['firmware_version'])
         self._firmware_notice=None
         self.read_diagnostics={'phases':self.phases,
@@ -259,7 +271,8 @@ class VictronModbus(BatteryDriver):
         voltage,power,soc=self._battery()
         values={}
         if self.pv_sources:
-            values['solar']=sum(self._power(address,count) for address,count in self.pv_sources)
+            solar={address:self._power(address,count) for address,count in self.pv_sources}
+            values['solar']=sum(solar.values());self._dc_pv=solar.get(850,0)
         grid=self.values['grid_meter_enabled'] or control
         system=self._system(grid,self.provides_site_consumption)
         if grid:
@@ -405,6 +418,11 @@ class VictronModbus(BatteryDriver):
     def close(self):
         self.client.close()
 
+    def _pv_recently(self,key,present):
+        now=monotonic()
+        if present: self._pv_seen[key]=now
+        return key in self._pv_seen and now-self._pv_seen[key]<DC_PV_IDLE_S
+
     @plugin_operation('apply')
     def _apply(self,command,states):
         voltage,sample=self._telemetry(datetime.now(timezone.utc),control=True)
@@ -435,13 +453,33 @@ class VictronModbus(BatteryDriver):
         if command.mode=='grid_charge' and amps and command.grid_target_w is not None:
             target=floor(command.grid_target_w)
             if self._firmware<0x0350: target=min(target,32767)  # Signed 16-bit register 2700.
+        limit=outgoing
+        pv=self._pv_recently('pv',self._dc_pv>=DC_PV_MIN_W)
+        # PV that covered a smaller charge before says nothing about this one.
+        needed=PV_COVERS_CHARGE*amps*voltage
+        covered=self._dc_pv>=needed
+        if covered: self._pv_cover=self._dc_pv
+        surplus=self._pv_recently('surplus',covered) and self._pv_cover>=needed
+        if self._firmware>=0x0350:  # Before that the setpoint is persistent and must not follow the load.
+            hold=None
+            if command.mode=='grid_charge' and amps:
+                # PV covers the charge: a fixed import would throttle it while the house draws from the grid.
+                if surplus and command.grid_target_w is not None:
+                    hold=min(floor(command.grid_target_w),ceil(demand+incoming-min(LIMITED_CHARGE_MARGIN_W,incoming)))
+            elif (outgoing==0 and command.mode!='grid_discharge' and
+                    (pv or self.values['dc_pv_enabled'] and sample.soc>=command.max_soc)):
+                # A full battery and a closed limit throttle the solar chargers to 0 W, which looks like night.
+                margin=LIMITED_CHARGE_MARGIN_W if not amps else HOLD_MARGIN_W
+                hold=ceil(demand-(0 if sample.soc<=command.min_soc else margin))
+            if hold is not None:
+                target=max(0,hold);limit=floor(self.values['max_discharge_power']/10)*10
         if not -1000000<=target<=1000000: raise ValueError('GX setpoint outside supported range')
         self._setpoint_command(target)  # Reject legacy overflow before changing any limits.
         self.hold_limits(True)
         # Lower limits first and raise them last: a failure in between must not leave the setpoint of a
         # grid charge together with a higher charge limit. As unsigned words -1 (unlimited) is the highest.
         limits=[(address,words,self._registers(address,1,'control_readback'))
-                for address,words in ((2705,[amps]),(2704,[outgoing//10]))]
+                for address,words in ((2705,[amps]),(2704,[limit//10]))]
         for address,words,current in limits:
             if words<=current: self._write(address,words,current)
         self._setpoint(target,refresh=True)
