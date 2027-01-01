@@ -756,13 +756,14 @@ def test_a_fleet_ends_the_support_of_the_vehicle_instead_of_control():
 class Plant:
     """PV surplus, storage and vehicle in cycles of ten seconds; both follow the last command.
 
-    The readings of meter and wallbox can be late by some seconds.
+    The readings of meter and wallbox can be late by some seconds, also the release of the wallbox alone.
     """
 
-    def __init__(self,control,limit,phases=1,meter_late=0,box_late=0):
+    def __init__(self,control,limit,phases=1,meter_late=0,box_late=0,state_late=0,car_late=0):
         control.config.options.update(grid_limit_w=limit,battery_discharge_w=5000)
         self.control,self.phases,self.second=control,phases,0
-        self.meter_late,self.box_late=meter_late,box_late
+        self.meter_late,self.box_late,self.state_late=meter_late,box_late,state_late
+        self.released,self.car_late,self.drawn,self.current=[],car_late,None,6
         self.storage,self.amps,self.starts,self.seen=BatteryCommand('limits',5000,5000),0,0,[]
         control.plan=lambda generated=NOW:{'generated_at':generated.isoformat(),'instructions':[
             instruction(NOW-timedelta(minutes=5),'SELF_CONSUMPTION'),
@@ -779,22 +780,25 @@ class Plant:
         control.states=late
 
     def charge(self,amps,_box):
-        self.starts+=self.amps==0
-        self.amps=amps
+        if not self.amps: self.starts,self.started_with=self.starts+1,self.phases
+        self.amps=self.current=amps
 
     def run(self,cycles,surplus):
         """(vehicle W, storage charging W, grid W) of every cycle."""
         seen=[]
         for _ in range(cycles):
-            car=self.amps*230*self.phases
+            self.drawn=None if not self.amps else self.second if self.drawn is None else self.drawn
+            car=self.amps*230*self.phases if self.amps and self.second-self.drawn>=self.car_late else 0
             charge=min(self.storage.charge_w,max(0,surplus-car))
             discharge=min(self.storage.discharge_w,max(0,car-surplus))
             seen.append((car,charge,car+charge-surplus-discharge))
             self.seen.append(seen[-1])
             grid=self.seen[max(0,len(self.seen)-1-self.meter_late//10)][2]
             watts=self.seen[max(0,len(self.seen)-1-self.box_late//10)][0]
+            self.released.append(self.amps>0)
+            enabled=self.released[max(0,len(self.released)-1-self.state_late//10)]
             sample(self.control,self.second,grid=grid,watts=watts,charge=charge,discharge=discharge,
-                   enabled=self.amps>0,phases=self.phases,amps=self.amps or 6,
+                   enabled=enabled,phases=self.phases,amps=self.current,
                    box_at=NOW+timedelta(seconds=self.second-self.box_late))
             self.second+=10
         return seen
@@ -1047,3 +1051,223 @@ def test_the_storage_is_asked_for_the_minimum_power_without_the_rest_at_most(req
     assert support.update(clock=0,required=3000,**values) and support.required_w==740
     # A demand that the storage cannot meet even with the rest keeps the former one for a while.
     assert support.update(clock=10,required=required,**values) and support.required_w==demand
+
+
+def solar(control,limit=11000,**late):
+    """Ordinary PV charging without storage support; the almost full storage takes 1 kW."""
+    control.config.daily={**control.config.daily,'battery_pv_start':False}
+    plant=Plant(control,limit,**late)
+    control.battery.apply.side_effect=None
+    plant.storage=BatteryCommand('limits',1000,5000)
+    return plant
+
+
+def switched(plant,cycles,surplus):
+    """Times at which the vehicle started and stopped."""
+    times=[]
+    for _ in range(cycles):
+        before=plant.amps>0
+        plant.run(1,surplus)
+        if (plant.amps>0)!=before: times.append(plant.second)
+    return times
+
+
+@pytest.mark.parametrize('state_late',[0,10,20,30])
+def test_after_a_stop_the_whole_wait_applies_although_the_wallbox_still_reports_its_release(control,state_late):
+    plant=solar(control,1500,state_late=state_late)
+    assert len(switched(plant,20,6500))==1
+    stopped,=switched(plant,3,-9000)
+    started,=switched(plant,30,6500)
+    assert started-stopped>=60 and plant.starts==2
+
+
+@pytest.mark.parametrize('surplus',[500,1450])
+def test_a_late_release_does_not_start_the_vehicle_without_enough_surplus(control,surplus):
+    plant=solar(control,1500,state_late=20)
+    plant.run(20,6500)
+    plant.run(3,-9000)
+    assert plant.amps==0
+    assert switched(plant,30,surplus)==[]
+
+
+@pytest.mark.parametrize('limit,phases,surplus',[(1000,1,3000),(1400,1,3000),(4000,3,5350)])
+@pytest.mark.parametrize('box_late,state_late,car_late',[(10,0,20),(20,0,30),(10,20,20),(20,30,10)])
+def test_a_vehicle_that_the_meter_shows_first_is_no_other_load(
+        control,limit,phases,surplus,box_late,state_late,car_late):
+    plant=solar(control,limit,phases=phases,box_late=box_late,state_late=state_late,car_late=car_late)
+    plant.run(120,surplus)
+    assert plant.starts==1 and plant.amps>=6
+    control.box.pause.assert_not_called()
+
+
+def test_solar_charging_stops_at_once_when_the_import_really_exceeds_the_limit(control):
+    plant=solar(control,1500)
+    plant.run(20,6500)
+    assert plant.amps
+    plant.run(2,-9000)
+    assert plant.amps==0
+
+
+def test_solar_charging_that_no_longer_fits_into_the_limit_stops_after_30_seconds(control):
+    plant=solar(control)
+    plant.run(20,3000)
+    assert plant.amps>6
+    control.config.options['grid_limit_w']=50
+    plant.run(SETTLE_S//10,1000)
+    # Only the lowest current goes on meanwhile.
+    assert plant.amps==6
+    plant.run(2,1000)
+    assert plant.amps==0
+
+
+def test_a_wallbox_that_goes_on_after_the_stop_is_stopped_again_without_a_wait(control):
+    plant=solar(control,1500)
+    plant.run(20,6500)
+    plant.run(3,-9000)
+    control.box.pause.reset_mock()
+    control.box.stop_due.return_value=True
+    plant.released[-1:]=[True]
+    plant.state_late=10
+    plant.run(1,500)
+    control.box.pause.assert_called()
+
+
+def test_a_release_reported_for_very_long_does_not_hold_up_the_next_start(control):
+    plant=solar(control,1500)
+    plant.run(20,6500)
+    plant.state_late,plant.released=200,[True]*30
+    plant.run(3,-9000)
+    stopped=plant.second-30
+    started,=switched(plant,15,6500)
+    # The same current as before the stop: it has to be sent again all the same.
+    assert 60<=started-stopped<=100 and plant.starts==2
+
+
+def test_a_release_reported_for_very_long_does_not_start_just_above_the_minimum_power(control):
+    plant=solar(control,1500)
+    plant.run(20,3000)
+    plant.state_late,plant.released=200,[True]*30
+    plant.run(3,-9000)
+    assert switched(plant,15,2450)==[] and plant.starts==1
+
+
+def automatic(control,limit):
+    """Three phases in use, the wallbox can switch them."""
+    control.box.features=WallboxFeatures(phase_switching=True)
+    plant=solar(control,limit,phases=3)
+    control.config.daily={**control.config.daily,'phase_auto':True}
+    def phase(phases,_box):
+        plant.phases=phases
+        return True
+    control.box.phase.side_effect=phase
+    return plant
+
+
+@pytest.mark.parametrize('before,limit,surplus,phases',[
+    (6500,11000,6500,3),(6500,11000,3000,1),(6500,1500,3000,1),(3000,11000,6500,3)])
+def test_after_a_stop_the_phases_are_chosen_as_for_every_start(control,before,limit,surplus,phases):
+    plant=automatic(control,11000)
+    plant.run(30,before)
+    assert plant.amps and plant.phases==(3 if before==6500 else 1)
+    plant.state_late,plant.released=200,[True]*30
+    control.config.options['grid_limit_w']=1500
+    stopped,=switched(plant,4,-9000)
+    control.config.options['grid_limit_w']=limit
+    control.box.phase.reset_mock()
+    started,=switched(plant,15,surplus)
+    assert started-stopped>=60 and plant.started_with==phases and plant.starts==2
+
+
+def test_a_charge_found_running_also_outlasts_a_late_reading(control):
+    plant=solar(control,1000)
+    plant.amps,plant.drawn=6,-60
+    sample(control,0,grid=0,watts=0,charge=0,enabled=True,amps=6)
+    assert control.app.commanded_car_w is None
+    control.box.pause.assert_not_called()
+
+
+def test_a_planned_charge_that_no_longer_fits_into_the_limit_stops_at_once(control):
+    from helpers.controller import plan_charging
+    charging=plan_charging(control)
+    control.box.pause.reset_mock()
+    control.config.daily={**control.config.daily,'pv':True}
+    def charge(second):
+        sample(control,second,soc=60,grid=0,watts=4140,enabled=True,phases=3,amps=charging.amps)
+    charge(160)
+    control.box.pause.assert_not_called()
+    assert control.app.commanded_car_w
+    control.config.options['grid_limit_w']=50
+    charge(180)
+    control.box.pause.assert_called_once()
+
+
+@pytest.mark.parametrize('surplus,lasts',[(3000,True),(500,False)])
+def test_a_charge_that_somebody_else_started_is_regulated_at_once(control,surplus,lasts):
+    plant=solar(control,1500)
+    plant.run(20,-500)
+    assert not plant.amps
+    plant.amps=plant.current=16
+    assert control.app.commanded_car_w==0
+    control.box.pause.reset_mock()
+    plant.run(3,surplus)
+    # Like a charge of the control itself: with too little surplus it goes on with the lowest current for a while.
+    assert control.app.commanded_car_w==pytest.approx(plant.amps*230) and plant.amps<(16 if lasts else 6.1)
+    control.box.pause.assert_not_called()
+    plant.run(10,surplus)
+    assert bool(plant.amps) is lasts
+
+
+def test_a_charge_that_somebody_else_started_stops_above_the_import_limit(control):
+    plant=automatic(control,1500)
+    plant.run(20,-500)
+    plant.amps=plant.current=16
+    # More than one phase needs, far less than the vehicle draws; the surplus varies around the power for three phases.
+    for cycle in range(12): plant.run(1,5200 if cycle%2 else 5400)
+    over=[grid for car,_,grid in plant.seen[20:] if car and grid>1500]
+    assert len(over)<=2
+
+
+def test_a_stop_without_effect_is_sent_again_while_the_next_start_waits(control):
+    plant=solar(control,1500)
+    plant.run(20,6500)
+    pause=control.box.pause.side_effect
+    control.box.pause.side_effect=None
+    control.box.stop_due.return_value=True
+    while control.app.commanded_car_w: plant.run(1,-9000)
+    assert plant.amps
+    control.box.pause.side_effect=pause
+    plant.run(1,6500)
+    assert not plant.amps
+
+
+def test_after_missing_readings_the_whole_wait_applies_again(control):
+    plant=solar(control)
+    while not plant.amps: plant.run(1,3000)
+    plant.box_late=70
+    stopped,=switched(plant,7,3000)
+    plant.box_late=0
+    started,=switched(plant,12,3000)
+    assert started-stopped>=60
+
+
+def test_the_power_reserved_for_an_appliance_counts_for_a_late_reading_too(control):
+    plant=solar(control,1500)
+    plant.run(20,3000)
+    assert plant.amps
+    control.app.appliance_reserve_w=1000
+    control.box.pause.reset_mock()
+    plant.run(1,-3900)
+    plant.run(1,-3900)
+    assert plant.seen[-1][2]<1500
+    control.box.pause.assert_called()
+
+
+@pytest.mark.parametrize('late',[20,35,40])
+def test_an_old_reading_after_the_stop_is_no_charge_that_somebody_else_started(control,late):
+    plant=solar(control,1500)
+    plant.run(20,6500)
+    assert plant.amps
+    plant.box_late=plant.state_late=late
+    assert len(switched(plant,4,-9000))==1
+    assert not plant.amps
+    assert switched(plant,15,-500)==[] and plant.starts==1
