@@ -57,7 +57,7 @@ bar at the top of every page.
 | Storage control | Permission for the battery only. Only available if the battery plugin can set charging and discharging limits (e.g. not with Victron without ESS control enabled). |
 | Vehicle charging control | Permission for the wallbox(es) only. Only available if a wallbox is configured. |
 | Battery minimum SoC | 0–99 %; smaller than the maximum SoC. Initial value 20 %. Passed to EOS and respected locally. |
-| Battery maximum SoC | 1–100 %; larger than the minimum SoC. Initial value 100 %. Passed to EOS and respected locally. |
+| Battery maximum SoC | 1–100 %; larger than the minimum SoC. Initial value 100 %. Passed to EOS and respected locally; only a [periodic full charge](#periodic-full-charge) may exceed it. |
 | Target SoC | 1–100 %; vehicle target for scheduling and fast charging. |
 | PV target SoC | 1–100 %; separate target for PV surplus charging, also without a departure time. |
 | PV surplus charging | Enables local PV control up to the PV target. |
@@ -175,12 +175,30 @@ works in **read-only mode**. Read-only mode still prevents control of the device
 EOS limits are not overwritten automatically at the first setup.
 
 After the first transfer the desired limits survive restarts. If there is an error, the transfer is tried again after
-30 seconds, and the status shows the missing confirmation. Confirmed values are compared every 60 seconds; later
-changes made directly in EOS are reset to the limits stored in the Energiezentrale. Therefore make changes through the
+30 seconds, and the status shows the missing confirmation. Confirmed values are compared every 60 seconds,
+during an EOS calculation only after it has ended; later changes made directly in EOS are reset to the limits stored in the Energiezentrale. Therefore make changes through the
 Energiezentrale. The stored control permission is restored after restarts.
 
 Existing commissioning limits from older versions of the integration are used as initial values if no everyday battery
 limits are stored yet. They are now maintained in the panel and through the number entities.
+
+### Periodic full charge
+
+EOS can charge the battery fully at fixed intervals so that the battery management system can balance the cells.
+The interval and the target are set in EOS (`full_charge_interval_days`, `full_charge_soc_percentage`). When the full
+charge is due, the battery charges beyond the maximum SoC up to the planned value, for example to 100 % instead of
+90 %. On all other days the maximum SoC applies unchanged.
+
+This requires that EOS has confirmed the battery limits and planned after that:
+
+- After a change of the maximum SoC the new value applies at once; after a restart of Home Assistant the configured
+  value applies until the next EOS plan.
+- If EOS reports an error or other limits, the maximum SoC applies again. If EOS merely does not answer, for example
+  during a calculation, the full charge continues for up to 15 minutes.
+- If EOS is planned from outside, the maximum SoC remains the limit.
+- Upper limits of the device or plugin itself still apply.
+
+Details: [docs/EOS_COMPATIBILITY.md](../EOS_COMPATIBILITY.md) (in German).
 
 ## Controlling battery and car separately
 

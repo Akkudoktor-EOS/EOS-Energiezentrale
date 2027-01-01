@@ -255,8 +255,8 @@ class EOSSync:
                 or (self.battery_task and not self.battery_task.done())):
             return
         desired = app.battery_limits_request()
-        interval = 60 if app.battery_limits_confirmed == desired else 30
-        if self.battery_last_revision == self.battery_revision and monotonic() - self.battery_last < interval:
+        if (self.battery_last_revision == self.battery_revision
+                and not app.battery_limits_due(datetime.now(timezone.utc), monotonic() - self.battery_last)):
             return
         self.battery_last = monotonic()
         self.battery_last_revision = self.battery_revision
@@ -264,9 +264,17 @@ class EOSSync:
             self._sync_battery(desired, self.battery_revision), 'EOS battery limits sync')
 
     async def _sync_battery(self, desired, revision):
-        coordinator, app, error = self.coordinator, self.app, None
+        coordinator, app, corrected, error = self.coordinator, self.app, False, None
+        if app.battery_limits_confirmed == desired:
+            # Only a verification: EOS may have begun to calculate since its state was last read.
+            await self._read_run_state()
+            changed = revision != self.battery_revision or desired != app.battery_limits_request()
+            if coordinator.closing or changed or app.battery_verification_waits(datetime.now(timezone.utc)):
+                # Changed limits go out with the next cycle, see schedule_battery.
+                self.battery_task = None
+                return
         try:
-            await coordinator.hass.async_add_executor_job(
+            corrected = await coordinator.hass.async_add_executor_job(
                 app.config.eos.set_battery_limits, app.config.options['battery_resource'], *desired)
         except Exception as caught:
             error = caught
@@ -276,14 +284,13 @@ class EOSSync:
             current = app.battery_limits_request()
             if revision == self.battery_revision and desired == current:
                 if error is None:
-                    app.battery_limits_confirmed = desired
-                    app.battery_limits_confirmed_at = datetime.now(timezone.utc)
-                    app.errors.pop('battery_limits', None)
+                    app.battery_limits_synced(desired, corrected, datetime.now(timezone.utc))
                 else:
-                    app.battery_limits_confirmed = None
-                    app.battery_limits_confirmed_at = None
-                    sync_failure(app, 'battery_limits', error)
+                    app.battery_limits_failed(desired, error, datetime.now(timezone.utc))
                 await coordinator.publish_snapshot()
+            else:
+                # EOS may have held other values for a moment: only a later run knows the maximum.
+                app.confirmed_maximum = (None, None)
             self.battery_task = None
             if revision != self.battery_revision or desired != current:
                 self.schedule_battery()
@@ -311,20 +318,28 @@ class EOSSync:
             self.poll_tasks[kind] = self.coordinator.hass.async_create_background_task(
                 self.poll(kind), 'EOS ' + kind + ' polling')
 
+    async def _read_run_state(self):
+        """Ask EOS whether it calculates."""
+        coordinator, app = self.coordinator, self.app
+        hass = coordinator.hass
+        try:
+            health = await hass.async_add_executor_job(app.config.eos.health)
+        except Exception:
+            health = None
+        async with coordinator.work_lock:
+            if coordinator.closing:
+                return
+            await hass.async_add_executor_job(app.apply_eos_health, health, datetime.now(timezone.utc))
+            if coordinator.data is not None:
+                await coordinator.publish_snapshot()
+
     async def poll(self, kind):
         coordinator, app = self.coordinator, self.app
         hass = coordinator.hass
         if kind == 'plan':
-            try:
-                health = await hass.async_add_executor_job(app.config.eos.health)
-            except Exception:
-                health = None
-            async with coordinator.work_lock:
-                if coordinator.closing:
-                    return
-                await hass.async_add_executor_job(app.apply_eos_health, health, datetime.now(timezone.utc))
-                if coordinator.data is not None:
-                    await coordinator.publish_snapshot()
+            await self._read_run_state()
+            if coordinator.closing:
+                return
         started = datetime.now(timezone.utc)
         try:
             call = (partial(app.config.eos.electricity_prices, started) if kind == 'prices' else
