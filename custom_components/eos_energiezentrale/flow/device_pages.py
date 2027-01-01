@@ -22,7 +22,7 @@ of device (wallbox, car, PV, heating) and the devices of cars and wallboxes are 
 from dataclasses import dataclass
 import re
 
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 from ..const import DOMAIN
 
@@ -385,8 +385,18 @@ SETTING_WORDS = ('limit', 'target', 'setpoint', 'sollwert', 'grenz', 'vorgabe', 
                  'minimum', 'threshold', 'schwelle', 'reserve')
 # Words of the type plate: a rated power is a fixed number, no reading.
 RATING_WORDS = ('rated', 'rating', 'nominal', 'nenn', 'nennleistung')
-# What the AC power of an inverter is not: the grid meter, one phase of it, the consumption of the house.
-NOT_AC = ('grid', 'netz', 'meter', 'smartmeter', 'zaehler', 'import', 'export', 'load', 'phase', 'l1', 'l2', 'l3')
+# What neither the PV nor the AC power of an inverter is: the grid meter, the consumption of the house, the output for
+# a power cut.
+NOT_INVERTER = ('grid', 'netz', 'meter', 'smartmeter', 'zaehler', 'import', 'export', 'load', 'consum', 'verbrauch',
+                'hausverbrauch', 'backup', 'eps')
+# The DC converter of the battery, and single phases.
+BATTERY_DC = ('bdc',)
+PHASES = ('phase', 'l1', 'l2', 'l3')
+AC_WORDS = ('ac', 'active', 'wirkleistung')
+# Words for the sum of an inverter, next to the values of its strings.
+SUM_WORDS = ('total', 'gesamt')
+# Names of an inverter that hold a word of something else: it is no single phase and no PV sensor.
+INVERTER_NAMES = re.compile(r'(?<![a-z0-9])(?:(?:3|three|drei)_phasen?|(?:pv|solar)_(?:inverter|wechselrichter))(?![a-z0-9])')
 KIND_WORDS = {
     'storage': ('batter', 'akku', 'speicher', 'storage', 'bms', 'powerwall'),
     'vehicle': ('wallbox', 'charger', 'evse', 'ev', 'car', 'auto$', 'fahrzeug', 'vehicle', 'pkw', 'eauto',
@@ -431,23 +441,65 @@ def one_direction(text):
     return any(word in text for word in ('charg', 'lade')) != discharging
 
 
-def _solar(parts):
-    """Whether a name speaks of PV power: of PV, or of DC power that is not the battery's ("BDC" is its converter)."""
-    if any(part.startswith(('pv', 'solar', 'photovolta')) for part in parts):
-        return True
-    return any(part.startswith('dc') for part in parts) and not _named(parts, KIND_WORDS['storage'])
+def own_parts(entity_id, attributes, device):
+    """The words of an entity without the name of its HA device, which starts its id and its name.
+
+    Every sensor of a device called "PV-Wechselrichter" would say PV, and every one of a "3-Phase Inverter" phase
+    (the detection reads them the same way: ``detect.own_text``)."""
+    from .detect import norm
+    names = [norm(name).split('_') for name in (getattr(device, 'name_by_user', None), getattr(device, 'name', None)) if name]
+    parts = []
+    for part in (entity_id.split('.', 1)[-1], str(attributes.get('friendly_name') or '')):
+        words = re.findall(r'[a-z0-9]+', _text(part, {}))
+        for name in sorted(names, key=len, reverse=True):
+            if norm('_'.join(words[:len(name)])) == '_'.join(name):
+                words = words[len(name):]
+                break
+        parts += _parts(INVERTER_NAMES.sub('', '_'.join(words)))
+    return parts
 
 
-def fits(key, kind, hint, attributes, text):
+def _begins(parts, *words):
+    return any(part.startswith(words) for part in parts)
+
+
+def _share(own):
+    """How much of an inverter a name speaks of: 2 of its sum, 0 of one numbered string ("PV1 Power"), else 1."""
+    if _named(own, SUM_WORDS):
+        return 2
+    return 0 if any(re.fullmatch(r'[a-z]*[0-9]+', part) for part in own) else 1
+
+
+def _solar(own, parts):
+    """Whether a name speaks of PV power: of PV, or of DC power on a device that is no battery. Never of the battery,
+    of AC power or of the grid; ``own`` is the name without that of the device (``own_parts``)."""
+    if _named(own, (*NOT_INVERTER, *BATTERY_DC, *AC_WORDS, *KIND_WORDS['storage'])):
+        return False
+    return _begins(own, 'pv', 'solar', 'photovolta') or _begins(own, 'dc') and not _named(parts, KIND_WORDS['storage'])
+
+
+def _inverter_ac(own):
+    """Whether a name can be the AC power of an inverter: not the grid, the house, one phase, the battery or the DC side."""
+    if _named(own, (*NOT_INVERTER, *BATTERY_DC, *PHASES, *KIND_WORDS['storage'])) or _begins(own, 'dc'):
+        return False
+    return not _begins(own, 'pv', 'solar', 'photovolta') or _named(own, AC_WORDS)
+
+
+def fits(key, kind, hint, attributes, text, own=None):
     """Score of an entity for the field ``key`` of a device of ``kind``, rather 0 than a wrong suggestion.
 
     Like ``_fit``, and: the name of another kind of device rules the entity out; a measurement is no limit or
-    target and needs the device class or the unit of its hint, a power also one of the hint's words.
+    target and needs the device class or the unit of its hint, a power also one of the hint's words. ``own`` are the
+    words without the name of the device (``own_parts``): by them a sensor of a storage is one of the PV system, and
+    the PV and AC power of an inverter are told apart.
     """
     parts = _parts(text)
-    if key not in INVERTER_KEYS and _named(parts, [word for other in FOREIGN_KINDS.get(kind, ())
-                                                    for word in KIND_WORDS[other]]):
-        return 0
+    own = parts if own is None else own
+    if key not in INVERTER_KEYS:
+        for other in FOREIGN_KINDS.get(kind, ()):
+            # The storage of a hybrid inverter called "PV-Wechselrichter" is no PV sensor.
+            if _named(own if (kind, other) == ('battery', 'pv') else parts, KIND_WORDS[other]):
+                return 0
     if key in MEASURED:
         if _named(parts, SETTING_WORDS):
             return 0
@@ -459,7 +511,7 @@ def fits(key, kind, hint, attributes, text):
             return 0
         if hint.device_class == 'power' and _named(parts, RATING_WORDS):
             return 0
-        if key == 'solar' and kind == 'battery' and not _solar(parts) or key == 'inverter_ac' and _named(parts, NOT_AC):
+        if key == 'solar' and kind == 'battery' and not _solar(own, parts) or key == 'inverter_ac' and not _inverter_ac(own):
             return 0
         if key in SIGNED_POWER and one_direction(text):
             return 0
@@ -468,10 +520,7 @@ def fits(key, kind, hint, attributes, text):
                                                        or any(word in joined for word in STORAGE_SOC_WORDS)):
             # Every battery-powered sensor and every car has a state of charge: a storage's says so.
             return 0
-    # Of several that fit, the sum of the inverter counts before the value of one string.
-    total = key in HYBRID_KEYS and _named(parts, ('total', 'gesamt'))
-    score = _fit(hint, attributes, text)
-    return score + 1 if score and total else score
+    return _fit(hint, attributes, text)
 
 
 def consumer_devices(hass):
@@ -491,13 +540,15 @@ def best_entity(hass, hint, domains, pool, taken=(), own=Affinity(), foreign=Aff
 
     ``taken`` is never suggested. Of the entities that fit domain, device class and unit, the one closest to
     ``own`` wins (``closeness``), then the one matching more words; an entity closer to ``foreign`` (what other
-    devices use) than to ``own`` comes last. With the field ``key`` and the ``kind`` of the device a doubtful
-    entity is not suggested at all (``fits``); a storage never gets an entity of a car or a wallbox, a wallbox no
-    status of something else.
+    devices use) than to ``own`` comes last. Of the PV and AC power the sum wins before one string (``_share``)
+    and both before the words, on the same device also before what the names have in common. With the field ``key`` and the ``kind`` of the device a
+    doubtful entity is not suggested at all (``fits``); a storage never gets an entity of a car or a wallbox, a
+    wallbox no status of something else.
     """
     if hint is None:
         return None
     registry = er.async_get(hass)
+    hybrid = key in HYBRID_KEYS
     storage = kind == 'battery' and key is not None and key not in INVERTER_KEYS
     consumers = consumer_devices(hass) if storage else frozenset()
     best, best_rank = None, None
@@ -515,7 +566,11 @@ def best_entity(hass, hint, domains, pool, taken=(), own=Affinity(), foreign=Aff
             continue
         attributes = _attributes(hass, entity_id, entry)
         text = _text(entity_id, attributes)
-        score = _fit(hint, attributes, text) if key is None else fits(key, kind, hint, attributes, text)
+        words = None
+        if hybrid or storage:
+            device = dr.async_get(hass).async_get(entry.device_id) if entry is not None and entry.device_id else None
+            words = own_parts(entity_id, attributes, device)
+        score = _fit(hint, attributes, text) if key is None else fits(key, kind, hint, attributes, text, words)
         if score <= 0:
             continue
         mine = closeness(entity_id, entry, own)
@@ -523,7 +578,8 @@ def best_entity(hass, hint, domains, pool, taken=(), own=Affinity(), foreign=Aff
             # Many things report a state (backups, updates, the sun): a wallbox status is on the wallbox's device,
             # of its integration or named after a wallbox or a car.
             continue
-        rank = (mine >= closeness(entity_id, entry, foreign), *mine, score)
+        share = _share(words) if hybrid else 1
+        rank = (mine >= closeness(entity_id, entry, foreign), *mine[:2], share if mine[0] else 1, *mine[2:], share, score)
         if best_rank is None or rank > best_rank:
             best, best_rank = entity_id, rank
     return best
