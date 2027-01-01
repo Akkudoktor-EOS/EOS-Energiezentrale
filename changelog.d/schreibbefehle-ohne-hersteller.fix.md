@@ -1,0 +1,1 @@
+Seite **Schreibbefehle**: Hält ein Gerät eine Einstellung nur im Arbeitsspeicher, ohne dass der Hersteller das sagt, steht dort jetzt „Nicht dauerhaft gespeichert, kein Verschleiß“ statt „(laut )“ ohne Namen.

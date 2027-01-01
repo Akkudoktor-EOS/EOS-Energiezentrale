@@ -74,8 +74,8 @@ up to three minutes on a new EOS server.
 |---|---|
 | Confirmed on real hardware | Fronius GEN24 (Modbus TCP), Victron GX (Modbus TCP), Deye with SolarAssistant, NRGkick Gen2, go-e Charger |
 | In field testing | Huawei SUN2000 with LUNA2000 |
-| Short hardware test only | SMA Smart Energy (Modbus TCP), SolarEdge through Home Assistant |
-| Not yet confirmed on real hardware | Deye SUN-12K (Modbus gateway), KACO blueplanet hybrid NH3 (Modbus TCP), Sungrow hybrid inverters (Modbus TCP), Sunsynk and Sol-Ark with SolarAssistant, Victron through Home Assistant, OCPP 1.6J wallboxes, switchable sockets |
+| Short hardware test only | SMA Smart Energy (Modbus TCP), Sungrow hybrid inverters (Modbus TCP), SolarEdge through Home Assistant |
+| Not yet confirmed on real hardware | Deye SUN-12K (Modbus gateway), KACO blueplanet hybrid NH3 (Modbus TCP), OCPP 1.6J wallboxes, Sunsynk and Sol-Ark with SolarAssistant, switchable sockets, Victron through Home Assistant |
 
 Other batteries, inverters and wallboxes can be connected through their Home Assistant entities.
 [Details and test status of every plugin](docs/PLUGINS.md#teststand-der-plugins) (German)
@@ -89,7 +89,7 @@ Other batteries, inverters and wallboxes can be connected through their Home Ass
 | Batteries, inverters, wallboxes, vehicles, appliances | [Devices](docs/en/devices.md) |
 | Control, shadow mode, limits | [Control](docs/en/control.md) |
 | Consumption, costs, savings | [Costs](docs/en/costs.md) |
-| The panel and its Home Assistant entities | [Panel](docs/en/panel.md) |
+| The panel, the system check and the Home Assistant entities | [Panel](docs/en/panel.md) |
 | Wrong or missing values, error messages | [Troubleshooting](docs/en/troubleshooting.md) |
 | Supported EOS versions | [EOS compatibility](docs/EOS_COMPATIBILITY.md) (German) |
 
