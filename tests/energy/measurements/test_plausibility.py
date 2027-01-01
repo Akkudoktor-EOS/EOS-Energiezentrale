@@ -77,6 +77,30 @@ def test_without_a_house_sensor_a_reversed_grid_gives_a_negative_consumption_and
     assert codes(report)['grid_sign'].suggestion == {'kind': 'invert_grid'}
 
 
+def charged_from_grid(days, **missing):
+    """The week with the battery charged with 10 kW from 11 to 15 o'clock on the first ``days``."""
+    return [replace(hour, battery=10000., grid=hour.house + 10000. - hour.solar, **missing)
+            if 11 <= hour.start.hour < 15 and hour.start < START + timedelta(days=days) else replace(hour, **missing)
+            for hour in week(True)]
+
+
+def test_a_battery_charged_from_the_grid_at_noon_is_no_reversed_grid_sign():
+    report = check(charged_from_grid(7, house=None), replace(FRAME, battery=True))
+    assert report.findings == () and 'grid_direction' in report.checks
+
+
+@pytest.mark.parametrize('days', [3, 7])
+def test_a_reversed_grid_sign_is_found_although_the_battery_charges_from_the_grid(days):
+    hours = [replace(hour, grid=-hour.grid) for hour in charged_from_grid(days, house=None)]
+    assert codes(check(hours, replace(FRAME, battery=True)))['grid_sign'].suggestion == {'kind': 'invert_grid'}
+
+
+def test_a_reversed_grid_sign_is_found_although_the_battery_sign_is_reversed_too():
+    # The discharge at night looks like a charge without PV; these hours have to stay.
+    hours = [replace(hour, grid=-hour.grid, battery=-hour.battery) for hour in week(True)]
+    assert codes(check(hours, replace(FRAME, battery=True))).keys() == {'grid_sign'}
+
+
 def test_without_a_battery_the_check_still_runs_on_pv_grid_and_house():
     report = check(week(), replace(FRAME, battery=False))
     assert report.status == 'ok' and 'balance' in report.checks
