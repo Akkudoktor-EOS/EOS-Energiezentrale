@@ -18,7 +18,7 @@ from custom_components.eos_energiezentrale.flow.device_pages import MODES
 from custom_components.eos_energiezentrale.flow.subentry_flows import ApplianceFlow, InverterFlow, StorageFlow, VehicleFlow
 from custom_components.eos_energiezentrale.flow.validation import validate_options
 from helpers.common import ROOT
-from helpers.forms import form_fields, suggested
+from helpers.forms import browser_start, browser_view, form_fields, suggested
 from helpers.homeassistant import HomeAssistantCase
 from helpers.plugins import generic_wallbox
 
@@ -193,6 +193,32 @@ class Storages(SubentryCase):
         self.assertEqual({key: row['parameters'][key] for key in GENERIC}, GENERIC)
         self.assertEqual(row['parameters']['mode_map'], shown)
         validate_options(self.options())
+
+    async def test_a_controlled_storage_needs_usable_limits_and_the_modes_for_normal_and_limits(self):
+        self.hass.states.async_set('input_select.battery', 'Self-consumption', {'options': ['Self-consumption', 'Force charge']})
+        limit = {'min': 10, 'max': 10000, 'step': 10}
+        self.hass.states.async_set(GENERIC['charge_limit'], '5000', limit)
+        self.hass.states.async_set(GENERIC['discharge_limit'], '5000', {**limit, 'min': 500, 'unit_of_measurement': 'W'})
+        flow, _ = await self.through_basics('storage', 'generic')
+        await flow.async_step_measurements({'soc': GENERIC['soc'], 'inverter_values': {'grid_source': False}})
+        await flow.async_step_control_modes()
+        entered = {key: GENERIC[key] for key in ('mode', 'charge_limit', 'discharge_limit')} | {
+            'grid_charge_supported': True, 'grid_discharge_supported': False}
+        form = await flow.async_step_control_modes(entered)
+        self.assertEqual((form['step_id'], form['errors']), ('control_modes', {
+            'charge_limit': 'limit_unit_missing', 'discharge_limit': 'limit_range_unsuitable'}))
+        for key in ('charge_limit', 'discharge_limit'):
+            self.hass.states.async_set(GENERIC[key], '5000', {**limit, 'unit_of_measurement': 'W'})
+        form = await flow.async_step_control_modes(entered)
+        self.assertEqual(form['step_id'], 'mode_map')
+        # Left empty, the storage would only be shown although control was chosen.
+        chosen = {'auto': 'Self-consumption', 'grid_charge': 'Force charge'}
+        form = await flow.async_step_mode_map(chosen)
+        self.assertEqual(form['errors'], {'limits': 'mode_needed'})
+        # One option may stand for both.
+        chosen['limits'] = 'Self-consumption'
+        subentry = self.saved('storage', await flow.async_step_mode_map(chosen))
+        self.assertEqual(subentry.data['parameters']['mode_map'], chosen)
 
     async def test_a_storage_that_is_only_shown_needs_no_control_and_is_saved_from_the_menu(self):
         flow, form = await self.through_basics('storage', 'generic')
@@ -1247,7 +1273,7 @@ class Vehicles(SubentryCase):
                          ('menu', 'control_unreadable', ['control_retry', 'control_cancel']))
         # A form sent in from before is no way around it.
         with patch(EOS_CONFIG, side_effect=TimeoutError('timed out')):
-            result = await flow.async_step_control({**params, 'max_current_a': 16, 'max_phases': '3', 'resource': 'ev2'})
+            result = await flow.async_step_control({**params, 'max_current_a': 10, 'max_phases': '1', 'resource': 'ev2'})
             self.assertEqual((result['type'], result['step_id']), ('menu', 'control_unreadable'))
             result = await flow.async_step_control_retry()
             self.assertEqual((result['type'], result['step_id']), ('menu', 'control_unreadable'))
@@ -1258,6 +1284,12 @@ class Vehicles(SubentryCase):
             form = await flow.async_step_control_retry()
             self.assertEqual(form['step_id'], 'control')
             self.assertEqual(fields(form, 'resource').config['options'], ['ev2', 'e-auto'])
+            # The page is shown as it was sent, also after an error in another field.
+            again = browser_start(browser_view(form))
+            self.assertEqual((again['max_current_a'], again['max_phases'], again['resource']), (10, '1', 'ev2'))
+            form = await flow.async_step_control({**again, 'power': '', 'max_current_a': 12, 'resource': 'e-auto'})
+            again = browser_start(browser_view(form))
+            self.assertEqual((bool(form['errors']), again['max_current_a'], again['max_phases'], again['resource']), (True, 12, '1', 'e-auto'))
             result = await flow.async_step_control({**params, 'max_current_a': 16, 'max_phases': '3', 'resource': 'e-auto'})
         self.assertEqual(self.saved('vehicle', result).data['resource'], 'e-auto')
 

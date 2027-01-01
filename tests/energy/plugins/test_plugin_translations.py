@@ -188,6 +188,18 @@ def test_the_wallbox_status_asks_for_a_sensor_or_a_select_entity_or_else_the_plu
     assert 'Stecker verbunden' in errors['status_or_plug']
 
 
+def test_an_empty_phase_entity_with_phase_switching_on_says_to_turn_switching_off():
+    factory = WALLBOX_DRIVERS['generic']
+    values = plugin_input(factory, {'power': 'sensor.ev_w', 'plugged': 'binary_sensor.ev', 'enable': 'switch.ev',
+                                    'current': 'number.ev_a'})
+    with pytest.raises(PluginParameterError) as error:
+        configured(factory, values)
+    assert plugin_field_errors(factory, values, error.value) == {'base': 'phases_or_no_switching'}
+    assert plugin_field_errors(factory, {**values, 'phases': 'sensor.ev_phases'},
+                               PluginParameterError('x', 'phases')) == {'base': 'advanced_invalid'}
+    assert 'Phasenumschaltung nutzen' in texts('de')['config_subentries']['vehicle']['error']['phases_or_no_switching']
+
+
 def test_other_wrong_values_name_their_field_and_mappings_point_to_the_advanced_section():
     factory = BATTERY_DRIVERS['generic']
     assert plugin_field_errors(factory, {'mode': 'sensor.x'}, PluginParameterError('x', 'mode')) == {'mode': 'pick_select'}

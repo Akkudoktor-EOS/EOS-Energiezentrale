@@ -72,7 +72,8 @@ def test_a_changed_command_is_written_at_once_and_grid_charging_only_when_it_cha
 
 
 @pytest.mark.parametrize('offset, value, written', [
-    (3, 0, [13, 10, 3]), (10, 1, [13, 10, 3]), (11, 1, [13, 10, 3]), (15, 1, [13, 15, 10, 3])])
+    (3, 0, [13, 10, 3]), (10, 1, [13, 10, 3]), (11, 1, [13, 10, 3]), (15, 1, [13, 15, 10, 3]),
+    (13, 0, [13, 10, 3]), (13, 3600, [13, 10, 3]), (13, 120, [])])
 def test_a_value_changed_on_the_inverter_is_corrected_in_the_next_cycle(clocked, offset, value, written):
     send, _driver, server = clocked
     send(0, "limits", 2500, 1000)

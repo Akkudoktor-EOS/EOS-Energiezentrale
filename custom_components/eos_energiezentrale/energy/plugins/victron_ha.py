@@ -157,6 +157,9 @@ class VictronHA(BatteryDriver):
         elif command.mode=='grid_discharge': desired=discharge_target*outgoing
         else: desired=min(discharge_target*outgoing,max(0,demand))-min(charge_target*incoming,max(0,-demand))
         target=demand-desired
+        # With discharge blocked, the limit written below already prevents discharging. The demand of the
+        # house as setpoint could charge from the grid as soon as the load drops, and outlive a crash.
+        if discharge_target==0 and demand>0 and command.mode!='grid_charge': target=0
         # Bias toward import: quantisation must never request more export.
         target=ceil(target/setpoint[4]-1e-9)*setpoint[4]
         if not setpoint[2]<=target<=setpoint[3]: raise ValueError('Victron setpoint cannot realise requested budget')

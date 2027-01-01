@@ -13,6 +13,7 @@ import math
 import sqlite3
 from threading import Lock
 
+from ..adapters.storage_pause import skipped_during_backup
 from ..adapters.write_log import RECENT, WriteLog
 from ..sdk.contracts import BatteryDriver, WallboxDriver
 from .devices import DeviceSite
@@ -57,7 +58,7 @@ class WriteMonitor:
         # {key: first watched hour} not stored yet, and the last value written per (device, setting).
         self._watched = {}
         self._last = {}
-        # (day, commands) per (device, setting) of the storage devices; only in memory.
+        # (day, commands, changed ones, warned) per (device, setting) of the storage devices; only in memory.
         self._today = {}
 
     def watch(self, key, kind, name=None, plugin=None, durability=None):
@@ -98,18 +99,25 @@ class WriteMonitor:
         durability = entry['durability']
         if durability is not None and setting in durability.volatile:
             return  # Kept in working memory, nothing wears out.
-        if durability is not None and setting in durability.renewed and not changed:
-            return  # The value expires on the device and has to be repeated.
+        # A value that expires on the device has to be repeated: these commands come on top.
+        period = durability.renewed.get(setting) if durability is not None else None
+        planned = int(86400 / period) if period else 0
         day = now.astimezone(self.zone).date()
         with self._lock:
-            seen, count = self._today.get((device, setting), (day, 0))
-            count = count + 1 if seen == day else 1
-            self._today[(device, setting)] = (day, count)
-        if count == DAILY_WARNING + 1:
+            seen, count, changes, warned = self._today.get((device, setting), (day, 0, 0, False))
+            if seen != day:
+                count, changes, warned = 0, 0, False
+            count, changes = count + 1, changes + changed
+            # Too many commands, or too many new values among few repetitions.
+            limit = DAILY_WARNING if planned and changes > DAILY_WARNING else planned + DAILY_WARNING
+            often = not warned and (count > limit or changes > DAILY_WARNING)
+            self._today[(device, setting)] = (day, count, changes, warned or often)
+        if often:
             _LOGGER.warning('write_monitor frequent_writes: plugin=%s setting=%s more than %d commands today; many '
                             'devices keep written settings in flash memory, which wears out: check what changes it',
-                            entry['plugin'], setting, DAILY_WARNING)
+                            entry['plugin'], setting, limit)
 
+    @skipped_during_backup  # The counts stay in memory for the next call.
     def flush(self):
         """Store what was counted since the last call (file access)."""
         with self._file_lock:

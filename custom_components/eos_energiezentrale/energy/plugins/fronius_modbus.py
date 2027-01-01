@@ -39,7 +39,7 @@ def measurement_scale(factor):
 class FroniusModbus(BatteryDriver):
     measurement_keys = BatteryDriver.measurement_keys + ("solar", "grid", "house_total", "inverter_ac")
     # Fronius does not say how these values are stored; the limits expire and have to be renewed.
-    write_durability = WriteDurability(renewed=frozenset(SETTINGS[offset] for offset in (3, 10, 13)))
+    write_durability = WriteDurability(renewed={SETTINGS[offset]: RENEW_S for offset in (3, 10, 13)})
     info = PluginInfo("fronius_modbus", "Fronius GEN24 direct Modbus TCP", "battery")
     configuration = (
         PluginField("host", "Modbus host / IP", "text"),
@@ -395,7 +395,9 @@ class FroniusModbus(BatteryDriver):
             self.original_grid = data[15]
         rates, grid = [discharge & 0xFFFF, charge & 0xFFFF], int(command.mode == "grid_charge")
         # ``data`` was read just now: a difference is a new command, or the inverter lost the last one.
-        unchanged = data[3] == 3 and data[10:12] == rates and data[15] == grid
+        # The time limit may read back as written or as the time left. 0 would keep the limits forever.
+        unchanged = (data[3] == 3 and data[10:12] == rates and 0 < data[13] <= LEASE_S
+                     and data[15] == grid)
         if unchanged and self.renewed_at is not None and monotonic() - self.renewed_at < RENEW_S:
             return
         self.renewed_at = None

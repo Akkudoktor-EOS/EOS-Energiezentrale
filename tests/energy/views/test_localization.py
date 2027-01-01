@@ -36,7 +36,8 @@ class LanguageTests(unittest.TestCase):
         from custom_components.eos_energiezentrale.energy.sdk.failures import COMMAND_REASONS
         keys.update('notice.runtime_'+reason for reason in COMMAND_REASONS)
         keys.update(('notice.unknown', 'notice.eos_cached', 'notice.sources_missing', 'notice.sources_optional', 'notice.eos_plan_stale',
-                     'notice.eos_plan_incomplete', 'notice.plan_fallback_charge', 'notice.plan_fallback_wait',
+                     'notice.eos_plan_incomplete', 'notice.eos_plan_without_soc',
+                     'notice.plan_fallback_charge', 'notice.plan_fallback_wait',
                      'notice.plan_fallback_no_prices', 'notice.export_block_negative_price',
                      'notice.export_block_price_unknown', 'notice.export_block_unsupported',
                      'notice.sources_unavailable', 'timeline.history', 'timeline.plan'))
@@ -50,6 +51,35 @@ class LanguageTests(unittest.TestCase):
         spanish = json.loads((PACKS / "es.json").read_text(encoding="utf-8"))
         self.assertEqual(spanish["messages"].keys(), pack["messages"].keys())
         self.assertEqual(load_language("auto", ha_language="es-ES")["messages"]["settings.save"], "Guardar")
+
+    def test_panel_names_the_complete_way_to_the_options_in_home_assistant(self):
+        """The panel has no "Configure" itself, and the menu names come from the native translations."""
+        ways = {"de": "Einstellungen → Geräte & Dienste → EOS Energiezentrale",
+                "en": "Settings → Devices & services → EOS Energiezentrale",
+                "es": "Ajustes → Dispositivos y servicios → EOS Energiezentrale"}
+        configure = {"de": "Konfigurieren", "en": "Configure", "es": "Configurar"}
+        reconfigure = {"de": "Neu konfigurieren", "en": "Reconfigure", "es": "Reconfigurar"}
+        for language, way in ways.items():
+            messages = json.loads((PACKS / f"{language}.json").read_text(encoding="utf-8"))["messages"]
+            native = json.loads((ROOT / "custom_components" / "eos_energiezentrale" / "translations"
+                                 / f"{language}.json").read_text(encoding="utf-8"))
+            house = native["options"]["step"]["init"]["menu_options"]["house_sensors"]
+            self.assertIn(way, messages["settings.setup_info"])
+            for key in ("notice.sources_missing", "notice.sources_optional", "forecast.missing_source",
+                        "check.finding.grid_sign"):
+                with self.subTest(language=language, key=key):
+                    self.assertIn(f"{way} → {configure[language]} → {house}", messages[key])
+            storage = native["config_subentries"]["storage"]
+            measurements = storage["step"]["measurements"]
+            advanced = measurements["sections"]["advanced"]
+            sign = messages["check.finding.battery_sign"]
+            self.assertIn(f"{way} → {storage['entry_type']} → {reconfigure[language]} → "
+                          f"{storage['step']['reconfigure']['menu_options']['measurements']} → {advanced['name']}", sign)
+            self.assertIn(advanced["data"]["battery_power_sign"], sign)
+            for key in ("control.area_unavailable.battery", "control.area_unavailable.vehicle",
+                        "check.finding.battery_sign"):
+                with self.subTest(language=language, key=key):
+                    self.assertIn("Home Assistant", messages[key])
 
     def test_optional_pack_merges_and_invalid_language_falls_back(self):
         with temporary_project_directory() as directory:
