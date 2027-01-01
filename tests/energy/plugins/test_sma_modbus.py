@@ -225,6 +225,27 @@ def test_settings_are_renewed_before_the_device_drops_them_and_not_in_every_cycl
         assert server.writes == full(1438, 2000, 1500)
 
 
+@pytest.mark.parametrize('mode', ['limits', 'grid_charge'])
+def test_every_setting_repeated_in_an_hour_is_declared_and_not_written_more_often_than_declared(mode):
+    """Otherwise the write monitor warns every day without a reason."""
+    with charger() as (driver, _), frozen_clock() as advance:
+        written = []
+        driver.write_listener = lambda setting, value: written.append(setting)
+        command = BatteryCommand(mode, 3000, 1000)
+        for _ in range(4):  # Start, until the end of an earlier charge is settled.
+            driver.apply(command, {})
+            driver.read({}, NOW)
+            advance(5)
+        written.clear()
+        for _ in range(3600 // 5):
+            driver.apply(command, {})
+            driver.read({}, NOW)
+            advance(5)
+        renewed = driver.write_durability.renewed
+        assert written and set(written) <= set(renewed)
+        assert all(written.count(setting) <= 3600 / renewed[setting] for setting in written)
+
+
 def test_a_planned_grid_charge_is_refused_before_anything_is_written_unless_it_is_allowed():
     with sma(remote_control=True) as (driver, server):
         with pytest.raises(GridChargeUnavailable): driver.apply(BatteryCommand('grid_charge', 2000), {})

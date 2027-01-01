@@ -788,7 +788,8 @@ Grenzen:
   Die Liste des [Sunny Tripower Smart Energy (V11)](https://files.sma.de/downloads/PARAMETER-HTML_STPxx-3SE-40_30109R_V11.zip)
   führt nur 40149, 40151, 40795 und 40799, ebenfalls ohne Warnung. Dass die Werte nicht im Flash
   liegen, sagt SMA nicht ausdrücklich.
-  Der Schreibmonitor zählt sie deshalb mit und warnt im Log, weil sie öfter als 48 Mal am Tag kommen.
+  Der Schreibmonitor zählt sie deshalb mit. Die nötigen Erneuerungen lösen keine Warnung im Log aus,
+  mehr als 48 geänderte Werte am Tag schon.
 - Diese Register lassen sich nicht zurücklesen. Ob eine Grenze wirkt, prüft das Plugin an der
   Akkuleistung: Liegt sie 60 s ohne Unterbrechung mehr als 300 W darüber, meldet es
   `readback_mismatch`.
