@@ -21,7 +21,7 @@ runs. Which states mean that comes from the configuration; nothing here knows a 
 """
 from copy import deepcopy
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import json
 import logging
 import re
@@ -31,7 +31,7 @@ from ..adapters.storage import save_json
 from ..model.domain import current_instruction, plan_series, plan_valid
 from ..sdk.failures import BackendError
 from ..sdk.issues import failure_details
-from ..sdk.states import ENTITY, reading
+from ..sdk.states import ENTITY, reading, report_time
 from ..sdk.values import instant
 
 _LOGGER = logging.getLogger(__name__)
@@ -47,6 +47,8 @@ RELEASES = frozenset({'binary_sensor', 'switch', 'input_boolean'})
 MAX_APPLIANCES = 8
 # EOS takes a load profile in fixed steps; run times are multiples of it.
 STEP_MIN = 15
+# A start set on the whole day puts the end at least this far behind it (more for a long run).
+END_AFTER_START_MIN = 480
 # A run on request may take any time of one day, so it needs some room in it.
 MAX_DURATION_MIN = 1380
 TIME = re.compile(r'(?:[01]\d|2[0-3]):[0-5]\d\Z')
@@ -203,8 +205,10 @@ def follow_window(config, values):
     """``values`` completed with the window bound that moves along when only one value changes.
 
     Entities change one value at a time; the panel saves both bounds. An open start (any time up to
-    the end) stays open, a fixed time (window as long as the run) moves as a whole, and otherwise a
-    bound only gives way when the run no longer fits.
+    the end) stays open, a fixed time (window as long as the run) moves as a whole, and on the whole
+    day a new start takes the end along, ``END_AFTER_START_MIN`` later. Otherwise a bound only gives
+    way when the run no longer fits or when it would mean the whole day: only the panel turns a
+    limited window into the whole day.
     """
     if not values.keys() & {'window_start', 'window_end', 'duration_min'} or {'window_start', 'window_end'} <= values.keys():
         return values
@@ -212,15 +216,21 @@ def follow_window(config, values):
     if not (_is_duration(new['duration_min']) and _is_time(new['window_start']) and _is_time(new['window_end'])):
         return values  # ``validate`` says what is wrong
     length, start, end = new['duration_min'], _minute(new['window_start']), _minute(new['window_end'])
+    before = window_minutes(config)
     if 'window_end' in values:
-        if window_minutes(config) >= 1440 - STEP_MIN and values['window_end'] != config['window_end']:
+        if before >= 1440 - STEP_MIN and values['window_end'] != config['window_end']:
             return {**values, 'window_start': _clock(end + STEP_MIN)}
-    elif window_minutes(config) == config['duration_min']:
+    elif before == config['duration_min']:
         return {**values, 'window_end': _clock(start + length)}
-    if window_minutes(new) >= length:
+    elif before == 1440 and new['window_start'] != config['window_start']:
+        # The run needs a choice, or it would be a fixed time. An end just before the start would not
+        # do: until then the window of the day before is open, and the run could start at once.
+        return {**values, 'window_end': _clock(start + max(END_AFTER_START_MIN, length + STEP_MIN))}
+    if window_minutes(new) >= length and (start != end or before == 1440):
         return values
     if 'window_end' in values:
-        return {**values, 'window_start': _clock(end - length)}
+        # Set onto the start, the window keeps its length and ends there.
+        return {**values, 'window_start': _clock(end - (before if start == end else length))}
     return {**values, 'window_end': _clock(start + length)}
 
 
@@ -276,6 +286,8 @@ class Appliances:
 
     def __init__(self, directory, zone):
         self.path, self.zone = directory / 'appliances.json', zone
+        # Asked where a value may be newer than the time of the cycle.
+        self.current_time = lambda: datetime.now(timezone.utc)
         self.rows = None
         # Device ids this integration wrote to EOS; only these are ever changed or removed there.
         self.published = []
@@ -919,8 +931,12 @@ class Appliances:
         duration = config['duration_min'] * 60
         power = None
         if config['power_entity']:
-            power = reading({config['power_entity']: ha.state(config['power_entity'])}, config['power_entity'], now,
-                            'power', POWER_MAX_AGE_S)
+            states = {config['power_entity']: ha.state(config['power_entity'])}
+            # The sensor may report after ``now`` was taken, while the cycle runs: its age then counts from
+            # that report. A report ahead of the clock stays rejected.
+            stamp = report_time(states, config['power_entity'])
+            read_at = stamp if stamp is not None and now < stamp <= self.current_time() else now
+            power = reading(states, config['power_entity'], read_at, 'power', POWER_MAX_AGE_S)
         if power is not None and power < IDLE_W:
             self.low_since.setdefault(identity, now)
         else:

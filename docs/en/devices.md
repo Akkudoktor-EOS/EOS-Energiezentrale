@@ -306,15 +306,21 @@ entities:
   - entity: sensor.dishwasher_state
 ```
 
-For an appliance at a fixed time, such as a sauna, **Schedule run** ("sauna today") and
-**May run from** ("sauna at") are enough; the end follows by itself.
+For an appliance at a fixed time, such as a sauna, set start and end once to match the duration (for two hours, for
+example, **May run from** 18:00 and **Finished by** 20:00), with the two entities or in the panel. After that,
+**Schedule run** ("sauna today") and **May run from** ("sauna at") are enough; the end moves along with the start.
 
 - **Changing one time:** An entity changes only one time; the other one moves along if only that makes sense.
   If the window is all day (or at most 15 minutes shorter), the start stays open: from 00:00–00:00, "Finished by 07:00"
-  makes 07:15–07:00, that is from now on and finished by 7 o'clock. If the window is exactly as long as the duration
+  makes 07:15–07:00, that is from now on and finished by 7 o'clock. If the window is all day and you change the start,
+  the end lies eight hours later (for long runs: duration plus 15 minutes) and can be changed afterwards: from
+  00:00–00:00, "May run from 22:00" makes 22:00–06:00. If the window is exactly as long as the duration
   (a fixed time, e.g. 18:00–18:30 for 30 minutes), a new start or a new duration takes the end along (start 20:00 gives
-  20:00–20:30), a new end only widens the window. If the duration no longer fits, the other time moves along. In the
-  panel you save both times together, nothing changes there.
+  20:00–20:30), a new end only widens the window. If the duration no longer fits, the other time moves along.
+- **Equal times through entities:** Setting one time to the other does not turn the window into all day. Starting
+  from 08:00–18:00 each time (two hours of duration), **May run from** 18:00 gives 18:00–20:00, and **Finished by**
+  08:00 gives 22:00–08:00 (as long as before). Only the panel turns a limited window into all day: there you save
+  both times together, and equal times still mean all day.
 - **Fixed time without a switch:** If an appliance has no assigned entity and its window is exactly as long as the
   duration, the run counts as started at the set time and ends after the duration, so that EOS plans with it. Nothing
   is switched.

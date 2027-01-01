@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from custom_components.eos_energiezentrale.energy.control.appliances import Appliances, follow_window, occurrence, validate
+from custom_components.eos_energiezentrale.energy.control.appliances import IDLE_S, Appliances, follow_window, occurrence, validate
 from custom_components.eos_energiezentrale.energy.sdk.failures import BackendError
 
 ZONE = ZoneInfo('Europe/Berlin')
@@ -188,6 +188,20 @@ def test_a_window_keeps_its_local_times_when_the_clocks_change():
     ('08:00-18:00', 120, {'window_start': '09:00'}, '09:00-18:00'),
     ('08:00-10:30', 120, {'duration_min': 180}, '08:00-11:00'),
     ('08:00-18:00', 120, {'duration_min': 240}, '08:00-18:00'),
+    # One bound set onto the other never means the whole day.
+    ('08:00-18:00', 120, {'window_start': '18:00'}, '18:00-20:00'),
+    ('22:00-06:00', 120, {'window_start': '06:00'}, '06:00-08:00'),  # swapping the bounds, start first
+    ('06:00-08:00', 120, {'window_end': '22:00'}, '06:00-22:00'),
+    ('22:00-06:00', 120, {'window_end': '22:00'}, '14:00-22:00'),  # and end first: the length stays
+    ('14:00-22:00', 120, {'window_start': '06:00'}, '06:00-22:00'),
+    ('07:15-07:00', 120, {'window_start': '07:00'}, '07:00-09:00'),  # also from almost the whole day
+    ('00:00-00:00', 120, {'window_start': '00:00'}, '00:00-00:00'),  # the whole day stays what it was
+    # Only a start on the whole day: "not before", with room to choose from.
+    ('00:00-00:00', 120, {'window_start': '22:00'}, '22:00-06:00'),
+    ('22:00-06:00', 120, {'window_start': '20:00'}, '20:00-06:00'),  # and no fixed time after that either
+    ('00:00-00:00', 600, {'window_start': '22:00'}, '22:00-08:15'),  # a long run keeps a choice too
+    ('06:00-06:00', 120, {'window_start': '22:00'}, '22:00-06:00'),  # any equal bounds are the whole day
+    ('18:15-18:00', 120, {'window_start': '20:00'}, '20:00-18:00'),  # an open start is not the whole day
 ])
 def test_one_changed_value_takes_the_window_along(window, duration, change, expected):
     start, end = window.split('-')
@@ -207,6 +221,14 @@ def test_one_changed_value_takes_the_window_along(window, duration, change, expe
 def test_a_change_the_window_cannot_follow_stays_as_it_is(change):
     config = validate({**DISHWASHER, 'window_start': '18:00', 'window_end': '18:30', 'duration_min': 30})
     assert follow_window(config, change) == change
+
+
+def test_a_start_set_on_the_whole_day_is_waited_for():
+    config = validate({**DISHWASHER, 'window_start': '00:00', 'window_end': '00:00'})
+    config = validate({**config, **follow_window(config, {'window_start': '22:00'})})
+    tonight = (datetime(2026, 11, 9, 21, tzinfo=timezone.utc), datetime(2026, 11, 10, 5, tzinfo=timezone.utc))
+    assert occurrence(config, NOW, ZONE) == tonight  # at 10:00: not at once
+    assert occurrence(config, NOW + hours(13), ZONE) == tonight  # at 23:00: still this night
 
 
 # What EOS plans ------------------------------------------------------------------------------
@@ -355,6 +377,16 @@ def test_a_daily_fixed_time_without_a_switch_runs_once_a_day(directory):
     assert tomorrow['earliest_start_datetime'] == '2026-11-10T17:00:00+00:00'
 
 
+def test_a_start_set_on_the_whole_day_starts_no_appliance_by_itself(directory):
+    values = {**SAUNA, 'duration_min': 120, 'window_start': '00:00', 'window_end': '00:00'}
+    appliances, identity = configured(directory, **values)
+    config = appliances.row(identity)['config']
+    appliances.configure({**config, **follow_window(config, {'window_start': '22:00'})}, NOW)
+    at = datetime(2026, 11, 9, 21, 0, 5, tzinfo=timezone.utc)  # 22:00:05 in Berlin
+    cycle(appliances, Home(), None, at)
+    assert shown(appliances, at)['state'] == 'waiting' and appliances.started() == {}
+
+
 @pytest.mark.parametrize('values', [
     {'entity': SWITCH},  # something is assigned: the plan or the user starts it
     {'window_end': '19:00'},  # there is time to choose from
@@ -442,6 +474,22 @@ def test_old_power_values_and_standby_power_do_not_decide(directory, power):
     appliances.tick(home, None, NOW + hours(4))
     home.execute(appliances)
     assert home.states[SWITCH] == 'off'
+
+
+@pytest.mark.parametrize('after, states', [
+    (timedelta(seconds=1), 'off'),  # reported while the cycle ran: it counts
+    (hours(1), 'on'),  # ahead of the clock: never a basis
+])
+def test_a_power_value_reported_after_the_cycle_began_counts_unless_it_is_from_the_future(directory, after, states):
+    appliances, identity = configured(directory, power_entity=POWER)
+    home = Home(power=0)
+    begin(appliances, identity, home, NOW)
+    for at in (NOW + hours(2), NOW + hours(2) + timedelta(seconds=IDLE_S)):
+        home.reported = (at + after).isoformat()
+        appliances.current_time = lambda at=at: at + timedelta(seconds=2)  # when the value is read
+        appliances.tick(home, None, at)
+    home.execute(appliances)
+    assert home.states[SWITCH] == states
 
 
 def test_switching_off_by_hand_ends_the_run_without_switching_on_again(directory):

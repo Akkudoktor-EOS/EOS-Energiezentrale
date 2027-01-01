@@ -312,16 +312,25 @@ entities:
   - entity: sensor.geschirrspuler_status
 ```
 
-Für ein Gerät zu fester Zeit, etwa eine Sauna, genügen **Lauf einplanen** („Sauna heute“) und
-**Darf laufen ab** („Sauna um“); das Ende folgt von selbst.
+Für ein Gerät zu fester Zeit, etwa eine Sauna, stellt man einmal Beginn und Ende passend zur Laufzeit ein
+(bei zwei Stunden zum Beispiel **Darf laufen ab** 18:00 und **Fertig bis** 20:00), über die beiden Entitäten
+oder im Panel. Danach genügen **Lauf einplanen** („Sauna heute“) und **Darf laufen ab** („Sauna um“); das Ende
+wandert mit dem Beginn mit.
 
 - **Eine Zeit ändern:** Eine Entität ändert immer nur eine Zeit; die andere rückt mit, wenn es nur so
   Sinn ergibt. Ist das Fenster ganztägig (oder höchstens 15 Minuten kürzer), bleibt der Beginn offen:
-  Aus 00:00–00:00 wird mit „Fertig bis 07:00“ 07:15–07:00, also ab sofort und bis 7 Uhr fertig. Ist
-  das Fenster genau so lang wie die Laufzeit (fester Zeitpunkt, z. B. 18:00–18:30 bei 30 Minuten),
-  nimmt ein neuer Beginn oder eine neue Laufzeit das Ende mit (Beginn 20:00 ergibt 20:00–20:30),
-  ein neues Ende macht das Fenster nur weiter. Passt die Laufzeit nicht mehr hinein, rückt die andere
-  Zeit nach. Im Panel speichert man beide Zeiten zusammen, dort ändert sich nichts.
+  Aus 00:00–00:00 wird mit „Fertig bis 07:00“ 07:15–07:00, also ab sofort und bis 7 Uhr fertig. Wird
+  bei einem ganztägigen Fenster der Beginn geändert, liegt das Ende acht Stunden später (bei langen
+  Läufen Laufzeit plus 15 Minuten) und lässt sich danach ändern: Aus 00:00–00:00 wird mit „Darf laufen
+  ab 22:00“ 22:00–06:00. Ist das Fenster genau so lang wie die Laufzeit (fester Zeitpunkt, z. B.
+  18:00–18:30 bei 30 Minuten), nimmt ein neuer Beginn oder eine neue Laufzeit das Ende mit (Beginn
+  20:00 ergibt 20:00–20:30), ein neues Ende macht das Fenster nur weiter. Passt die Laufzeit nicht
+  mehr hinein, rückt die andere Zeit nach.
+- **Gleiche Zeiten über Entitäten:** Eine Zeit auf die andere zu stellen, macht das Fenster nicht
+  ganztägig. Jeweils von 08:00–18:00 aus (zwei Stunden Laufzeit) ergibt **Darf laufen ab** 18:00 das
+  Fenster 18:00–20:00 und **Fertig bis** 08:00 das Fenster 22:00–08:00 (so lang wie vorher). Ganztägig
+  wird ein begrenztes Fenster nur im Panel: Dort speichert man beide Zeiten zusammen, und gleiche
+  Zeiten bedeuten wie bisher ganztägig.
 - **Fester Zeitpunkt ohne Schalter:** Hat ein Gerät keine zugeordnete Entität und ist sein Fenster genau
   so lang wie die Laufzeit, gilt der Lauf zur eingestellten Zeit als gestartet und endet nach der
   Laufzeit, so rechnet EOS ihn mit. Geschaltet wird dabei nichts.
