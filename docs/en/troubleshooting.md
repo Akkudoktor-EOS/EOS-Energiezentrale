@@ -29,6 +29,9 @@ A last valid heat pump value can stay visible in the overview with its age. The 
 calculated from it carries `≈` and a note about the older heat pump report. This display is not passed on
 to control or the local history as a fresh measurement.
 
+If a switchable socket reports "off" and has no current power value, it counts as 0 W in the house
+consumption. This is not an estimate; control does not use this value.
+
 The timeline and the list **What happens next** show the **plan**. In read-only mode the integration
 controls no devices, so the real battery operation can differ. For the actual power flow, the configured
 power sensors count.

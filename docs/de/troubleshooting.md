@@ -78,6 +78,9 @@ höchstens 120 Sekunden:
 - Fehlt eine einzelne Quelle, folgt sie aus dem gemessenen Hausverbrauch und den
   übrigen Quellen.
 
+Ausnahme: Meldet eine schaltbare Steckdose „aus“ und fehlt ihr aktueller Leistungswert,
+zählt sie mit 0 W. Das gilt nicht als Schätzung; die Regelung verwendet diesen Wert nicht.
+
 Die Auswertung verbucht diese Werte als geschätzt (`≈`). Übersicht und lokaler
 Verlauf zeigen nur Werte aus frischen Messungen; geschätzte Hausverbräuche
 erscheinen dort nicht. „Unbekannt“ bleibt nur, wenn mehrere Quellen länger als

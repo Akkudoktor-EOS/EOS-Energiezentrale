@@ -428,7 +428,10 @@ Sollwert, nicht das Erreichen der gewünschten Leistung. Geräteschutz und Prior
 können die tatsächliche Leistung begrenzen. Eine fehlerhafte oder ausbleibende
 Rückbestätigung wird als Steuerfehler behandelt.
 
-Jeder Steueraufruf erneuert `InOutWRte_RvrtTms` auf 300 Sekunden. Ohne weitere
+Eine geänderte Vorgabe schreibt das Plugin sofort, eine unveränderte erneuert es alle 240 Sekunden
+(`RENEW_S`) und setzt dabei `InOutWRte_RvrtTms` wieder auf 300 Sekunden. Vor jedem Steueraufruf liest
+es die Register: Weichen sie von der Vorgabe ab, etwa nach einem Neustart des Wechselrichters,
+schreibt es sofort. Die Netzladefreigabe `ChaGriSet` schreibt es nur bei einer Änderung. Ohne weitere
 Aufrufe laufen die externen Leistungsgrenzen am Wechselrichter aus. Firmware, die
 diesen Wert nicht schreiben und zurückbestätigen kann, wird nicht ohne Zeitbegrenzung
 weitergesteuert. Bei normaler Rückgabe wird `StorCtl_Mod=0` bestätigt und die zuvor
@@ -1613,6 +1616,11 @@ Netzbezugsgrenze muss die volle Leistung zulassen. Ist der Maximalstrom der Einr
 kleiner als der feste Ladestrom, bleibt die Steckdose aus, weil das Ladegerät die Grenze
 nicht einhalten kann.
 
+Meldet der Schalter „aus“ und fehlt ein aktueller Leistungswert (`unknown` oder älter als
+120 Sekunden), zählt die Steckdose für Hausverbrauch, Anzeige und Historie mit 0 W. Die
+Regelung nimmt diesen Wert nicht: Ohne aktuellen Messwert schaltet sie die Steckdose nicht
+ein, weil sie das Laden danach nicht überwachen könnte.
+
 Ohne Stecker-Sensor kann eine ausgeschaltete Steckdose nicht erkennen, ob ein Fahrzeug
 angeschlossen ist; das Plugin meldet das Fahrzeug dann als verbunden. Fließt nach dem
 Einschalten keine Leistung (Fahrzeug voll oder nicht angeschlossen), erkennt das die
@@ -1709,10 +1717,12 @@ der Einstellung ohne Adressen oder Kennungen; seinen Text führen die Sprachdate
 `writes.setting.<name>`. `written` wirft nie. Schreibt ein Treiber auf mehrere Geräte, liefert
 `write_sources()` sie als `(name, treiber)`. Nennt der Hersteller eine Haltbarkeit oder hält er
 Einstellungen im Arbeitsspeicher, steht das mit Quelle in `write_durability`
-(`WriteDurability(cycles=…, maker=…, source_url=…, volatile=…)`); ohne belegte Angabe bleibt der
+(`WriteDurability(cycles=…, maker=…, source_url=…, volatile=…, renewed=…)`); ohne belegte Angabe bleibt der
 Vorgabewert, eigene Grenzen werden nicht erfunden. Bei Speichern warnt der Schreibmonitor im Log,
 wenn eine Einstellung an einem Tag öfter als 48 Mal befohlen wird (außer den Einstellungen in
-`volatile`); ein Plugin braucht dafür keinen eigenen Zähler.
+`volatile`). Einstellungen, die am Gerät ablaufen und deshalb wiederholt werden müssen, nennt
+`renewed` mit dem Abstand der Wiederholungen in Sekunden. Für sie gelten 48 geänderte Werte am Tag
+und insgesamt 48 Befehle mehr, als die Wiederholungen brauchen; ein Plugin braucht dafür keinen eigenen Zähler.
 
 **Gesetzte Grenzen merken.** Kann ein Speicher-Plugin mit eigenem Transport eine Rückgabe unter
 Umständen nicht abschließen, ruft es vor dem ersten Schreibzugriff `self.hold_limits(True)` und nach
@@ -1938,6 +1948,9 @@ Nur für SoC darf ein Treiber mit `soc_max_age` ein begründetes Meldeintervall 
 höchstens 360 Sekunden angeben (Victron: 360 s). Standard und Leistungsfrist
 bleiben 120 Sekunden; auch ein Speicherpool validiert jedes Gerät zuerst einzeln.
 Wallbox-Leistungsmessungen ohne aktuelle Zeitmarke werden nicht zur Regelung verwendet.
+Kann eine Wallbox nachweislich keine Leistung aufnehmen (Versorgung bestätigt aus), darf das
+Plugin optional `switched_off=True` setzen und `watts` bei fehlendem Messwert `None` lassen:
+Hausverbrauch, Anzeige und Historie rechnen dann mit 0 W, die Regelung nicht.
 Nicht unterstützte Befehle und ungültige Strom-/Leistungsvorgaben werden vor dem
 Hardwareaufruf abgewiesen.
 

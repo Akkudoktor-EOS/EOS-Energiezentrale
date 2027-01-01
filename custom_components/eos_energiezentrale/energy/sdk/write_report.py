@@ -4,7 +4,7 @@ The monitor only observes: a failing report never reaches a command or the contr
 counts what it confirmed or may have received (a lost answer counts); a rejected command, a command
 that was never sent and a command held back in shadow mode do not count.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import logging
 
 _LOGGER = logging.getLogger(__name__)
@@ -15,14 +15,18 @@ class WriteDurability:
     """What the maker of a device says about writing its settings; no own assumptions.
 
     ``cycles`` is the documented number of changes of one setting in permanent memory (0: no figure),
-    ``volatile`` names the settings the device keeps in RAM. ``indirect``: the plugin writes through a
-    bridge that may serve other inverters too, so the figure is only the named maker's.
+    ``volatile`` names the settings the device keeps in RAM, ``renewed`` those that expire on the
+    device, with the seconds after which the plugin repeats them: these repetitions are no reason
+    to warn.
+    ``indirect``: the plugin writes through a bridge that may serve other inverters too, so the
+    figure is only the named maker's.
     """
     cycles: int = 0
     maker: str = ''
     source_url: str = ''
     indirect: bool = False
     volatile: frozenset = frozenset()
+    renewed: dict = field(default_factory=dict, hash=False)
 
 
 def report_write(listener, *values):
