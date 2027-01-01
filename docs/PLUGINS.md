@@ -932,7 +932,7 @@ Ladestandsgrenzen; die Eigenverbrauchsregelung bleibt beim Gerät.
   lassen, solange eine Sperre oder ihr Zurückstellen offen ist.
 - Ob eine Sperre wirkt, prüft das Plugin an der Akkuleistung. Fließen trotz Sperre mehr als 300 W, sendet
   es nach 75 s erneut und meldet nach 150 s `readback_mismatch`. Dann schreibt es keine Sperre mehr, sondern
-  nur noch die eigenen Grenzen zurück.
+  nur noch die eigenen Grenzen zurück. Solange die Leistung sinkt (um je 500 W), wartet das Plugin weiter.
 - **Austausch des Wechselrichters:** Mit den eigenen Grenzen merkt sich das Plugin eine Prüfzahl der
   Seriennummer (SunSpec, Register 50052). Antwortet unter der Adresse ein anderer Wechselrichter, schreibt
   es nichts und meldet `device_identity`. Bleibt es fünf Minuten dabei, vergisst es die gemerkten Grenzen und

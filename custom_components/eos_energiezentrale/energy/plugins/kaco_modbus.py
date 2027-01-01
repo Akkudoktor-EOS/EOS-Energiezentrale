@@ -292,7 +292,7 @@ class KacoModbus(BatteryDriver):
         """Note whether the battery charges or discharges beyond a limit of this plugin."""
         self.limits.watch(None if look.watts is None else any(
             self.limits.limit(limit) is not None and look.flow(limit)>MARGIN_W
-            and self._loose(limit,look.soc*100)<=-100 for limit in self.highest))
+            and self._loose(limit,look.soc*100)<=-100 for limit in self.highest),look.watts)
 
     def _loose(self,limit,level):
         """How far (0.01 %) the battery may still go before a limit blocks it; negative: beyond the limit."""
