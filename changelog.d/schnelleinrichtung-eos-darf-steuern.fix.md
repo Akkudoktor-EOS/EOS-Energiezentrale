@@ -1,0 +1,1 @@
+Schnelleinrichtung: Wählte man bei Victron (Modbus TCP) oder SolarAssistant **EOS darf steuern**, brach die Einrichtung mit einem Fehler zu Werten ab, nach denen sie nicht gefragt hatte, z. B. dem Ladestrom nach der Freigabe. Jetzt folgt dafür eine eigene Seite.

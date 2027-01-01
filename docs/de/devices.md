@@ -615,8 +615,8 @@ getrennt erlaubt, aus dem Netz laden (bisher nur mit einem Ger채teemulator gepr�
 [Voraussetzungen, Messwerte und Steuerung](../PLUGINS.md#sofar-hyd-체ber-modbus-tcp).
 
 F체r **Sungrow**-Hybridwechselrichter (SH, MG) gibt es eine lokale Anbindung per Modbus TCP. Sie
-kann optional Laden und Entladen begrenzen und, getrennt erlaubt, aus dem Netz laden (bisher
-nur mit einem Ger채teemulator gepr체ft).
+kann optional Laden und Entladen begrenzen und, getrennt erlaubt, aus dem Netz laden (kurz an
+einem SH10RT-20 gepr체ft).
 [Voraussetzungen, Messwerte und Steuerung](../PLUGINS.md#sungrow-hybridwechselrichter-체ber-modbus-tcp).
 
 Speicher-/Wechselrichter und Wallboxen werden 체ber versionierte Interfaces und lokale,

@@ -2395,7 +2395,7 @@
       },
       "storage_mode_map": {
         "title": "Batería: ¿qué significa cada cosa?",
-        "description": "Tu batería tiene la selección {entity}. ¿Qué entrada significa qué? Lo que dejes vacío, EOS no lo usa.",
+        "description": "Tu batería tiene la selección {entity}. ¿Qué significa cada entrada? «Normal» y «EOS fija límites» son necesarios; EOS no usa lo demás que dejes vacío.",
         "data": {
           "auto": "Normal (la batería se regula sola)",
           "limits": "EOS fija límites",
@@ -2404,7 +2404,7 @@
           "grid_discharge": "Descargar a la red"
         },
         "data_description": {
-          "auto": "Sin «Normal» y «límites» EOS no puede controlar la batería y solo la muestra."
+          "auto": "«Normal» y «EOS fija límites» son necesarios para el control; ambos pueden ser la misma entrada si los límites también se aplican en funcionamiento normal. Al desconectarse, EOS los pone en el valor más alto de los reguladores."
         }
       },
       "storage_topology": {
@@ -3162,6 +3162,8 @@
       "reason_inverter": "Un equipo no tiene inversor en EOS.",
       "reason_weather": "Falta la previsión meteorológica.",
       "reason_load": "Falta la previsión de consumo. Indica el consumo anual.",
+      "reason_planning": "Los tiempos de planificación de EOS no encajan. Acorta en EOS el horizonte de planificación (horizon_hours) o su prolongación (tail_horizon_hours).",
+      "reason_fields": "Ajustes afectados: {fields}",
       "advanced_invalid": "Un valor en «Avanzado» no encaja. Revísalo allí; los campos vacíos y los valores predefinidos funcionan.",
       "enter_number": "Introduce un número.",
       "enter_text": "Introduce de 1 a 200 caracteres.",
@@ -3209,7 +3211,10 @@
       "device_configured": "El equipo encontrado ya está configurado. Lo encuentras en la página de la integración. Para añadir otro, introduce su dirección.",
       "wallbox_shared": "Este cargador ya está asignado a «{other}». Cada cargador pertenece a un solo coche eléctrico. Cambia los campos o elige abajo cómo continuar.",
       "wallbox_shared_advanced": "Un valor en «Avanzado» ya pertenece al cargador de «{other}». Cada cargador pertenece a un solo coche eléctrico. Cámbialo allí o elige abajo cómo continuar.",
-      "phases_or_no_switching": "Sin una entidad de fases, desactiva «Usar conmutación de fases». La wallbox carga entonces con tres fases, o con una para un vehículo monofásico."
+      "phases_or_no_switching": "Sin una entidad de fases, desactiva «Usar conmutación de fases». La wallbox carga entonces con tres fases, o con una para un vehículo monofásico.",
+      "limit_unit_missing": "Esta entidad no tiene la unidad W o kW. Indica la unidad (unit_of_measurement) en la entidad o el ayudante de Home Assistant.",
+      "limit_range_unsuitable": "Esta entidad no sirve como límite: su valor mínimo puede ser de 100 W como máximo y el valor máximo debe ser mayor.",
+      "mode_needed": "Sin esta entrada EOS no puede controlar la batería. Si tu batería solo tiene una opción para ello, elige la misma para «Normal» y «EOS fija límites». Si EOS no debe controlarla, elige «Solo mostrar» en el control."
     },
     "abort": {
       "already_configured": "Ya configurado",
@@ -3639,6 +3644,8 @@
       "reason_inverter": "Un equipo no tiene inversor en EOS.",
       "reason_weather": "Falta la previsión meteorológica.",
       "reason_load": "Falta la previsión de consumo. Indica el consumo anual.",
+      "reason_planning": "Los tiempos de planificación de EOS no encajan. Acorta en EOS el horizonte de planificación (horizon_hours) o su prolongación (tail_horizon_hours).",
+      "reason_fields": "Ajustes afectados: {fields}",
       "tibber_token_invalid": "Esto no parece un token de Tibber. Cópialo sin espacios.",
       "tibber_token_missing": "Introduce tu token de Tibber.",
       "tibber_home_invalid": "El ID del hogar solo tiene letras, cifras y guiones.",
@@ -4518,7 +4525,9 @@
         "no_wallbox": "{name}: no se controla, solo se muestra (sin cargador introducido)",
         "on_request": "{name}: EOS busca la mejor hora de inicio cuando la Energiezentrale esté en marcha",
         "no_devices": "Sin dispositivos configurados: EOS planifica la electricidad de tu casa.",
-        "price_forecast": "Sobre la previsión de precios: en un EOS recién configurado primero descarga datos meteorológicos y aprende. Puede tardar más de media hora. Hasta entonces EOS usa la extrapolación habitual de los precios. No tienes que hacer nada."
+        "price_forecast": "Sobre la previsión de precios: en un EOS recién configurado primero descarga datos meteorológicos y aprende. Puede tardar más de media hora. Hasta entonces EOS usa la extrapolación habitual de los precios. No tienes que hacer nada.",
+        "planning_limited": "EOS tenía tiempos de planificación fuera del rango permitido. La configuración los ha cambiado allí: {changes}.",
+        "planning_change": "{name} de {before} a {after}"
       }
     },
     "storage_maker": {
@@ -6714,7 +6723,7 @@
         },
         "mode_map": {
           "title": "Batería: ¿qué significa cada cosa?",
-          "description": "Tu batería tiene la selección {entity}. ¿Qué entrada significa qué? Lo que dejes vacío, EOS no lo usa.",
+          "description": "Tu batería tiene la selección {entity}. ¿Qué significa cada entrada? «Normal» y «EOS fija límites» son necesarios; EOS no usa lo demás que dejes vacío.",
           "data": {
             "auto": "Normal (la batería se regula sola)",
             "limits": "EOS fija límites",
@@ -6723,7 +6732,7 @@
             "grid_discharge": "Descargar a la red"
           },
           "data_description": {
-            "auto": "Sin «Normal» y «límites» EOS no puede controlar la batería y solo la muestra."
+            "auto": "«Normal» y «EOS fija límites» son necesarios para el control; ambos pueden ser la misma entrada si los límites también se aplican en funcionamiento normal. Al desconectarse, EOS los pone en el valor más alto de los reguladores."
           }
         },
         "topology": {
@@ -7138,7 +7147,10 @@
         "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y está activado Modbus TCP en el equipo? Si solo está apagado ahora, envía la página otra vez.",
         "address_in_use": "Este equipo ya está configurado. Si de verdad hay dos equipos en esta dirección, envía la página otra vez y dales después puertos o direcciones Modbus distintos.",
         "address_duplicate": "Ya hay otro equipo configurado con esta dirección, este puerto y esta dirección Modbus. Cambia uno de estos datos.",
-        "device_configured": "El equipo encontrado ya está configurado. Lo encuentras en la página de la integración. Para añadir otro, introduce su dirección."
+        "device_configured": "El equipo encontrado ya está configurado. Lo encuentras en la página de la integración. Para añadir otro, introduce su dirección.",
+        "limit_unit_missing": "Esta entidad no tiene la unidad W o kW. Indica la unidad (unit_of_measurement) en la entidad o el ayudante de Home Assistant.",
+        "limit_range_unsuitable": "Esta entidad no sirve como límite: su valor mínimo puede ser de 100 W como máximo y el valor máximo debe ser mayor.",
+        "mode_needed": "Sin esta entrada EOS no puede controlar la batería. Si tu batería solo tiene una opción para ello, elige la misma para «Normal» y «EOS fija límites». Si EOS no debe controlarla, elige «Solo mostrar» en el control."
       },
       "abort": {
         "invalid_plugin": "Este plugin no existe.",
