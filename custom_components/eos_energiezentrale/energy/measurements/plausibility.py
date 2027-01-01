@@ -11,7 +11,7 @@ Without a house sensor the consumption follows from the balance (``consumption.p
 looks at whether that result stays plausible. Which checks had enough data is part of the report.
 """
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from math import sqrt
 from statistics import mean
 
@@ -309,3 +309,29 @@ def _magnitude(hours, frame, solar, findings, checks):
                 _add(findings, Finding('unit_scale', ('house',), numbers, {'kind': 'scale', 'field': 'house', 'factor': factor}))
             else:
                 _add(findings, Finding('house_annual', ('house',), numbers))
+
+
+# The direction of a battery power sensor, read from what the state of charge did meanwhile.
+DIRECTION_SOC_PERCENT = 2.
+DIRECTION_POWER_W = 100.
+DIRECTION_HOURS = 5
+DIRECTION_SHARE = .9
+
+
+def battery_direction(soc, power):
+    """1 when positive values of ``power`` charge the battery, -1 when they discharge it, None when unclear.
+
+    Both are hourly means ``{hour start: value}`` in % and W. Between the means of two hours the state of charge
+    moves with the power of both; only clear steps count, and nearly all of them have to agree."""
+    votes = []
+    for start, level in soc.items():
+        later = start + timedelta(hours=1)
+        if later not in soc or start not in power or later not in power:
+            continue
+        step, mean = soc[later] - level, (power[start] + power[later]) / 2
+        if abs(step) >= DIRECTION_SOC_PERCENT and abs(mean) >= DIRECTION_POWER_W:
+            votes.append(step * mean > 0)
+    if len(votes) < DIRECTION_HOURS:
+        return None
+    share = sum(votes) / len(votes)
+    return 1 if share >= DIRECTION_SHARE else -1 if share <= 1 - DIRECTION_SHARE else None
