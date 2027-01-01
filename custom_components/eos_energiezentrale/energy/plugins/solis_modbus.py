@@ -21,6 +21,7 @@ from math import floor, inf
 from time import monotonic
 from typing import NamedTuple
 
+from ._transport.falling import Falling
 from ._transport.modbus_device import connection_fields, refused, supply_alone
 from ._transport.modbus_late import (
     LATE_S, OFF, REFUSED_MOST_S, REFUSED_STEP_S, REPEAT_S, START, TRIES, FreeLimits, LateDevice,
@@ -348,6 +349,7 @@ class SolisModbus(BatteryDriver):
         self.before=0
         self.deviation=self.retry_at=None
         self.repeated=False
+        self.falling=Falling()
         # Refusals of a charge, and charges without effect, one after the other.
         self.refusals=self.failures=0
 
@@ -448,7 +450,11 @@ class SolisModbus(BatteryDriver):
                 # A nearly full battery takes little power; that is no failure.
                 if (sample.soc or 0)<FULL_SOC: kind='idle'
             elif self.charging: self.failures=0
-        if self.deviation is None or self.deviation[0]!=kind: self.deviation,self.repeated=(kind,monotonic()),False
+        if self.deviation is None or self.deviation[0]!=kind:
+            self.deviation,self.repeated=(kind,monotonic()),False
+            if kind=='excess': self.falling.start(sample.watts)
+        # Some inverters take minutes to come down.
+        elif kind=='excess' and self.falling.goes_on(sample.watts): self.deviation=(kind,monotonic())
 
     def _check_effect(self,charging):
         """End the remote dispatch of a battery that does not follow it."""

@@ -965,7 +965,8 @@ Wert aus dem Datenblatt eintragen. Die Größe des Akkus meldet der Wechselricht
   Unterbrechung neu erkannt hat. Passt etwas nicht mehr, schreibt es nichts; eine laufende Vorgabe endet von selbst.
 - Folgt der Akku nicht, wiederholt das Plugin die Vorgabe und beendet nach 90 s die Fernsteuerung; die Steuerung schaltet sich ab
   (`battery_not_following`). Das gilt für die falsche Richtung und für mehr als 300 W (bei großen Vorgaben 10 %) über der
-  Vorgabe, sofern das Gerät die Vorgabe anzeigt. Weniger Leistung als erlaubt ist kein Fehler.
+  Vorgabe, sofern das Gerät die Vorgabe anzeigt. Solange die Leistung sinkt (um je 500 W), wartet das Plugin weiter.
+  Weniger Leistung als erlaubt ist kein Fehler.
 - **Einheit der Vorgabe:** Das Solis-Protokoll nennt 10 W, die Entwicklerseite von Solis W. Das Plugin rechnet mit 10 W. Steigt die
   Leistung nach einem Befehl auf mehr als das Dreifache der Vorgabe (und mindestens 300 W darüber), beendet es die Fernsteuerung mit
   der dritten Messung, also nach etwa 15 s.

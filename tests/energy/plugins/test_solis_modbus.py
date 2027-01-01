@@ -1371,6 +1371,35 @@ def test_a_battery_that_is_slow_to_give_way_is_not_taken_for_a_wrong_unit():
         assert server.battery == -1500
 
 
+@pytest.mark.parametrize('command,power', [
+    (REST, 5000), (REST, -5000), (HOLD, -5000), (BatteryCommand('limits', 1000, 1000), 5000),
+    (BatteryCommand('limits', 1000, 1000), -5000), (BatteryCommand('grid_charge', 1000), 5000)])
+@pytest.mark.parametrize('step', [5, 30])
+def test_a_battery_that_comes_down_slowly_follows_the_command(command, power, step):
+    with controlled(solar=0, house=2000) as (driver, server, advance):
+        driver.apply(CHARGE, {})
+        server.forced = power
+        advance(5)
+        for seconds in range(step, 5000 // 8 + 2 * step, step):
+            left = max(0, 5000 - 8 * seconds)
+            server.forced = left if power > 0 else -left
+            run(driver, advance, command, step, step)
+        assert driver.current is not None and not driver.failures
+
+
+@pytest.mark.parametrize('command', [REST, BatteryCommand('grid_charge', 1000)])
+@pytest.mark.parametrize('drop,swing', [(-2, 200), (0, 200), (0, 0), (1, 100)])
+def test_a_battery_that_hardly_comes_down_ends_the_control(command, drop, swing):
+    with controlled(solar=0, house=2000) as (driver, server, advance):
+        driver.apply(CHARGE, {})
+        with pytest.raises(ModbusError) as failure:
+            for seconds in range(0, 900, 5):
+                server.forced = 5000 - drop * seconds + (swing if seconds % 20 < 10 else -swing)
+                run(driver, advance, command, 5)
+        assert failure.value.reason == 'battery_not_following' and server.dispatch == (0, 0)
+        assert seconds <= plugin.PATIENCE_S['excess'] + 10
+
+
 @pytest.mark.parametrize('command,forced', [
     # Less than allowed, a little more, and everything PV gives.
     (LITTLE_DISCHARGE, 0), (LITTLE_DISCHARGE, -1700), (HOLD, 9000), (HOLD, -250),
