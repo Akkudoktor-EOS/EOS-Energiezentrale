@@ -29,9 +29,6 @@ A last valid heat pump value can stay visible in the overview with its age. The 
 calculated from it carries `≈` and a note about the older heat pump report. This display is not passed on
 to control or the local history as a fresh measurement.
 
-If a switchable socket reports "off" and has no current power value, it counts as 0 W in the house
-consumption. This is not an estimate; control does not use this value.
-
 The timeline and the list **What happens next** show the **plan**. In read-only mode the integration
 controls no devices, so the real battery operation can differ. For the actual power flow, the configured
 power sensors count.
@@ -71,6 +68,11 @@ switching operation, the backend estimates for at most 120 seconds:
 The reports book these values as estimated (`≈`). Overview and local history only show values from fresh
 measurements; estimated house consumption does not appear there. "Unknown" only remains if several sources
 are missing for more than 120 seconds and no balance is possible. Control still uses measured values only.
+
+Exception: if the switch of a [switchable socket](../PLUGINS.md#schaltbare-steckdose-einaus-fester-ladestrom)
+reports "off" and its current power reading is missing, the socket counts as 0 W. This is not an estimate:
+overview and history show this value and the house consumption calculated from it without `≈`. Control does
+not use the 0 W and does not switch the socket on without a current reading.
 
 For groups of devices the individual values of each device follow (e.g. PV, grid, house consumption, battery
 SoC, charging and discharging power), and with several vehicles charging power and SoC per vehicle. The
