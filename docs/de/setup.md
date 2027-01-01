@@ -212,7 +212,7 @@ kein Test am Gerät. **nur Name** heißt nach dem Namen der Integration erkannt 
 | Speicher | `solaredge_modbus` (auch die gleichnamige HACS-Integration) | SolarEdge über Home Assistant, `solaredge_ha`: Ladestand und Akkuleistung; die Einstellungen zum Steuern werden auf der Steuerungsseite gewählt | HA core |
 | Speicher | beliebige Integration (meist `mqtt`) mit Entitäten, deren `unique_id` auf `_inverter_<Nummer>_<Einstellung>` endet (SolarAssistant: Deye, Sunsynk, Sol-Ark) | SolarAssistant über Home Assistant, `solarassistant`; nennt fehlende oder ausgeschaltete Steuer-Entitäten. Erkannt an der Kennung, nicht am Namen | Kennung aus einer Deye-Anlage, nicht öffentlich belegt |
 | Speicher | `victron` (HACS, Victron über Modbus TCP) | Victron GX (Modbus), `victron_modbus`; fragt nur die Adresse des GX. Nie vorgewählt | echtes Register |
-| Speicher | `huawei_solar`, `victron_mqtt`, `fronius_modbus`, `sungrow`, `sungrow_modbus`, `deye` | Huawei Modbus, Victron über HA, Fronius, Sungrow Modbus (nicht vorausgewählt), sonst Speicher über Home Assistant | nur Name (HACS) |
+| Speicher | `huawei_solar`, `victron_mqtt`, `fronius_modbus`, `sungrow`, `sungrow_modbus`, `deye` | Huawei Modbus, Victron über HA, Fronius, Sungrow Modbus (vorausgewählt nur, wenn der Akku im Energie-Dashboard steht), sonst Speicher über Home Assistant | nur Name (HACS) |
 | Akkupack | `bms_ble` | – (nur Messwerte) | echtes Register (HACS) |
 | Akkupack | `jk_bms`, `batmon`, `daly_bms` | – (nur Messwerte) | nur Name |
 | E-Auto | `tesla_fleet`, `teslemetry`, `tessie`, `bmw_connected_drive`, `renault`, `nissan_leaf`, `volvo` | – | HA core |
@@ -300,7 +300,7 @@ Assistant (der Recorder ist optional; fehlt er, dient der lokale Verlauf) und su
 
 | Befund | Woran er erkannt wird |
 |---|---|
-| Vorzeichen der Netzleistung oder des Speichers umgekehrt | Mit viel PV steigt der Bezug, statt zu sinken; die Bilanz geht nur mit umgekehrtem Vorzeichen auf. |
+| Vorzeichen der Netzleistung oder des Speichers umgekehrt | Mit viel PV steigt der Bezug, statt zu sinken; die Bilanz geht nur mit umgekehrtem Vorzeichen auf. Stunden am Tag, in denen der Speicher mit mehr als der PV-Leistung lädt, also aus dem Netz, zählen beim ersten Merkmal nicht. |
 | Einheit um den Faktor 1000 daneben | Der Sensor liegt um den Faktor 1000 neben der Größe der Anlage oder der Anschlussgrenze, die Bilanz geht mit dem Faktor auf. |
 | PV-Leistung nachts nicht null | Mittelwert in den Nachtstunden über 20 W: vermutlich ein Verbrauchs- oder Tageszähler. |
 | Netz und Hausverbrauch vertauscht | Die Bilanz geht nur mit getauschten Sensoren auf. |

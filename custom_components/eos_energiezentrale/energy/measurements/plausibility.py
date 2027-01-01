@@ -153,9 +153,18 @@ def _negative_hours(hours, frame, solar=1., grid=1., battery=1.):
     return negative, total
 
 
-def _trend(hours):
+def _charges_from_grid(hour, frame):
+    """Whether the battery charges with more than the PV delivers, by day: the grid then rises with a correct sign too.
+
+    The night stays: with a reversed battery sign its discharge looks like such a charge."""
+    split = _split(hour, frame)
+    return not hour.night and hour.solar >= NIGHT_PV_W and split is not None and split[1] > hour.solar
+
+
+def _trend(hours, frame):
     """The grid with much PV against the grid at night, and the correlation of PV and grid; None without data."""
-    pairs = [(hour.solar, hour.grid, hour.night) for hour in hours if hour.solar is not None and hour.grid is not None]
+    pairs = [(hour.solar, hour.grid, hour.night) for hour in hours
+             if hour.solar is not None and hour.grid is not None and not _charges_from_grid(hour, frame)]
     peak = max((solar for solar, _, _ in pairs), default=0.)
     limit = max(HIGH_PV_W, HIGH_PV_SHARE * peak)
     high = [grid for solar, grid, night in pairs if solar >= limit and not night]
@@ -252,13 +261,13 @@ def check(hours, frame):
                     _add(findings, Finding('house_negative', (), numbers))
 
     # The direction of the grid: a clear sign mistake that the balance alone cannot place, or no balance at all.
-    trend = _trend(hours) if balance_failed is not None or not has_house else None
+    trend = _trend(hours, frame) if balance_failed is not None or not has_house else None
     if trend is not None:
         checks.append('grid_direction')
         if trend['wrong'] and not any(finding.code in ('grid_sign', 'battery_sign', 'unit_scale', 'swapped')
                                       for finding in findings):
             inverted = [replace(hour, grid=-hour.grid if hour.grid is not None else None) for hour in hours]
-            fixed = _trend(inverted)
+            fixed = _trend(inverted, frame)
             fits = fixed is not None and not fixed['wrong']
             numbers = _rounded(rise_w=trend['rise_w'], correlation=trend['correlation'])
             if fits and has_house:
