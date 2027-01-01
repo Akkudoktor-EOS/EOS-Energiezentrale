@@ -30,6 +30,10 @@ class BatteryCommand:
     #: False while the feed-in price is negative: the plant must not feed into the grid (a plugin whose
     #: ``features.export_control`` is True stops PV export too). The core never sends False otherwise.
     export_allowed: bool = True
+    #: Grid power (W, import positive) a storage that regulates the grid connection itself may hold as a fixed
+    #: setpoint; the power limits of the command still apply. Only a ``grid_charge`` carries one so far: the
+    #: import all loads may use together. None: the plugin decides, always so in a group of storages.
+    grid_target_w: float | None = None
 
 
 @dataclass(frozen=True)

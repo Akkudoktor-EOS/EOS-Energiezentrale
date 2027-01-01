@@ -367,9 +367,10 @@ class VictronModbus(BatteryDriver):
                               reason='ess_service_missing') from None
         self._ess_service_connection=self.client.opened
 
-    def _write(self,address,words):
+    def _write(self,address,words,current=None,refresh=False):
         try:
-            if self._registers(address,len(words),'control_readback')!=words:
+            present=current or self._registers(address,len(words),'control_readback')
+            if refresh or present!=words:
                 self._operation_context={'stage':'write_confirmation','unit':100,'address':address,'count':len(words)}
                 try: self.client.write(address,words)
                 except OSError as error:
@@ -391,12 +392,15 @@ class VictronModbus(BatteryDriver):
         raw=int(watts)&0xffffffff
         return 2716,[raw>>16,raw&65535]
 
-    def _setpoint(self,watts):
+    def _setpoint(self,watts,*,refresh=False):
         address,words=self._setpoint_command(watts)
         if address==2700 and not self._legacy_warning:
             _LOGGER.warning('victron_modbus legacy_persistent_setpoint: ESS uses register 2700 before Venus OS 3.50; changed setpoints are persistent and may cause flash writes and VRM logging')
             self._legacy_warning=True
-        self._write(address,words)
+        # The volatile setpoint is repeated on every command: the GX drops it 300 s after the last write
+        # (measured with Venus OS 3.87) and returns to the one stored in register 2700. An expired setpoint
+        # reads 0, so a setpoint of 0 is repeated as well. This costs no flash; register 2700 is persistent.
+        self._write(address,words,refresh=refresh and address==2716)
 
     def close(self):
         self.client.close()
@@ -424,13 +428,25 @@ class VictronModbus(BatteryDriver):
         target=ceil(demand-desired)
         # With discharge blocked, the limit written below (2704 = 0) already prevents discharging. The
         # demand of the house as setpoint would only keep the inverter running to hold that import.
-        if outgoing==0 and demand>0 and command.mode!='grid_charge': target=0
+        if outgoing==0 and demand>0 and not (command.mode=='grid_charge' and amps): target=0
+        # The GX regulates the grid connection itself. With the permitted import as setpoint the charge
+        # current decides on the power, and no change of the load needs a new setpoint. The GX still
+        # lowers the charge when the import would exceed it.
+        if command.mode=='grid_charge' and amps and command.grid_target_w is not None:
+            target=floor(command.grid_target_w)
+            if self._firmware<0x0350: target=min(target,32767)  # Signed 16-bit register 2700.
         if not -1000000<=target<=1000000: raise ValueError('GX setpoint outside supported range')
         self._setpoint_command(target)  # Reject legacy overflow before changing any limits.
         self.hold_limits(True)
-        self._write(2705,[amps])
-        self._write(2704,[outgoing//10])
-        self._setpoint(target)
+        # Lower limits first and raise them last: a failure in between must not leave the setpoint of a
+        # grid charge together with a higher charge limit. As unsigned words -1 (unlimited) is the highest.
+        limits=[(address,words,self._registers(address,1,'control_readback'))
+                for address,words in ((2705,[amps]),(2704,[outgoing//10]))]
+        for address,words,current in limits:
+            if words<=current: self._write(address,words,current)
+        self._setpoint(target,refresh=True)
+        for address,words,current in limits:
+            if words>current: self._write(address,words,current)
 
     @plugin_operation('release')
     def _release(self,states):
