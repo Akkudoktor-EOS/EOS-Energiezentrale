@@ -907,6 +907,9 @@ Grenzen:
   sagt Sungrow im Protokoll (V1.1.17) nicht. Einziger Hinweis dort ist ein Alarm „FRAM Read
   Alarm“: FRAM verträgt sehr viele Schreibzugriffe, ob diese Werte darin liegen, ist aber offen.
   Der Schreibmonitor zählt sie deshalb mit.
+  Prüfen lässt es sich so: Steuerung ausschalten, einen Wert setzen, den Wechselrichter ganz
+  stromlos machen (Netz, PV und Akku) und den Wert nach dem Start lesen. Steht er noch da, ist er
+  dauerhaft gespeichert, sonst flüchtig.
 - **Bei einem Ausfall bleiben die Grenzen stehen.** Fällt Home Assistant aus, während das
   Entladen gesperrt ist, entlädt der Akku nicht, bis die Steuerung zurückkommt oder der Wert in
   der App geändert wird. Die ursprünglichen Werte merkt sich das Plugin über einen Neustart
