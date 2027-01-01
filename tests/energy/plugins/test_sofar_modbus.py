@@ -2388,6 +2388,41 @@ def test_a_window_without_effect_is_reported(command, power):
         driver.apply(command, {})
 
 
+@pytest.mark.parametrize('command,power', [
+    (BatteryCommand('limits', 0, 0), 5000), (BatteryCommand('limits', 1000, 1000), 5000),
+    (BatteryCommand('limits', 0, 0), -5000), (BatteryCommand('limits', 1000, 1000), -5000),
+    (BatteryCommand('grid_charge', 1000), 5000)])
+def test_a_battery_that_comes_down_slowly_follows_the_window(command, power):
+    with controlled(solar=0, house=3000) as (driver, server, advance):
+        driver.apply(CHARGE, {})
+        server.forced = power
+        advance(10)
+        driver.apply(command, {})
+        server.writes.clear()
+        for seconds in range(0, 5000 // 8, 10):
+            server.forced = (5000 - 8 * seconds) * (1 if power > 0 else -1)
+            advance(10)
+            driver.apply(command, {})
+        assert not server.writes and not driver.lost
+
+
+@pytest.mark.parametrize('command', [BatteryCommand('limits', 1000, 1000), BatteryCommand('grid_charge', 1000)])
+@pytest.mark.parametrize('step,swing', [(-2, 200), (0, 200), (0, 0), (1, 100)])
+def test_a_battery_that_hardly_comes_down_ignores_the_window(command, step, swing):
+    with controlled(solar=0, house=3000) as (driver, server, advance):
+        driver.apply(CHARGE, {})
+        driver.apply(command, {})
+        seconds, repeated = 0, []
+        with pytest.raises(ModbusError) as failure:
+            for seconds in range(0, 900, 10):
+                server.forced = 5000 - step * seconds + (swing if seconds % 20 else -swing)
+                advance(10)
+                if sent(server, driver, command):
+                    repeated.append(seconds)
+        assert failure.value.reason == 'readback_mismatch'
+        assert repeated[0] <= plugin.EFFECT_S + 20 and seconds <= plugin.ATTEMPTS * (plugin.EFFECT_S + 20)
+
+
 @pytest.mark.parametrize('lag', [0, 300])
 @pytest.mark.parametrize('address', [MODE, WINDOW])
 def test_a_command_the_device_acknowledges_without_following_is_sent_again_soon(address, lag):

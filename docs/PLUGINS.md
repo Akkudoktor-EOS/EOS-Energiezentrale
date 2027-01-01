@@ -994,7 +994,7 @@ Das Plugin nutzt den Passiv-Modus von SOFAR (0x1110 = 3). Darin regelt der Wechs
   ein langer Schreibzugriffe. Auch eine Autoladung mit Unterstützung aus dem Akku kann dann unterbrochen werden.
 - Ob ein Befehl wirkt, prüft das Plugin an der Akkuleistung: Liegt sie 150 s ohne Unterbrechung mehr als 300 W
   außerhalb des Bereichs, sendet es alles noch einmal, höchstens zweimal in einer Stunde. Hilft das nicht, schaltet
-  sich die Steuerung ab (`readback_mismatch`).
+  sich die Steuerung ab (`readback_mismatch`). Solange die Leistung sinkt (um je 500 W), wartet das Plugin weiter.
 - Nach einem Ausfall der Verbindung von gut 5 Minuten hat der Wechselrichter den Passiv-Modus vermutlich beendet. Das
   Plugin sendet den Befehl dann vollständig neu.
 

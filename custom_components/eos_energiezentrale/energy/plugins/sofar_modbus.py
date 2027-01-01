@@ -27,6 +27,7 @@ from time import monotonic, sleep
 from typing import NamedTuple
 from zlib import crc32
 
+from ._transport.falling import Falling
 from ._transport.modbus_device import ModbusDevice, ModbusReadError, connection_fields, refused, supply_alone
 from ._transport.modbus_tcp import ModbusError
 from ..sdk import (
@@ -397,7 +398,7 @@ class SofarModbus(BatteryDriver):
         # When the device refused to take a former setting back.
         self.declined={}
         # Since when the battery power does not follow the window.
-        self.deviation=None
+        self.deviation,self.falling=None,Falling()
 
     def _written_register(self,address,words):
         value=words[0]
@@ -520,7 +521,11 @@ class SofarModbus(BatteryDriver):
             elif watts<least-EFFECT_MARGIN_W: kind='excess'
             if watts>greatest+EFFECT_MARGIN_W: kind='excess'
         if kind is None: self.deviation=None
-        elif self.deviation is None or self.deviation[0]!=kind: self.deviation=(kind,now)
+        elif self.deviation is None or self.deviation[0]!=kind:
+            self.deviation=(kind,now)
+            self.falling.start(watts)
+        # Some inverters take minutes to come down.
+        elif kind=='excess' and self.falling.goes_on(watts): self.deviation=(kind,now)
 
     def _deviates(self,kind,seconds):
         """True when the battery power has not followed the window for this long."""
