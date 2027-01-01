@@ -35,6 +35,10 @@ eingebaut ist; HACS ist nicht mehr nötig.
    Minuten, weil sie zuerst Preis- und Wetterdaten lädt. Die Messwerte des Hauses
    (Netzanschlussleistung, Hausverbrauch, PV-Leistung) kommen später unter
    **Konfigurieren → Messwerte des Hauses**; ohne sie rechnet EOS mit dem Jahresverbrauch.
+   Wird EOS bereits unabhängig versorgt und geplant, wähle auf der Verbindungsseite
+   **EOS wird von außen versorgt und geplant**. Die Integration verbindet sich dann, ohne EOS zu ändern
+   oder eine Planung zu starten. Geräte für die Anzeige lassen sich danach hinzufügen; in diesem Modus
+   versorgt die Integration EOS nicht mit Messwerten.
 6. Das Panel **EOS Energiezentrale** in der Seitenleiste öffnen. Messwerte zunächst
    im Lesemodus prüfen. Erst danach über **Steuerung übernehmen** im Statusband alle
    steuerbaren Bereiche oder unter **Einstellungen → System → Gerätesteuerung** nur die
@@ -62,7 +66,8 @@ Integration im Menü **Vorabversionen einschließen** aktivieren; der Release-Ti
 
 Die Energiezentrale wird unter **Einstellungen → Geräte & Dienste → Integration
 hinzufügen → EOS Energiezentrale** eingerichtet. Die geführte Ersteinrichtung endet
-mit einem Plan von EOS; danach gibt es drei Orte für Änderungen:
+mit einem Plan von EOS; bei externer Planung verbindet sie sich ohne einen Plan zu starten.
+Danach gibt es drei Orte für Änderungen:
 
 - **Geräte** (Speicher, PV-Wechselrichter, Fahrzeuge, Haushaltsgeräte) auf der Seite
   der Integration: **Speicher hinzufügen**, **PV-Wechselrichter hinzufügen**,

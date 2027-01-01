@@ -32,6 +32,9 @@ Assistant since 2026.11; HACS is no longer needed.
    three minutes because it loads price and weather data first. The measurements of the house (grid
    connection power, house consumption, PV power) follow later under **Configure → House measurements**;
    without them EOS uses the annual consumption.
+   If EOS is already supplied and planned independently, select **EOS is fed and planned from outside**
+   on the connection page instead. The integration then connects without changing EOS or starting a plan.
+   Add devices for monitoring afterward; the integration does not feed EOS in this mode.
 6. Open the **EOS Energiezentrale** panel in the sidebar. Check the measurements in read-only mode first.
    Only then switch control on: **Take control** in the status bar for all controllable areas, or
    **Settings → System → Device control** for storage control or vehicle charging control alone.
@@ -55,7 +58,8 @@ integration's Marketplace page; the release title names the branch.
 ## Configuration
 
 Set up the Energiezentrale under **Settings → Devices & services → Add integration → EOS
-Energiezentrale**. The guided first setup ends with a plan from EOS. After that there are three places
+Energiezentrale**. The guided first setup ends with a plan from EOS; external planning connects without
+starting one. After that there are three places
 for changes:
 
 - **Devices** (batteries, PV inverters, vehicles, household appliances) on the page of the integration:

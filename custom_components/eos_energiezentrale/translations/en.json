@@ -7,15 +7,19 @@
         "title": "Connect EOS",
         "description": "EOS is the program that works out your energy plan. The Energiezentrale shows the plan in Home Assistant and can later control your battery and wallbox by it.\n\n{found}",
         "data": {
-          "eos_url": "Address of EOS"
+          "eos_url": "Address of EOS",
+          "eos_planning": "Planning in EOS"
         },
         "data_description": {
-          "eos_url": "The address Home Assistant reaches EOS at, ending in :8503."
+          "eos_url": "The address Home Assistant reaches EOS at, ending in :8503.",
+          "eos_planning": "Choose external planning if EOS is already supplied and planned independently. The Energiezentrale will connect without changing EOS or starting a plan. Add devices for monitoring later."
         }
       },
       "zeroconf_confirm": {
         "title": "EOS found",
-        "description": "Home Assistant found {name} (EOS {version}) at {url}. EOS is the program that works out your energy plan. **Next** connects the Energiezentrale to it and starts the setup."
+        "description": "Home Assistant found {name} (EOS {version}) at {url}. Choose who supplies EOS and starts planning.",
+        "data": {"eos_planning": "Planning in EOS"},
+        "data_description": {"eos_planning": "With external planning, the Energiezentrale connects without changing EOS or starting a plan. Add devices for monitoring later."}
       },
       "house": {
         "title": "Measurements of your home",

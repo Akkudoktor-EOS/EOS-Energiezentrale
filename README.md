@@ -48,6 +48,10 @@ The first time, Home Assistant shows a risk notice and then asks you to connect 
 price, shows a summary before it writes anything to EOS, and ends with a first plan. That plan can take
 up to three minutes on a new EOS server.
 
+If EOS is already supplied and planned independently, choose **EOS is fed and planned from outside**
+on the connection page instead. The integration connects without changing EOS or starting a plan;
+add devices for monitoring afterward.
+
 <details>
 <summary>The buttons do not work?</summary>
 

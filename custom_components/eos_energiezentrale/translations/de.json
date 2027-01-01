@@ -7,15 +7,19 @@
         "title": "EOS verbinden",
         "description": "EOS ist das Programm, das deinen Energieplan ausrechnet. Die Energiezentrale zeigt den Plan in Home Assistant und kann später Speicher und Wallbox danach steuern.\n\n{found}",
         "data": {
-          "eos_url": "Adresse von EOS"
+          "eos_url": "Adresse von EOS",
+          "eos_planning": "Planung in EOS"
         },
         "data_description": {
-          "eos_url": "Die Adresse, unter der Home Assistant EOS erreicht, mit :8503 am Ende."
+          "eos_url": "Die Adresse, unter der Home Assistant EOS erreicht, mit :8503 am Ende.",
+          "eos_planning": "Wähle externe Planung, wenn EOS bereits unabhängig versorgt und geplant wird. Die Energiezentrale verbindet sich, ohne EOS zu ändern oder eine Planung zu starten. Geräte zur Anzeige kannst du später hinzufügen."
         }
       },
       "zeroconf_confirm": {
         "title": "EOS gefunden",
-        "description": "Home Assistant hat {name} (EOS {version}) unter {url} gefunden. EOS ist das Programm, das deinen Energieplan ausrechnet. Mit **Weiter** wird die Energiezentrale damit verbunden und die Einrichtung beginnt."
+        "description": "Home Assistant hat {name} (EOS {version}) unter {url} gefunden. Wähle, wer EOS versorgt und die Planung startet.",
+        "data": {"eos_planning": "Planung in EOS"},
+        "data_description": {"eos_planning": "Bei externer Planung verbindet sich die Energiezentrale, ohne EOS zu ändern oder eine Planung zu starten. Geräte zur Anzeige kannst du später hinzufügen."}
       },
       "house": {
         "title": "Messwerte deines Hauses",

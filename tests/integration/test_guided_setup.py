@@ -1,5 +1,6 @@
 """Guided first setup against a fake EOS: address, site, PV, devices, tariff, plan check."""
 from contextlib import ExitStack
+import asyncio
 from ipaddress import ip_address
 from datetime import datetime, timedelta, timezone
 import json
@@ -239,18 +240,85 @@ class GuidedSetup(HomeAssistantCase):
 
 
 class Address(GuidedSetup):
-    async def test_the_first_step_asks_only_the_address_and_finds_eos(self):
+    async def test_the_first_step_asks_the_address_and_planning_mode_and_finds_eos(self):
         self.backend.hosts = {'localhost'}
         result = await self.start()
         self.assertEqual(result['step_id'], 'user')
         fields = {str(key): key for key in result['data_schema'].schema}
-        self.assertEqual(set(fields), {'eos_url'})
+        self.assertEqual(set(fields), {'eos_url', 'eos_planning'})
         self.assertEqual(fields['eos_url'].description, {'suggested_value': 'http://localhost:8503'})
         probed = {path for method, path, _ in self.backend.calls}
         # The search asks every address once; the EOS found is read once more for what it already has.
         self.assertEqual(probed, {'/v1/health', '/v1/config'})
         self.assertEqual(len(self.backend.calls), len(URL_CANDIDATES) + 1)
         self.assertEqual([path for _, path, _ in self.backend.calls].count('/v1/config'), 1)
+
+    async def test_existing_eos_can_be_connected_without_changing_or_planning_it(self):
+        result = await self.start()
+        before = json.dumps(self.backend.current, sort_keys=True)
+        result = await self.step(result, {'eos_url': 'http://eos:8503', 'eos_planning': 'external'})
+        self.assertEqual(result['type'], 'create_entry')
+        self.assertEqual(result['data']['eos_planning'], 'external')
+        self.assertEqual(result['data']['eos_url'], 'http://eos:8503')
+        self.assertFalse(result.get('subentries'))
+        self.assertEqual(json.dumps(self.backend.current, sort_keys=True), before)
+        self.assertTrue(all(method == 'GET' for method, _, _ in self.backend.calls))
+
+    async def test_discovered_eos_can_be_connected_without_changing_it(self):
+        await self.without_entry()
+        result = await self.discover()
+        before = json.dumps(self.backend.current, sort_keys=True)
+        result = await self.step(result, {'eos_planning': 'external'})
+        self.assertEqual(result['type'], 'create_entry')
+        self.assertEqual(result['data']['eos_planning'], 'external')
+        self.assertEqual(json.dumps(self.backend.current, sort_keys=True), before)
+        self.assertTrue(all(method == 'GET' for method, _, _ in self.backend.calls))
+
+    async def test_retry_keeps_external_planning_after_connection_failure(self):
+        self.backend.hosts = set()
+        result = await self.start()
+        result = await self.step(result, {'eos_url': 'http://eos:8503', 'eos_planning': 'external'})
+        self.assertEqual(result['errors'], {'base': 'cannot_connect'})
+        self.assertEqual(form_fields(result)['eos_planning'][0].default(), 'external')
+        self.backend.hosts = None
+        result = await self.step(result, {'eos_url': 'http://eos:8503', 'eos_planning': 'external'})
+        self.assertEqual(result['type'], 'create_entry')
+        self.assertTrue(all(method == 'GET' for method, _, _ in self.backend.calls))
+
+    async def test_discovery_retry_keeps_external_planning(self):
+        await self.without_entry()
+        result = await self.discover()
+        with patch(ROOT + 'config_flow.eos_health', return_value=None):
+            result = await self.step(result, {'eos_planning': 'external'})
+        self.assertEqual(result['errors'], {'base': 'cannot_connect'})
+        self.assertEqual(form_fields(result)['eos_planning'][0].default(), 'external')
+        result = await self.step(result, {'eos_planning': 'external'})
+        self.assertEqual(result['type'], 'create_entry')
+        self.assertTrue(all(method == 'GET' for method, _, _ in self.backend.calls))
+
+    async def test_external_entry_starts_without_devices_or_control(self):
+        from custom_components.eos_energiezentrale import async_setup_entry, async_unload_entry
+
+        result = await self.start()
+        result = await self.step(result, {'eos_url': 'http://eos:8503', 'eos_planning': 'external'})
+        self.assertEqual(result['type'], 'create_entry')
+        entry = self.created_entry()
+        entry._async_set_state(self.hass, ConfigEntryState.SETUP_IN_PROGRESS, None)
+        with (patch(ROOT + 'energy.adapters.eos_api.request', side_effect=OSError('offline')) as request,
+              patch.object(self.hass.config_entries, 'async_forward_entry_setups', new_callable=AsyncMock),
+              patch(ROOT + 'async_register_frontend', new_callable=AsyncMock)):
+            self.assertTrue(await async_setup_entry(self.hass, entry))
+            coordinator = entry.runtime_data
+            await asyncio.gather(*coordinator.eos_sync.poll_tasks.values())
+            self.assertEqual(coordinator.app.config.options['eos_planning'], 'external')
+            self.assertFalse(coordinator.app.armed)
+            self.assertFalse(coordinator.app.owned)
+            self.assertFalse(entry.subentries)
+            self.assertTrue(all(call.kwargs.get('method', 'GET') == 'GET' for call in request.call_args_list))
+        with (patch.object(self.hass.config_entries, 'async_unload_platforms', new_callable=AsyncMock, return_value=True),
+              patch(ROOT + 'async_remove_panel')):
+            self.assertTrue(await async_unload_entry(self.hass, entry))
+        await entry._async_process_on_unload(self.hass)
 
     async def test_the_internal_address_of_the_add_on_comes_before_its_published_port(self):
         # The internal address keeps working when the host port of the add-on is closed.
