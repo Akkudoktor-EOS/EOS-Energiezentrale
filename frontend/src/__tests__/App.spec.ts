@@ -82,6 +82,9 @@ describe('routes', () => {
     expect(resolveRoute('#usage/car/c', context)).toMatchObject({ page: { name: 'usage', report: 'car/c' }, section: 'overview' })
     expect(resolveRoute('#usage/simulation', context)).toMatchObject({ page: { name: 'usage', report: 'simulation' }, section: 'overview' })
     expect(resolveRoute('#settings', context)).toMatchObject({ page: { name: 'settings' }, section: 'settings' })
+    // All notices are a page behind the check.
+    expect(resolveRoute('#check', context)).toMatchObject({ page: { name: 'check' }, section: 'check' })
+    expect(resolveRoute('#notices', context)).toMatchObject({ page: { name: 'notices' }, section: 'check' })
     // The forecasts page has its own navigation entry.
     expect(resolveRoute('#forecasts', context)).toMatchObject({ key: 'forecasts', page: { name: 'forecasts' }, section: 'forecasts' })
     // Arrangement mode of the start page stays in the overview section.
@@ -140,6 +143,8 @@ describe('panel app', () => {
       expect(document.documentElement.lang).toBe('de-DE')
       expect(text('header nav')).toContain(de['nav.overview'])
       expect(target.querySelector('header [data-route="overview"]')?.getAttribute('aria-current')).toBe('page')
+      expect(target.querySelector('header [data-route="check"]')?.getAttribute('href')).toBe('#check')
+      expect(text('header [data-route="check"]')).toBe('Check')
       expect(target.querySelector('#overview')).not.toBeNull()
       // Project links and the credit of the panel sit quietly at the end of the page.
       expect(target.querySelector('.app-footer a[href="https://eos.akkudoktor.net"]')).not.toBeNull()

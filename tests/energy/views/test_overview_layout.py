@@ -14,7 +14,7 @@ from custom_components.eos_energiezentrale.energy.views.overview_layout import (
 
 def test_the_default_is_the_previous_start_page():
     assert [tile_key(item) for item in default_layout()] == [
-        'pv_today::', 'grid::', 'battery::', 'savings:day:total', 'flow::', 'plan::']
+        'pv_today::', 'grid::', 'battery::', 'savings:day:total', 'check::', 'flow::', 'plan::']
     # A fresh copy: editing the returned layout never changes the default.
     default_layout()[0]['id'] = 'grid'
     assert default_layout()[0] == {'id': 'pv_today'}
@@ -49,12 +49,36 @@ def test_a_stored_layout_survives_and_an_unreadable_one_falls_back_to_the_defaul
     path = tmp_path / 'overview.json'
     assert load_layout(path) == (default_layout(), None)
     save_layout(path, [{'id': 'plan'}, {'id': 'grid'}])
+    assert json.loads(path.read_text(encoding='utf-8')) == {'version': 2, 'items': [{'id': 'plan'}, {'id': 'grid'}]}
+    # A removed block stays removed.
     assert load_layout(path) == ([{'id': 'plan'}, {'id': 'grid'}], None)
     assert not path.with_suffix('.tmp').exists()
-    for content in ('{broken', json.dumps([{'id': 'unknown'}])):
+    for content in ('{broken', json.dumps([{'id': 'unknown'}]), json.dumps({'version': 3, 'items': []}),
+                    json.dumps({'items': []})):
         path.write_text(content, encoding='utf-8')
         layout, error = load_layout(path)
         assert layout == default_layout() and isinstance(error, ValueError)
+
+
+@pytest.mark.parametrize('stored, keys', (
+    ([{'id': 'grid'}, {'id': 'flow'}, {'id': 'plan'}], ['grid::', 'check::', 'flow::', 'plan::']),
+    ([{'id': 'plan'}, {'id': 'grid'}], ['check::', 'plan::', 'grid::']),
+    ([{'id': 'grid'}], ['grid::', 'check::']),
+    ([], ['check::']),
+))
+def test_a_layout_from_before_the_plant_check_gets_its_card_without_being_rewritten(tmp_path, stored, keys):
+    path = tmp_path / 'overview.json'
+    path.write_text(json.dumps(stored), encoding='utf-8')
+    layout, error = load_layout(path)
+    assert ([tile_key(item) for item in layout], error) == (keys, None)
+    assert json.loads(path.read_text(encoding='utf-8')) == stored
+
+
+def test_a_full_layout_from_before_stays_as_it_is(tmp_path):
+    path = tmp_path / 'overview.json'
+    full = [{'id': 'consumption', 'period': 'day', 'consumer': f'car/{index}'} for index in range(MAX_ITEMS)]
+    path.write_text(json.dumps(full), encoding='utf-8')
+    assert load_layout(path) == (full, None)
 
 
 def report(**values):

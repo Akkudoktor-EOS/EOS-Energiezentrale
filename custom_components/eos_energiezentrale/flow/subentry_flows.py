@@ -20,6 +20,7 @@ import asyncio
 import json
 import logging
 import re
+from types import MappingProxyType
 import unicodedata
 
 import probatio as vol
@@ -31,6 +32,7 @@ from ..bridge.configuration import (
     APPLIANCE, INVERTER, STORAGE, VEHICLE, global_options, legacy_storage, options_from, subentry_rows,
     unique_id,
 )
+from ..bridge.measurement_check import async_battery_direction
 from ..bridge.speedwire import async_search as search_sma
 from ..energy.control.appliances import (
     FIELDS as APPLIANCE_FIELDS, KINDS as APPLIANCE_KINDS, MAX_DURATION_MIN, REPEATS, STEP_MIN,
@@ -408,7 +410,6 @@ class _Candidate:
 
 
 def _new_subentry(kind, row):
-    from types import MappingProxyType
     from homeassistant.config_entries import ConfigSubentry
     return ConfigSubentry(data=MappingProxyType(row), subentry_type=kind, title=row.get('name') or row['id'],
                           unique_id=unique_id(kind, row['id']))
@@ -430,6 +431,8 @@ class StorageFlow(DeviceFlow):
     fitting = ()
     # A password typed on a page that was rejected for another field: the form never shows it again.
     typed = None
+    # What the recorder said about the sign of a power sensor: {(state of charge, power): 1, -1 or None}.
+    directions = MappingProxyType({})
     # Address that did not answer; sent again it is taken as it is.
     unreachable = None
     # Address of an inverter with a battery; sent again it is taken as it is.
@@ -1041,7 +1044,7 @@ class StorageFlow(DeviceFlow):
             data = {**self.data, **self.entered_powers(submitted),
                     'parameters': {**self.data['parameters'], **dict(style.fixed), **submitted}}
             if uses_mapping(factory, style):
-                errors = page_errors(factory, data['parameters'], shown)
+                errors = page_errors(factory, data['parameters'], shown) or self.limit_errors(data['parameters'])
                 if not errors:
                     self.data = data
                     return await self.async_step_mode_map()
@@ -1059,6 +1062,14 @@ class StorageFlow(DeviceFlow):
         return self.async_show_form(step_id=f'control_{key}', errors=errors, last_step=not uses_mapping(factory, style),
                                     data_schema=FoldedSchema(plugin_fields(
                                         factory, values, shown, suggestions, exists=self.exists if self.sequence else None)))
+
+    def limit_errors(self, parameters):
+        """Limit entities the plugin could not use; one that cannot be read now is checked by the control."""
+        problem = getattr(self.factory.plugin_class, 'limit_problem', None)
+        states = {key: self.hass.states.get(parameters.get(key) or '') for key in ('charge_limit', 'discharge_limit')}
+        found = {key: problem(state.attributes) for key, state in states.items()
+                 if problem and state is not None and numeric(state.state) is not None}
+        return {key: code for key, code in found.items() if code}
 
     async def async_step_mode_map(self, user_input=None):
         """Which option of the mode selection stands for which battery mode (generic battery)."""
@@ -1087,6 +1098,9 @@ class StorageFlow(DeviceFlow):
             wrong = next((mode for mode in mapping if options and mapping[mode] not in options), None)
             if wrong is not None:
                 errors[wrong] = 'pick_choice'
+            elif missing := [mode for mode in ('auto', 'limits') if mode not in mapping]:
+                # Without both the storage would silently be shown only, although control was chosen.
+                errors = dict.fromkeys(missing, 'mode_needed')
             else:
                 errors, result = await self.complete({**self.data, 'parameters': {**parameters, MAPPED: mapping}}, ())
                 if result is not None:
@@ -1174,11 +1188,20 @@ class StorageFlow(DeviceFlow):
     async def with_sign(self, values, suggestions):
         """``values`` with the sign of the signed power sensor where it is known.
 
-        The energy dashboard counts discharging as positive (its ``stat_rate``); any other sensor keeps the
-        default of the plugin, which the help text asks to check."""
+        The energy dashboard counts discharging as positive (its ``stat_rate``). For any other sensor the last
+        days tell it, when the state of charge clearly rose or fell with it; without that the default of the
+        plugin stays, which the help text asks to check."""
         power = values.get('battery_power') or suggestions.get('battery_power')
-        if 'battery_power_sign' in values or not power or power != (await self.dashboard()).get('battery_power'):
+        if 'battery_power_sign' in values or not power:
             return values
+        if power != (await self.dashboard()).get('battery_power'):
+            soc = values.get('soc') or suggestions.get('soc')
+            if not soc or all(field.key != 'battery_power_sign' for field in self.factory.configuration):
+                return values
+            if (soc, power) not in self.directions:
+                self.directions = {(soc, power): await async_battery_direction(self.hass, soc, power)}
+            if self.directions[soc, power] != -1:
+                return values
         return {**values, 'battery_power_sign': 'discharging_positive'}
 
 
