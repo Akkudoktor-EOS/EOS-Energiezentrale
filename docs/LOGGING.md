@@ -515,7 +515,9 @@ Beim Kostal-Plugin `kostal_modbus` heißt `meter_position`, dass der Energiezäh
 statt am Netzanschluss misst, und `sign_conflict`, dass die Richtung der AC-Leistung nicht zu PV-
 und Akkuleistung passt. Die Warnung `kostal_modbus battery_power_sign` erscheint einmal bis
 zum Neuladen der Integration, wenn Leistung und Strom des Akkus dreimal nacheinander
-entgegengesetzte Vorzeichen haben; das Plugin rechnet dann mit Strom mal Spannung.
+entgegengesetzte Vorzeichen haben; das Plugin rechnet dann mit Strom mal Spannung. Die Warnung
+`kostal_modbus device_exchanged` heißt, dass unter der Adresse ein anderer Wechselrichter antwortet als
+der gesteuerte und dessen Befehle abgelaufen sind.
 `readback_mismatch` mit der Stufe `other_control` heißt, dass der Wechselrichter einen neuen Befehl
 5 s nach dem Senden weder anzeigt noch der Akku ihm folgt, oder dass er 90 s nach einem angenommenen
 Befehl noch einen früheren oder keine Grenze anzeigt.
@@ -890,7 +892,9 @@ For the Kostal plugin `kostal_modbus`, `meter_position` means that the energy me
 the house branch instead of the grid connection, and `sign_conflict` that the direction of the
 AC power does not match PV and battery power. The warning `kostal_modbus battery_power_sign`
 appears once until the integration is reloaded if power and current of the battery have opposite
-signs three times in a row; the plugin then calculates with current times voltage.
+signs three times in a row; the plugin then calculates with current times voltage. The warning
+`kostal_modbus device_exchanged` means that another inverter than the controlled one answers at the
+address and that the commands to the former one have expired.
 `readback_mismatch` with the stage `other_control` means that 5 s after a new command was sent the
 inverter does not show it and the battery does not follow it, or that the inverter still shows an
 earlier command or no limit 90 s after it has accepted a new one.

@@ -93,9 +93,9 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         words = {4: 71, 5: 0, 56: self.state, 57: 0, 513: 52, 514: 50, 531: 10000, 582: -round(battery) & 0xFFFF,
                  588: 4, 1080: self.mode, 1082: 3}
         product = 'PLENTICORE BI' if self.battery_inverter else 'PLENTICORE plus'
-        for first, name in ((535, 'KOSTAL Solar Electric'), (768, product)):
-            data = name.encode().ljust(32, b'\0')
-            words.update({first + index: word for index, word in enumerate(struct.unpack('>16H', data))})
+        for first, name, size in ((14, '90000KBE00001', 16), (535, 'KOSTAL Solar Electric', 32), (768, product, 32)):
+            data = name.encode().ljust(size, b'\0')
+            words.update({first + index: word for index, word in enumerate(struct.unpack(f'>{size // 2}H', data))})
         for address, value in floats.items():
             words[address], words[address + 1] = self.float_words(value)
         return {**words, **self.words}

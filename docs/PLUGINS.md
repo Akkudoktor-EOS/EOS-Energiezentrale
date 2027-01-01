@@ -852,7 +852,7 @@ erst einschalten, wenn Ladestand und Leistungen mit der Anzeige des Wechselricht
    Messwerte.
 4. Nur zum Steuern: Der Installateur stellt mit seinem Service-Code in den Batterieeinstellungen die
    Batteriesteuerung auf **Extern über Protokoll (Modbus TCP)** und das Zeitlimit auf 60 s. Steht sie
-   anders, schreibt das Plugin nicht und meldet `external_control_off`.
+   anders, schreibt das Plugin nicht, und die Steuerung schaltet sich ab (`external_control_off`).
 5. Nur zum Steuern: **ein einziger Regler**. evcc und andere Steuerungen dürfen denselben Akku nicht
    steuern. Nach Nutzerberichten schreibt auch der KOSTAL Smart Energy Meter eigene Grenzen, solange
    der Wechselrichter in ihm eingerichtet ist.
@@ -919,47 +919,92 @@ vergleichen, der kleinere gilt. Lässt sich der Zähler gerade sicher dem Netzan
   Netzladen mit 0 W und schreibt dann für Zeitlimit + 5 s nichts, mit der Vorgabe also gut eine Minute. So
   lange steht der Akku, auch ohne Laden aus PV. Danach regelt der Wechselrichter einige Sekunden selbst und
   **kann dabei entladen, auch wenn EOS das Entladen sperrt**. Erst dann gelten die neuen Grenzen. Das ist kein
-  Fehler und wird nicht gemeldet.
+  Fehler und wird nicht gemeldet. Braucht ein Auto zum Laden aus PV in dieser Zeit den Akku, bricht es einmal ab
+  und startet danach neu.
 - Ein Netzladen beginnt dagegen sofort. Die bisherigen Grenzen laufen dabei weiter; eine Ladegrenze, die es
   bremsen würde, hebt das Plugin dabei an. Kostal beschreibt Sollwert und Grenzen als getrennte Register;
   dass der Wechselrichter beide zugleich befolgt, ist **an keinem Gerät geprüft**.
 - Ein neuer Befehl gilt erst als ausgeführt, wenn der Wechselrichter ihn zeigt oder der Akku nicht mehr tut als
-  verlangt. Das Plugin wartet darauf bis zu 5 s und meldet sonst `readback_mismatch`. So lange bekommt kein
-  zweiter Speicher die Leistung, die dieser abgeben soll. Hält das länger als 30 s an, endet die Steuerung mit
-  einem Hinweis.
+  verlangt. Das Plugin wartet darauf bis zu 5 s und versucht es sonst erneut (`readback_mismatch`). So lange bekommt
+  kein zweiter Speicher die Leistung, die dieser abgeben soll. Hält das länger als 30 s an, schaltet sich die
+  Steuerung ab.
+- Kann die Anzeige noch von einem früheren Befehl stammen, etwa bei „Sperre, volle Leistung, Sperre“ innerhalb von
+  90 s oder kurz nach einem Neustart, zählt nur die Akkuleistung. Dasselbe gilt nach einem Netzladen ohne Wirkung.
+  Fehlt nach einem Laden mit weniger als 600 W die Anzeige, gilt es erst als beendet, wenn der Akku höchstens noch
+  mit der Hälfte davon lädt.
 - Ob ein Befehl weiter wirkt, prüft das Plugin zweifach: Zeigt der Wechselrichter 90 s nach dem Senden noch einen
   früheren Befehl oder keine Grenze, oder liegt die Akkuleistung 120 s lang mehr als 300 W über der Grenze,
-  meldet es `readback_mismatch` und sendet den Befehl weiter. Nutzer berichten, dass ein PLENTICORE G3
-  trotz Sperre mit 130 bis 260 W weiter entlädt; das bleibt darunter. Ebenso berichten sie, dass die
-  Entladesperre an einem G2 zeitweise auch das Laden aus PV verhinderte.
+  sendet es den Befehl weiter. Ändert das in 30 s nichts, schaltet sich die Steuerung ab (`readback_mismatch`).
+  Nutzer berichten, dass ein PLENTICORE G3 trotz Sperre mit 130 bis 260 W weiter entlädt; das bleibt darunter.
+  Ebenso berichten sie, dass die Entladesperre an einem G2 zeitweise auch das Laden aus PV verhinderte.
 - Lädt der Akku beim Netzladen 180 s lang nicht (unter 95 % Ladestand), entlädt er stattdessen 120 s lang mit
   mehr als 300 W oder lädt er deutlich stärker als verlangt, beendet das Plugin den Versuch. Danach hält die
   Steuerung den Ladestand und meldet das. Das Plugin versucht es nach 15 Minuten erneut, nach drei
-  Fehlschlägen in Folge erst nach dem Neuladen der Integration.
-- Lehnt der Wechselrichter das Ende eines Netzladens ab, meldet das Plugin den Fehler, bis das Zeitlimit
-  abgelaufen ist, und schreibt so lange nichts mehr. Ebenso, wenn er bei der Freigabe die vollen Grenzen ablehnt.
+  Fehlschlägen in Folge alle sechs Stunden, bis der Akku wieder lädt. Lehnt der Wechselrichter das Laden ab, gilt
+  dasselbe; bei einem vollen (ab 95 %) oder kalten Akku zählt das nicht als Fehlschlag.
+- Nimmt der Akku gerade nichts an (1076 meldet 0 W, etwa voll oder kalt), beginnt das Plugin kein Netzladen. Die
+  Steuerung hält den Ladestand, meldet das und lädt, sobald der Akku wieder Leistung annimmt. Lehnt der
+  Wechselrichter eine Grenze ab, während der Akku in dieser Richtung 0 W erlaubt, läuft die Steuerung ebenfalls
+  weiter und versucht es im nächsten Regelzyklus erneut.
+- Lehnt der Wechselrichter das Ende eines Netzladens ab, versucht das Plugin es insgesamt dreimal. Danach schreibt es
+  bis zum Ablauf des Zeitlimits nichts mehr, denn jeder Befehl könnte das Laden verlängern. Die Steuerung ist dann
+  aus, die offene Freigabe bleibt so lange als Fehler sichtbar. Ebenso, wenn er bei der Freigabe die vollen Grenzen
+  ablehnt.
 - In Dänemark und zeitweise in Österreich sperrt der Wechselrichter laut Kostal den Sollwert 1034.
   Dort ist kein Netzladen möglich; die Grenzen sind davon nicht betroffen.
-- Erkennt das Plugin vor dem Schreiben eine fremde Steuerung, schreibt es nicht und meldet
-  `forcible_foreign`: wenn jemand seine Grenzen auf 0 W oder einen höheren Wert geändert oder seinen
+- Erkennt das Plugin vor dem Schreiben eine fremde Steuerung, schreibt es nichts, und die Steuerung schaltet sich ab
+  (`forcible_foreign`): wenn jemand seine Grenzen auf 0 W oder einen höheren Wert geändert oder seinen
   Sollwert ersetzt hat oder der Akku einem fremden Sollwert folgt. Auch bei der Freigabe überschreibt es
   den fremden Befehl nicht. Nicht jede fremde Änderung ist so zu erkennen, etwa keine strengere Grenze über
-  0 W und keine Leistung, die das Plugin selbst in den letzten gut zehn Minuten gesendet hatte. Zeigt der
-  Wechselrichter einen Wert, den das Plugin in den letzten 90 s ersetzt hat, hält es das für eine
-  verspätete Anzeige. Nach einem Neustart während der Steuerung gilt das für jeden Wert, solange ein
-  früherer Befehl noch wirken oder verspätet angezeigt werden kann.
+  0 W und kein fremder Sollwert unter 300 W oder von 0 W, bei dem der Akku steht. Zeigt der Wechselrichter einen
+  Wert, den das Plugin in den letzten 90 s ersetzt hat, hält es das für eine verspätete Anzeige.
+- **Ein eigenes Netzladen beendet das Plugin auch, wenn etwas anderes es verlängert:** Jeder Schreibbefehl, auch der
+  eines anderen Geräts, startet das Zeitlimit neu. Zeigt der Wechselrichter nach dem Ende noch die eigene
+  Ladeleistung und lädt der Akku damit, sendet das Plugin 0 W. Stellt eine andere Steuerung zufällig dieselbe
+  Leistung ein, beendet es auch dieses Laden einmal.
+- **Nach einem Neustart** beendet das Plugin sein früheres Netzladen auf jeden Fall einmal mit 0 W, auch wenn das
+  Zeitlimit längst abgelaufen sein müsste oder der Wechselrichter kein Laden zeigt. Dafür merkt es sich vor dem
+  Senden die Ladeleistung, auf volle kW aufgerundet. Zeigt er dann eine höhere Ladeleistung oder ein Entladen, dem
+  der Akku folgt, gehört das einer anderen Steuerung.
+- Hat eine andere Steuerung vor einem Netzladen eine strengere Ladegrenze hinterlassen, hebt das Plugin sie einmal
+  auf den vollen Wert an. Sonst hielte jeder eigene Befehl sie am Leben.
+- Antwortet der Wechselrichter dort, wo er die Befehle zeigt, nur mit Nullen, obwohl etwas anderes gesendet wurde,
+  gilt das als leere Antwort (`invalid_response`), und das Plugin schreibt nichts.
+- **Neue IP-Adresse oder verlorene `held_limits.json` während der Steuerung:** Frühere Befehle enden mit dem Zeitlimit.
+  Das Plugin hält sie nicht am Leben und übernimmt sie nicht als Werte des Nutzers: Volle Grenzen sind immer die, die
+  der Akku erlaubt. Nur ein eigenes Netzladen, das noch läuft, hält es für ein fremdes (`forcible_foreign`) und
+  schreibt nichts. Nach dem Zeitlimit lässt sich die Steuerung wieder übernehmen.
+- Fällt nur ein Teil kurz aus (ein Register wird abgelehnt, Ladestand oder Akkuleistung fehlen), gilt das als
+  Lesefehler: Die Steuerung versucht es bis zu 30 s lang erneut und schaltet sich erst dann ab.
 - Lehnt der Wechselrichter eine höhere Grenze ab, bleibt die bisherige, und das Plugin versucht es bei der
-  nächsten Wiederholung erneut. Lehnt er eine niedrigere ab, endet die Steuerung mit einem Hinweis.
+  nächsten Wiederholung erneut. Lehnt er eine niedrigere ab, schaltet sich die Steuerung ab.
 - Ein Wechselrichter in einem Verbund mehrerer Geräte (Register 1545) lässt sich nur lesen; ein Befehl
   endet mit `device_group`. Auch die Freigabe schreibt dort nichts, ebenso wenig, wenn unter der Adresse
-  inzwischen ein Gerät antwortet, das kein PLENTICORE ist: Frühere Befehle enden mit dem Zeitlimit. Das prüft
-  das Plugin nach jeder neuen Verbindung, bevor es schreibt.
+  inzwischen ein anderes Gerät antwortet, auch ein anderer PLENTICORE (`device_identity`): Frühere Befehle enden mit
+  dem Zeitlimit. Danach steuert das Plugin einen neuen PLENTICORE wie jeden anderen, und im Log steht
+  `kostal_modbus device_exchanged`. Das prüft das Plugin nach jeder neuen Verbindung und nach einem Neustart, bevor
+  es schreibt. Gespeichert wird dafür nur eine Prüfzahl der Seriennummer (Register 14). Fehlt die Seriennummer
+  gerade, bleibt die Freigabe offen; meldet ein Gerät nie eine, entfällt der Vergleich.
 - Weiß das Plugin nach einem Neustart nicht mehr, was es zuletzt gesendet hat, sendet es 0 W, falls das
   Zeitlimit noch laufen kann, und wartet wie nach einem Netzladen.
 - Ob der Wechselrichter die drei Register dauerhaft speichert, sagt Kostal nicht. Der Schreibmonitor
   zählt sie deshalb mit und warnt im Log, weil sie öfter als 48 Mal am Tag kommen.
 
-Entladen ins Netz und eine Einspeisesperre bietet das Plugin nicht an.
+**Bekannte Grenzen**
+
+- Läuft das Zeitlimit am Gerät gar nicht ab, bleibt nach der Freigabe der letzte Befehl stehen: 0 W, dann **steht
+  der Akku**, oder die vollen Grenzen. Ob das Zeitlimit stimmt, kann das Plugin nicht prüfen, denn für die benutzten
+  Register ist es über Modbus nicht lesbar. Ein Netzladen, das so weiterläuft, beendet das Plugin, wenn es das an
+  Anzeige oder Akkuleistung erkennt. **Der Akku kann aber weiter laden**, wenn der Wechselrichter das Ende dreimal
+  ablehnt, oder nach einem Neustart, wenn die gemerkten Werte fehlen und der Wechselrichter seine Befehle nicht
+  zeigt oder eine Ladegrenze das Laden bremst. Dann das Laden am Wechselrichter beenden.
+  Zeigt er seine Befehle nie, kann eine stehengebliebene Grenze auch ein späteres Netzladen bremsen.
+- Schreibt ein anderes Gerät ständig, verlängert es auch die 0 W nach einem Netzladen, und der Akku steht so lange.
+- Zeigt der Wechselrichter dauerhaft alte Werte, erkennt das Plugin eine andere Steuerung nur an der Akkuleistung.
+- Antwortet das Gerät länger als 30 s mit einer Ablehnung (Modbus-Code 5 oder 6), schaltet sich die Steuerung ab,
+  ebenso bei Code 4 auf eine Leseanfrage. Lehnt es einen Befehl mit Code 4 ab, geschieht das sofort: Kostal
+  beschreibt ihn als Fehler, von dem sich das Gerät nicht erholt.
+- Entladen ins Netz und eine Einspeisesperre bietet das Plugin nicht an.
 
 Quellen: Kostal, „Interface description MODBUS (TCP) & SunSpec with control information“, Revision
 2.10. Die Wahl der Steuerregister und die Pause nach einem Netzladen folgen
