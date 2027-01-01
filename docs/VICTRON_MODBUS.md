@@ -181,7 +181,31 @@ bezieht das Haus Strom, schreibt das Plugin den Netzsollwert **0 W**. Die Entlad
 Register 2704 wird vorher geschrieben und bestätigt; sie verhindert das Entladen. Der aktuelle
 Bedarf des Hauses eignet sich hier nicht als Sollwert: Der Wechselrichter müsste einen Netzbezug
 halten, der ohnehin anliegt, und bliebe dafür in Betrieb, statt einzuschlafen. Bei PV-Überschuss
-gilt weiter der berechnete Sollwert.
+gilt weiter der berechnete Sollwert. Liefert DC-gekoppelte PV, gilt stattdessen der folgende Abschnitt.
+
+### Gesperrte Entladung mit DC-gekoppelter PV
+
+Register 2704 begrenzt alles, was der Wechselrichter nach AC wandelt, auch DC-PV. Bei einer Grenze von 0
+bezöge das Haus Strom aus dem Netz, während die PV nur den Akku lädt. Ab Venus OS 3.50 hält deshalb der
+flüchtige Netzsollwert den Akku, solange DC-PV (Register 850) liefert: Hausbedarf abzüglich PV minus
+**50 W**, mindestens 0 W. Die Entladegrenze steht dann auf der erlaubten Wechselrichterleistung.
+
+- Darf der Akku nicht laden, etwa weil er voll ist, sind es **100 W**. Die Solarladeregler liefern erst
+  mehr, wenn der Akku weniger aufnimmt, als er darf.
+- Ist der Akku voll, gilt das auch ohne sichtbare PV: Mit Entladegrenze 0 drosselt der GX die
+  Solarladeregler auf 0 W, auch bei eingeschalteter Einspeisung von DC-PV-Überschuss (einmal gemessen mit
+  Venus OS 3.90 beta). Nachts gibt der Akku so etwas Energie ab, bis er nicht mehr als voll gilt.
+- Am Mindestladestand entfällt der Abzug. Ist dann auch das Laden gesperrt, bleiben gedrosselte
+  Solarladeregler gedrosselt.
+- Sperrt EOS Laden und Entladen, bevor die PV liefert, und ist der Akku nicht voll, bleibt die
+  Entladegrenze 0. Die PV kann dann bei 0 W bleiben, bis eines von beiden wieder erlaubt ist.
+- Liefert die DC-PV 10 Minuten lang weniger als 20 W, gelten wieder Entladegrenze 0 und Sollwert 0 W.
+  Wolken lösen so keinen Schreibzugriff auf das Register 2704 aus.
+
+Der Sollwert folgt der Last erst mit dem nächsten Regelbefehl. Bei Lastsprüngen entlädt der Akku deshalb
+kurz oder lädt kurz aus dem Netz. Ein kleineres `regulation_interval_s` verkürzt das. Fällt Home Assistant
+aus, verfällt der Sollwert, und der Akku versorgt das Haus bis zum am GX eingestellten Mindestladestand.
+Vor Venus OS 3.50 bleibt es bei der Entladegrenze 0, weil Register 2700 dauerhaft speichert.
 
 ### Netzsollwert beim Netzladen
 
@@ -206,14 +230,19 @@ durch das Wiederholen nicht belastet. Register 2700 wird nicht wiederholt.
 
 Vor Venus OS 3.50 fasst Register 2700 höchstens 32767 W; ein höherer erlaubter Bezug wird darauf
 begrenzt. Kann der Akku nicht laden (voll, oder die Leistung reicht nicht für 1 A), bleibt der Sollwert
-bei Netzbezug des Hauses 0 W. In einer Speichergruppe gilt weiter der berechnete Sollwert, denn
-mehrere Speicher mit demselben Ziel würden gegeneinander regeln.
+bei Netzbezug des Hauses 0 W; mit DC-gekoppelter PV gilt der Abschnitt zur gesperrten Entladung. In
+einer Speichergruppe gilt weiter der berechnete Sollwert, denn mehrere Speicher mit demselben Ziel würden
+gegeneinander regeln.
 
 Bei DC-gekoppelter PV gilt der Ladestrom in 2705 über DVCC auch für die Solarladeregler. Liefert die
-PV beim Netzladen mehr, als der Akku laden darf, kann der GX die Solarladeregler drosseln, und das Haus
-bezieht Strom aus dem Netz. Ist am GX die Einspeisung von DC-PV-Überschuss eingeschaltet, begrenzt DVCC
-die Solarladeregler nach dem Quelltext von Venus OS nicht. Beides ist an einer Anlage mit DC-PV noch
-nicht gemessen.
+PV beim Netzladen mehr, als der Akku laden darf, könnte der GX die Solarladeregler drosseln, und das Haus
+bezöge Strom aus dem Netz. Deckt die DC-PV mindestens 90 % der erlaubten Ladeleistung, gilt ab Venus OS
+3.50 deshalb nicht der feste, sondern der berechnete Sollwert minus 100 W (höchstens die erlaubte
+Ladeleistung), mindestens 0 W und höchstens der erlaubte Netzbezug. Die Entladegrenze steht dabei auf der
+erlaubten Wechselrichterleistung. Das bleibt so, bis die PV 10 Minuten lang darunter liegt. In einer
+Speichergruppe ändert sich nichts. Ist am GX die Einspeisung von DC-PV-Überschuss eingeschaltet, begrenzt
+DVCC die Solarladeregler nach dem Quelltext von Venus OS nicht. Dieser Fall ist an einer Anlage
+mit DC-PV noch nicht gemessen.
 
 Bei jedem Befehl senkt das Plugin zuerst Grenzen, schreibt dann den Sollwert und erhöht Grenzen
 zuletzt. Bricht ein Befehl dazwischen ab, trifft so nie der hohe Sollwert des Netzladens auf eine
@@ -422,6 +451,24 @@ demand of the house as setpoint, the inverter would have to hold a grid import t
 there anyway, and would keep running instead of going to sleep. PV surplus still uses
 the calculated setpoint.
 
+With DC-coupled PV this differs, because register 2704 limits everything the inverter converts
+to AC, including DC PV: with a limit of 0 the house would import while the PV only charges the
+battery. From Venus OS 3.50 on, the volatile grid setpoint therefore holds the battery while DC PV
+(register 850) delivers: house demand less PV minus **50 W**, at least 0 W. The discharge limit is
+then the permitted inverter power. If the battery may not charge, for example because it is full,
+the margin is **100 W**, as the solar chargers only deliver more when the battery takes less than it
+may. A full battery is held this way even without visible PV: with a discharge limit of 0 the GX
+throttles the solar chargers to 0 W, also with feed-in of DC PV excess enabled (measured once with
+Venus OS 3.90 beta). At night the battery thus gives off some energy until it no longer counts as
+full. At the minimum SoC there is no margin; if charging is blocked as well, throttled solar chargers
+stay throttled. If EOS blocks charging and discharging before the PV delivers and the battery is not
+full, the limit stays at 0, and the PV can stay at 0 W until one of them is permitted again. After
+10 minutes with less than 20 W of DC PV, a limit of 0 and a setpoint of 0 W apply again, so
+clouds cause no write to register 2704. The setpoint follows the load with the next
+control command; on load steps the battery briefly discharges or charges from the grid. A smaller `regulation_interval_s` shortens that. If Home Assistant fails,
+the setpoint expires and the battery supplies the house down to the minimum SoC set on the GX.
+Before Venus OS 3.50 the limit stays at 0, because register 2700 is persistent.
+
 While charging from the grid, the plugin writes the **permitted import** as a fixed setpoint:
 the import limit `grid_limit_w` or the lower peak shaving threshold of the EOS plan, less the
 power of household appliances about to start. The charge current in register 2705 alone decides
@@ -437,16 +484,20 @@ unintentionally. 2716/2717 are volatile, so repeating the value does not wear th
 register 2700 is not repeated. Before Venus
 OS 3.50 register 2700 holds at most 32767 W; a higher permitted import is limited to that. If the
 battery cannot charge (full, or too little power for 1 A), the setpoint stays at 0 W while the
-house imports. In a storage group the calculated setpoint still applies, as several storages with
-the same target would work against each other. Every command lowers limits first, then writes the
+house imports; with DC-coupled PV the margins for blocked discharging above apply. In a storage group
+the calculated setpoint still applies, as several storages with the same target would work against each
+other. Every command lowers limits first, then writes the
 setpoint and raises limits last, so an interrupted command never leaves the high setpoint of a
 grid charge together with a charge limit that was just raised.
 
 With DC-coupled PV, the charge current in 2705 also applies to the solar chargers through DVCC. If
-the PV delivers more than the battery may charge while charging from the grid, the GX can throttle
-the solar chargers and the house imports from the grid. With feed-in of DC PV excess enabled on the
-GX, DVCC does not limit the solar chargers according to the Venus OS source. Neither has been
-measured on an installation with DC PV yet.
+the PV delivers more than the battery may charge while charging from the grid, the GX could throttle
+the solar chargers and the house would import from the grid. When DC PV covers at least 90 % of the
+permitted charge, the calculated setpoint minus 100 W (at most the permitted charge) therefore replaces
+the fixed one from Venus OS 3.50 on, at least 0 W and at most the permitted import, and the discharge
+limit is the permitted inverter power. This lasts until the PV has been below that for 10 minutes.
+Storage groups are unchanged. With feed-in of DC PV excess enabled on the GX, DVCC does not limit the solar chargers
+according to the Venus OS source. This case has not been measured on an installation with DC PV yet.
 
 Telemetry uses 16-bit registers: battery/grid power per phase must be strictly
 inside −32768…32766 W, PV/consumption below 65534 W per phase. Endpoints, including
