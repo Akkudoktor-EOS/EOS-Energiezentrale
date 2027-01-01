@@ -976,13 +976,15 @@ Vorzeichen bestätigt. Diese letzte Prüfung entfällt, wenn das Gerät den Wert
   auf 0 und schreibt sie nicht zurück.
 - Bleibt der Akku 150 s fast ohne Leistung, obwohl er unter 95 % Ladestand aus dem Netz laden soll, entlädt er sich stattdessen so lange
   oder lädt er so lange deutlich zu stark, beendet das Plugin die Ladung und hält den Ladestand. Ebenso, wenn der Wechselrichter einen Wert
-  für die Ladung ablehnt. Nach 15 Minuten versucht es das erneut. Nach drei Fehlschlägen in Folge versucht es das nur noch alle sechs
-  Stunden, bis der Akku wieder lädt. Nimmt der Akku gerade keine Ladung an, etwa weil er kalt ist (Ladestrom 0 A bei erlaubter Entladung),
-  beginnt das Plugin kein Netzladen und hält den Ladestand; eine laufende Netzladung lässt es an. Als Fehlschlag zählt beides nicht.
+  für die Ladung ablehnt. Lädt er zu stark, sinkt die Leistung aber (um je 500 W), wartet das Plugin weiter. Nach 15 Minuten versucht es das
+  erneut. Nach drei Fehlschlägen in Folge versucht es das nur noch alle sechs Stunden, bis der Akku wieder lädt. Nimmt der Akku gerade keine
+  Ladung an, etwa weil er kalt ist (Ladestrom 0 A bei erlaubter Entladung), beginnt das Plugin kein Netzladen und hält den Ladestand; eine
+  laufende Netzladung lässt es an. Als Fehlschlag zählt beides nicht.
 - Lädt der Akku nach dem Ende einer Netzladung länger aus dem Netz weiter, sendet das Plugin die Betriebsart nach 75 s noch einmal. Hilft
-  das nicht, schaltet sich die Steuerung nach rund drei Minuten mit `readback_mismatch` ab.
+  das nicht, schaltet sich die Steuerung nach rund drei Minuten mit `readback_mismatch` ab. Solange die Leistung sinkt (um je 500 W), wartet
+  das Plugin weiter.
 - Überschreitet der Akku eine Grenze um mehr als 300 W, sendet das Plugin sie nach 75 s noch einmal. Hilft auch das nicht, schaltet sich die
-  Steuerung nach rund drei Minuten mit `readback_mismatch` ab.
+  Steuerung nach rund drei Minuten mit `readback_mismatch` ab. Solange die Leistung sinkt (um je 500 W), wartet das Plugin weiter.
 - Nahe am kleinsten Ladestand lädt der Wechselrichter den Akku von selbst nach, auch aus dem Netz. Das Plugin hält das nicht auf.
 - **Nur ein Regler:** Ändert etwas anderes die Grenzen, die Betriebsart oder die Werte einer laufenden Netzladung, während das Plugin
   steuert, schaltet sich die Steuerung mit `forcible_foreign` ab. Andere Steuerungen (App, evcc, eine zweite HA-Integration) ausschalten.

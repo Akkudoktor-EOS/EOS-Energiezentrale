@@ -598,8 +598,9 @@ class MtecModbus(BatteryDriver):
             follows=not excess and watts>=min(IDLE_W,charging/2)
             if follows: self.failures=0
             # A nearly full battery takes little power, a cold one none; that is no failure, but discharging it is.
+            # Only too much power may take its time to come down.
             return self.limits.watch(excess or not follows and (
-                watts<=-IDLE_W or (sample.soc or 0)<FULL_SOC and not sample.takes_none))
+                watts<=-IDLE_W or (sample.soc or 0)<FULL_SOC and not sample.takes_none),watts if excess else None)
         def beyond(address,watts):
             limit=self.limits.limit(address)
             return limit is not None and watts>limit*sample.volts/10+EFFECT_MARGIN_W
@@ -607,7 +608,8 @@ class MtecModbus(BatteryDriver):
         refills=(sample.soc or 0)<=(known[0]/10 if known else 0)+RESERVE_SOC
         # In self-consumption no charge comes from the grid: with one, that of this plugin has not ended.
         goes_on=self.limits.ending() and min(watts,sample.values.get('grid') or 0)>EFFECT_MARGIN_W
-        self.limits.watch(beyond(MAX_DISCHARGE,-watts) or not refills and (goes_on or beyond(MAX_CHARGE,watts)))
+        self.limits.watch(beyond(MAX_DISCHARGE,-watts) or not refills and (goes_on or beyond(MAX_CHARGE,watts)),
+                          watts)
 
     def _command(self,want):
         """Write what ``want(own)`` says to an inverter that may be commanded."""
