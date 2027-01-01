@@ -3,6 +3,7 @@
   "name": "EOS Energiezentrale",
   "after_dependencies": [
     "dhcp",
+    "energy",
     "network",
     "recorder",
     "zeroconf"

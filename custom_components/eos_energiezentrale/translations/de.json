@@ -10,7 +10,7 @@
           "eos_url": "Adresse von EOS"
         },
         "data_description": {
-          "eos_url": "Die Adresse, unter der du EOS im Browser öffnest, mit :8503 am Ende."
+          "eos_url": "Die Adresse, unter der Home Assistant EOS erreicht, mit :8503 am Ende."
         }
       },
       "zeroconf_confirm": {
@@ -59,7 +59,7 @@
           "direction": "Bei einem Ost-West-Dach trägst du jede Seite als eigene Fläche ein.",
           "tilt": "Flachdach etwa 10°, normales Schrägdach 30–45°. Weißt du es nicht: 30.",
           "more": "Dann fragt die nächste Seite nach dieser Fläche.",
-          "inverter_kw": "Eine feste Zahl vom Typenschild oder aus dem Datenblatt, z. B. 8 – kein Messwert. Weißt du sie nicht, lass das Feld leer: Dann gilt die Größe der Solaranlage."
+          "inverter_kw": "Eine feste Zahl vom Typenschild oder aus dem Datenblatt, z. B. 8 – kein Messwert. Weißt du sie nicht, lass das Feld leer: Dann bleibt die Leistung, die EOS schon vor der Einrichtung hatte, sonst gilt die Größe der Solaranlage."
         }
       },
       "tariff": {
@@ -326,12 +326,26 @@
       },
       "storage_address": {
         "title": "Speicher: Adresse",
-        "description": "Wo ist der Speicher in deinem Heimnetz zu finden? Hat die Suche ein passendes Gerät gefunden, ist die Adresse schon eingetragen. Danach fragt EOS das Gerät nach Größe und Leistung.\n\nBleibt das Feld ohne weiteren Hinweis leer, wurde nichts gefunden. Meist ist dann am Gerät „Modbus TCP“ noch ausgeschaltet.",
+        "description": "Wo ist der Speicher in deinem Heimnetz zu finden? Wurde ein passendes Gerät gefunden, ist die Adresse schon eingetragen, sonst trägst du sie hier ein. Danach fragt EOS das Gerät nach Größe und Leistung.\n\nWird das Gerät nicht gefunden oder antwortet es nicht, ist dort meist „Modbus TCP“ noch ausgeschaltet.",
         "data": {
           "host": "Adresse des Geräts im Heimnetz"
         },
         "data_description": {
           "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers."
+        },
+        "sections": {
+          "advanced": {
+            "name": "Erweitert",
+            "description": "Nur ändern, wenn dein Gerät andere Werte verwendet. Die Vorgabe passt meist.",
+            "data": {
+              "port": "Port",
+              "unit_id": "Modbus-Adresse"
+            },
+            "data_description": {
+              "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
+              "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters."
+            }
+          }
         }
       },
       "storage_basics": {
@@ -437,8 +451,8 @@
         "data_description": {
           "grid_source": "Nur einschalten, wenn dieses Gerät den Zähler am Hausanschluss ausliest.",
           "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers.",
-          "port": "Meist 502 bei Modbus TCP. Nur ändern, wenn das Gerät einen anderen nutzt.",
-          "unit_id": "Meist 1. Steht in den Modbus-Einstellungen des Wechselrichters.",
+          "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
+          "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters.",
           "grid_meter_enabled": "An, wenn der Netzzähler am Gerät hängt und kein eigener Netzsensor eingetragen ist.",
           "grid_meter_invert": "Nur einschalten, wenn Bezug und Einspeisung vertauscht angezeigt werden.",
           "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter.",
@@ -642,7 +656,7 @@
               "minimum_soc": "Der Speicher wird nicht weiter entladen.",
               "mode": "Auswahlliste aus Home Assistant, mit der der Modus des Speichers eingestellt wird. Leer = EOS zeigt den Speicher nur an.",
               "phases": "Einphasig oder dreiphasig angeschlossen.",
-              "port": "Meist 502 bei Modbus TCP. Nur ändern, wenn das Gerät einen anderen nutzt.",
+              "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
               "pv_limit": "Regler aus Home Assistant (Zahl), der die Ladeleistung aus der Solaranlage begrenzt.",
               "read_consumption": "Liest den gesamten Verbrauch am Ausgang der Anlage.",
               "release_charge_current": "Nötig mit Steuerung; -1 = unbegrenzt.",
@@ -654,7 +668,7 @@
               "soc": "Messwert aus Home Assistant, der zeigt, wie voll der Speicher ist.",
               "soc_scale": "Prozent (0–100) oder Anteil (0–1), wie der Sensor ihn meldet.",
               "solar": "Ein Messwert aus Home Assistant mit der aktuellen Leistung der Solaranlage (W oder kW), der sich laufend ändert.",
-              "unit_id": "Meist 1. Steht in den Modbus-Einstellungen des Wechselrichters.",
+              "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters.",
               "battery_power_sign": "Was ein positiver Wert bedeutet. Kommt der Messwert aus dem Energie-Dashboard, ist das Vorzeichen schon richtig gewählt. Sonst prüfen: Zeigt der Messwert beim Laden eine positive Zahl, dann „lädt“.",
               "charge_kw": "Steht im Datenblatt. Leer lassen: EOS rechnet mit der halben Größe je Stunde (10 kWh → 5 kW).",
               "discharge_kw": "Steht im Datenblatt. Leer lassen: EOS rechnet mit der halben Größe je Stunde.",
@@ -840,7 +854,7 @@
           "minimum_soc": "Der Speicher wird nicht weiter entladen.",
           "mode": "Auswahlliste aus Home Assistant, mit der der Modus des Speichers eingestellt wird. Leer = EOS zeigt den Speicher nur an.",
           "phases": "Einphasig oder dreiphasig angeschlossen.",
-          "port": "Meist 502 bei Modbus TCP. Nur ändern, wenn das Gerät einen anderen nutzt.",
+          "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
           "pv_limit": "Regler aus Home Assistant (Zahl), der die Ladeleistung aus der Solaranlage begrenzt.",
           "read_consumption": "Liest den gesamten Verbrauch am Ausgang der Anlage.",
           "release_charge_current": "Nötig mit Steuerung; -1 = unbegrenzt.",
@@ -852,7 +866,7 @@
           "soc": "Messwert aus Home Assistant, der zeigt, wie voll der Speicher ist.",
           "soc_scale": "Prozent (0–100) oder Anteil (0–1), wie der Sensor ihn meldet.",
           "solar": "Ein Messwert aus Home Assistant mit der aktuellen Leistung der Solaranlage (W oder kW), der sich laufend ändert.",
-          "unit_id": "Meist 1. Steht in den Modbus-Einstellungen des Wechselrichters.",
+          "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters.",
           "battery_power_sign": "Was ein positiver Wert bedeutet. Kommt der Messwert aus dem Energie-Dashboard, ist das Vorzeichen schon richtig gewählt. Sonst prüfen: Zeigt der Messwert beim Laden eine positive Zahl, dann „lädt“.",
           "battery_nominal_voltage": "Damit werden Watt in Ampere umgerechnet, solange keine frisch gemessene Batteriespannung da ist. Meist 48.",
           "charge_target": "Bis zu diesem Wert wird im aktiven Zeitfenster aus dem Netz geladen: Volt oder Prozent, je nach Auswahl darüber. Leer = 55,2 V bzw. 100 %.",
@@ -1007,7 +1021,7 @@
               "minimum_soc": "Der Speicher wird nicht weiter entladen.",
               "mode": "Auswahlliste aus Home Assistant, mit der der Modus des Speichers eingestellt wird. Leer = EOS zeigt den Speicher nur an.",
               "phases": "Einphasig oder dreiphasig angeschlossen.",
-              "port": "Meist 502 bei Modbus TCP. Nur ändern, wenn das Gerät einen anderen nutzt.",
+              "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
               "pv_limit": "Regler aus Home Assistant (Zahl), der die Ladeleistung aus der Solaranlage begrenzt.",
               "read_consumption": "Liest den gesamten Verbrauch am Ausgang der Anlage.",
               "release_charge_current": "Nötig mit Steuerung; -1 = unbegrenzt.",
@@ -1019,7 +1033,7 @@
               "soc": "Messwert aus Home Assistant, der zeigt, wie voll der Speicher ist.",
               "soc_scale": "Prozent (0–100) oder Anteil (0–1), wie der Sensor ihn meldet.",
               "solar": "Ein Messwert aus Home Assistant mit der aktuellen Leistung der Solaranlage (W oder kW), der sich laufend ändert.",
-              "unit_id": "Meist 1. Steht in den Modbus-Einstellungen des Wechselrichters.",
+              "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters.",
               "battery_power_sign": "Was ein positiver Wert bedeutet. Kommt der Messwert aus dem Energie-Dashboard, ist das Vorzeichen schon richtig gewählt. Sonst prüfen: Zeigt der Messwert beim Laden eine positive Zahl, dann „lädt“.",
               "charge_kw": "Steht im Datenblatt. Leer lassen: EOS rechnet mit der halben Größe je Stunde (10 kWh → 5 kW).",
               "discharge_kw": "Steht im Datenblatt. Leer lassen: EOS rechnet mit der halben Größe je Stunde.",
@@ -1172,7 +1186,7 @@
           "minimum_soc": "Der Speicher wird nicht weiter entladen.",
           "mode": "Auswahlliste aus Home Assistant, mit der der Modus des Speichers eingestellt wird. Leer = EOS zeigt den Speicher nur an.",
           "phases": "Einphasig oder dreiphasig angeschlossen.",
-          "port": "Meist 502 bei Modbus TCP. Nur ändern, wenn das Gerät einen anderen nutzt.",
+          "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
           "pv_limit": "Regler aus Home Assistant (Zahl), der die Ladeleistung aus der Solaranlage begrenzt.",
           "read_consumption": "Liest den gesamten Verbrauch am Ausgang der Anlage.",
           "release_charge_current": "Nötig mit Steuerung; -1 = unbegrenzt.",
@@ -1184,7 +1198,7 @@
           "soc": "Messwert aus Home Assistant, der zeigt, wie voll der Speicher ist.",
           "soc_scale": "Prozent (0–100) oder Anteil (0–1), wie der Sensor ihn meldet.",
           "solar": "Ein Messwert aus Home Assistant mit der aktuellen Leistung der Solaranlage (W oder kW), der sich laufend ändert.",
-          "unit_id": "Meist 1. Steht in den Modbus-Einstellungen des Wechselrichters.",
+          "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters.",
           "battery_power_sign": "Was ein positiver Wert bedeutet. Kommt der Messwert aus dem Energie-Dashboard, ist das Vorzeichen schon richtig gewählt. Sonst prüfen: Zeigt der Messwert beim Laden eine positive Zahl, dann „lädt“.",
           "battery_nominal_voltage": "Damit werden Watt in Ampere umgerechnet, solange keine frisch gemessene Batteriespannung da ist. Meist 48.",
           "charge_target": "Bis zu diesem Wert wird im aktiven Zeitfenster aus dem Netz geladen: Volt oder Prozent, je nach Auswahl darüber. Leer = 55,2 V bzw. 100 %.",
@@ -1339,7 +1353,7 @@
               "minimum_soc": "Der Speicher wird nicht weiter entladen.",
               "mode": "Auswahlliste aus Home Assistant, mit der der Modus des Speichers eingestellt wird. Leer = EOS zeigt den Speicher nur an.",
               "phases": "Einphasig oder dreiphasig angeschlossen.",
-              "port": "Meist 502 bei Modbus TCP. Nur ändern, wenn das Gerät einen anderen nutzt.",
+              "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
               "pv_limit": "Regler aus Home Assistant (Zahl), der die Ladeleistung aus der Solaranlage begrenzt.",
               "read_consumption": "Liest den gesamten Verbrauch am Ausgang der Anlage.",
               "release_charge_current": "Nötig mit Steuerung; -1 = unbegrenzt.",
@@ -1351,7 +1365,7 @@
               "soc": "Messwert aus Home Assistant, der zeigt, wie voll der Speicher ist.",
               "soc_scale": "Prozent (0–100) oder Anteil (0–1), wie der Sensor ihn meldet.",
               "solar": "Ein Messwert aus Home Assistant mit der aktuellen Leistung der Solaranlage (W oder kW), der sich laufend ändert.",
-              "unit_id": "Meist 1. Steht in den Modbus-Einstellungen des Wechselrichters.",
+              "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters.",
               "battery_power_sign": "Was ein positiver Wert bedeutet. Kommt der Messwert aus dem Energie-Dashboard, ist das Vorzeichen schon richtig gewählt. Sonst prüfen: Zeigt der Messwert beim Laden eine positive Zahl, dann „lädt“.",
               "charge_kw": "Steht im Datenblatt. Leer lassen: EOS rechnet mit der halben Größe je Stunde (10 kWh → 5 kW).",
               "discharge_kw": "Steht im Datenblatt. Leer lassen: EOS rechnet mit der halben Größe je Stunde.",
@@ -1504,7 +1518,7 @@
           "minimum_soc": "Der Speicher wird nicht weiter entladen.",
           "mode": "Auswahlliste aus Home Assistant, mit der der Modus des Speichers eingestellt wird. Leer = EOS zeigt den Speicher nur an.",
           "phases": "Einphasig oder dreiphasig angeschlossen.",
-          "port": "Meist 502 bei Modbus TCP. Nur ändern, wenn das Gerät einen anderen nutzt.",
+          "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
           "pv_limit": "Regler aus Home Assistant (Zahl), der die Ladeleistung aus der Solaranlage begrenzt.",
           "read_consumption": "Liest den gesamten Verbrauch am Ausgang der Anlage.",
           "release_charge_current": "Nötig mit Steuerung; -1 = unbegrenzt.",
@@ -1516,7 +1530,7 @@
           "soc": "Messwert aus Home Assistant, der zeigt, wie voll der Speicher ist.",
           "soc_scale": "Prozent (0–100) oder Anteil (0–1), wie der Sensor ihn meldet.",
           "solar": "Ein Messwert aus Home Assistant mit der aktuellen Leistung der Solaranlage (W oder kW), der sich laufend ändert.",
-          "unit_id": "Meist 1. Steht in den Modbus-Einstellungen des Wechselrichters.",
+          "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters.",
           "battery_power_sign": "Was ein positiver Wert bedeutet. Kommt der Messwert aus dem Energie-Dashboard, ist das Vorzeichen schon richtig gewählt. Sonst prüfen: Zeigt der Messwert beim Laden eine positive Zahl, dann „lädt“.",
           "battery_nominal_voltage": "Damit werden Watt in Ampere umgerechnet, solange keine frisch gemessene Batteriespannung da ist. Meist 48.",
           "charge_target": "Bis zu diesem Wert wird im aktiven Zeitfenster aus dem Netz geladen: Volt oder Prozent, je nach Auswahl darüber. Leer = 55,2 V bzw. 100 %.",
@@ -1671,7 +1685,7 @@
               "minimum_soc": "Der Speicher wird nicht weiter entladen.",
               "mode": "Auswahlliste aus Home Assistant, mit der der Modus des Speichers eingestellt wird. Leer = EOS zeigt den Speicher nur an.",
               "phases": "Einphasig oder dreiphasig angeschlossen.",
-              "port": "Meist 502 bei Modbus TCP. Nur ändern, wenn das Gerät einen anderen nutzt.",
+              "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
               "pv_limit": "Regler aus Home Assistant (Zahl), der die Ladeleistung aus der Solaranlage begrenzt.",
               "read_consumption": "Liest den gesamten Verbrauch am Ausgang der Anlage.",
               "release_charge_current": "Nötig mit Steuerung; -1 = unbegrenzt.",
@@ -1683,7 +1697,7 @@
               "soc": "Messwert aus Home Assistant, der zeigt, wie voll der Speicher ist.",
               "soc_scale": "Prozent (0–100) oder Anteil (0–1), wie der Sensor ihn meldet.",
               "solar": "Ein Messwert aus Home Assistant mit der aktuellen Leistung der Solaranlage (W oder kW), der sich laufend ändert.",
-              "unit_id": "Meist 1. Steht in den Modbus-Einstellungen des Wechselrichters.",
+              "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters.",
               "battery_power_sign": "Was ein positiver Wert bedeutet. Kommt der Messwert aus dem Energie-Dashboard, ist das Vorzeichen schon richtig gewählt. Sonst prüfen: Zeigt der Messwert beim Laden eine positive Zahl, dann „lädt“.",
               "charge_kw": "Steht im Datenblatt. Leer lassen: EOS rechnet mit der halben Größe je Stunde (10 kWh → 5 kW).",
               "discharge_kw": "Steht im Datenblatt. Leer lassen: EOS rechnet mit der halben Größe je Stunde.",
@@ -1836,7 +1850,7 @@
           "minimum_soc": "Der Speicher wird nicht weiter entladen.",
           "mode": "Auswahlliste aus Home Assistant, mit der der Modus des Speichers eingestellt wird. Leer = EOS zeigt den Speicher nur an.",
           "phases": "Einphasig oder dreiphasig angeschlossen.",
-          "port": "Meist 502 bei Modbus TCP. Nur ändern, wenn das Gerät einen anderen nutzt.",
+          "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
           "pv_limit": "Regler aus Home Assistant (Zahl), der die Ladeleistung aus der Solaranlage begrenzt.",
           "read_consumption": "Liest den gesamten Verbrauch am Ausgang der Anlage.",
           "release_charge_current": "Nötig mit Steuerung; -1 = unbegrenzt.",
@@ -1848,7 +1862,7 @@
           "soc": "Messwert aus Home Assistant, der zeigt, wie voll der Speicher ist.",
           "soc_scale": "Prozent (0–100) oder Anteil (0–1), wie der Sensor ihn meldet.",
           "solar": "Ein Messwert aus Home Assistant mit der aktuellen Leistung der Solaranlage (W oder kW), der sich laufend ändert.",
-          "unit_id": "Meist 1. Steht in den Modbus-Einstellungen des Wechselrichters.",
+          "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters.",
           "battery_power_sign": "Was ein positiver Wert bedeutet. Kommt der Messwert aus dem Energie-Dashboard, ist das Vorzeichen schon richtig gewählt. Sonst prüfen: Zeigt der Messwert beim Laden eine positive Zahl, dann „lädt“.",
           "battery_nominal_voltage": "Damit werden Watt in Ampere umgerechnet, solange keine frisch gemessene Batteriespannung da ist. Meist 48.",
           "charge_target": "Bis zu diesem Wert wird im aktiven Zeitfenster aus dem Netz geladen: Volt oder Prozent, je nach Auswahl darüber. Leer = 55,2 V bzw. 100 %.",
@@ -2003,7 +2017,7 @@
               "minimum_soc": "Der Speicher wird nicht weiter entladen.",
               "mode": "Auswahlliste aus Home Assistant, mit der der Modus des Speichers eingestellt wird. Leer = EOS zeigt den Speicher nur an.",
               "phases": "Einphasig oder dreiphasig angeschlossen.",
-              "port": "Meist 502 bei Modbus TCP. Nur ändern, wenn das Gerät einen anderen nutzt.",
+              "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
               "pv_limit": "Regler aus Home Assistant (Zahl), der die Ladeleistung aus der Solaranlage begrenzt.",
               "read_consumption": "Liest den gesamten Verbrauch am Ausgang der Anlage.",
               "release_charge_current": "Nötig mit Steuerung; -1 = unbegrenzt.",
@@ -2015,7 +2029,7 @@
               "soc": "Messwert aus Home Assistant, der zeigt, wie voll der Speicher ist.",
               "soc_scale": "Prozent (0–100) oder Anteil (0–1), wie der Sensor ihn meldet.",
               "solar": "Ein Messwert aus Home Assistant mit der aktuellen Leistung der Solaranlage (W oder kW), der sich laufend ändert.",
-              "unit_id": "Meist 1. Steht in den Modbus-Einstellungen des Wechselrichters.",
+              "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters.",
               "battery_power_sign": "Was ein positiver Wert bedeutet. Kommt der Messwert aus dem Energie-Dashboard, ist das Vorzeichen schon richtig gewählt. Sonst prüfen: Zeigt der Messwert beim Laden eine positive Zahl, dann „lädt“.",
               "charge_kw": "Steht im Datenblatt. Leer lassen: EOS rechnet mit der halben Größe je Stunde (10 kWh → 5 kW).",
               "discharge_kw": "Steht im Datenblatt. Leer lassen: EOS rechnet mit der halben Größe je Stunde.",
@@ -2168,7 +2182,7 @@
           "minimum_soc": "Der Speicher wird nicht weiter entladen.",
           "mode": "Auswahlliste aus Home Assistant, mit der der Modus des Speichers eingestellt wird. Leer = EOS zeigt den Speicher nur an.",
           "phases": "Einphasig oder dreiphasig angeschlossen.",
-          "port": "Meist 502 bei Modbus TCP. Nur ändern, wenn das Gerät einen anderen nutzt.",
+          "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
           "pv_limit": "Regler aus Home Assistant (Zahl), der die Ladeleistung aus der Solaranlage begrenzt.",
           "read_consumption": "Liest den gesamten Verbrauch am Ausgang der Anlage.",
           "release_charge_current": "Nötig mit Steuerung; -1 = unbegrenzt.",
@@ -2180,7 +2194,7 @@
           "soc": "Messwert aus Home Assistant, der zeigt, wie voll der Speicher ist.",
           "soc_scale": "Prozent (0–100) oder Anteil (0–1), wie der Sensor ihn meldet.",
           "solar": "Ein Messwert aus Home Assistant mit der aktuellen Leistung der Solaranlage (W oder kW), der sich laufend ändert.",
-          "unit_id": "Meist 1. Steht in den Modbus-Einstellungen des Wechselrichters.",
+          "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters.",
           "battery_power_sign": "Was ein positiver Wert bedeutet. Kommt der Messwert aus dem Energie-Dashboard, ist das Vorzeichen schon richtig gewählt. Sonst prüfen: Zeigt der Messwert beim Laden eine positive Zahl, dann „lädt“.",
           "battery_nominal_voltage": "Damit werden Watt in Ampere umgerechnet, solange keine frisch gemessene Batteriespannung da ist. Meist 48.",
           "charge_target": "Bis zu diesem Wert wird im aktiven Zeitfenster aus dem Netz geladen: Volt oder Prozent, je nach Auswahl darüber. Leer = 55,2 V bzw. 100 %.",
@@ -2335,7 +2349,7 @@
               "minimum_soc": "Der Speicher wird nicht weiter entladen.",
               "mode": "Auswahlliste aus Home Assistant, mit der der Modus des Speichers eingestellt wird. Leer = EOS zeigt den Speicher nur an.",
               "phases": "Einphasig oder dreiphasig angeschlossen.",
-              "port": "Meist 502 bei Modbus TCP. Nur ändern, wenn das Gerät einen anderen nutzt.",
+              "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
               "pv_limit": "Regler aus Home Assistant (Zahl), der die Ladeleistung aus der Solaranlage begrenzt.",
               "read_consumption": "Liest den gesamten Verbrauch am Ausgang der Anlage.",
               "release_charge_current": "Nötig mit Steuerung; -1 = unbegrenzt.",
@@ -2347,7 +2361,7 @@
               "soc": "Messwert aus Home Assistant, der zeigt, wie voll der Speicher ist.",
               "soc_scale": "Prozent (0–100) oder Anteil (0–1), wie der Sensor ihn meldet.",
               "solar": "Ein Messwert aus Home Assistant mit der aktuellen Leistung der Solaranlage (W oder kW), der sich laufend ändert.",
-              "unit_id": "Meist 1. Steht in den Modbus-Einstellungen des Wechselrichters.",
+              "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters.",
               "battery_power_sign": "Was ein positiver Wert bedeutet. Kommt der Messwert aus dem Energie-Dashboard, ist das Vorzeichen schon richtig gewählt. Sonst prüfen: Zeigt der Messwert beim Laden eine positive Zahl, dann „lädt“.",
               "charge_kw": "Steht im Datenblatt. Leer lassen: EOS rechnet mit der halben Größe je Stunde (10 kWh → 5 kW).",
               "discharge_kw": "Steht im Datenblatt. Leer lassen: EOS rechnet mit der halben Größe je Stunde.",
@@ -2381,7 +2395,7 @@
       },
       "storage_mode_map": {
         "title": "Speicher: Was heißt was?",
-        "description": "Dein Speicher hat die Auswahl {entity}. Welcher Eintrag bedeutet was? Was du leer lässt, nutzt EOS nicht.",
+        "description": "Dein Speicher hat die Auswahl {entity}. Welcher Eintrag bedeutet was? „Normal“ und „EOS gibt Grenzen vor“ sind nötig; was du sonst leer lässt, nutzt EOS nicht.",
         "data": {
           "auto": "Normal (Speicher regelt selbst)",
           "limits": "EOS gibt Grenzen vor",
@@ -2390,7 +2404,7 @@
           "grid_discharge": "Ins Netz entladen"
         },
         "data_description": {
-          "auto": "Ohne „Normal“ und „Grenzen“ kann EOS den Speicher nicht steuern und zeigt ihn nur an."
+          "auto": "„Normal“ und „EOS gibt Grenzen vor“ sind zum Steuern nötig; beide dürfen derselbe Eintrag sein, wenn die Grenzen auch im Normalbetrieb gelten. EOS setzt sie dann beim Abschalten auf den größten Wert der Regler."
         }
       },
       "storage_topology": {
@@ -2549,7 +2563,7 @@
           "minimum_soc": "Der Speicher wird nicht weiter entladen.",
           "mode": "Auswahlliste aus Home Assistant, mit der der Modus des Speichers eingestellt wird. Leer = EOS zeigt den Speicher nur an.",
           "phases": "Einphasig oder dreiphasig angeschlossen.",
-          "port": "Meist 502 bei Modbus TCP. Nur ändern, wenn das Gerät einen anderen nutzt.",
+          "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
           "pv_limit": "Regler aus Home Assistant (Zahl), der die Ladeleistung aus der Solaranlage begrenzt.",
           "read_consumption": "Liest den gesamten Verbrauch am Ausgang der Anlage.",
           "release_charge_current": "Nötig mit Steuerung; -1 = unbegrenzt.",
@@ -2561,7 +2575,7 @@
           "soc": "Messwert aus Home Assistant, der zeigt, wie voll der Speicher ist.",
           "soc_scale": "Prozent (0–100) oder Anteil (0–1), wie der Sensor ihn meldet.",
           "solar": "Ein Messwert aus Home Assistant mit der aktuellen Leistung der Solaranlage (W oder kW), der sich laufend ändert.",
-          "unit_id": "Meist 1. Steht in den Modbus-Einstellungen des Wechselrichters.",
+          "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters.",
           "battery_nominal_voltage": "Damit werden Watt in Ampere umgerechnet, solange keine frisch gemessene Batteriespannung da ist. Meist 48.",
           "charge_target": "Bis zu diesem Wert wird im aktiven Zeitfenster aus dem Netz geladen: Volt oder Prozent, je nach Auswahl darüber. Leer = 55,2 V bzw. 100 %.",
           "export_work_mode": "Option, die gesetzt wird, wenn EOS gezielt ins Netz entlädt (z. B. Selling first). Nur wirksam, wenn das Entladen ins Netz erlaubt ist.",
@@ -2715,7 +2729,7 @@
               "minimum_soc": "Der Speicher wird nicht weiter entladen.",
               "mode": "Auswahlliste aus Home Assistant, mit der der Modus des Speichers eingestellt wird. Leer = EOS zeigt den Speicher nur an.",
               "phases": "Einphasig oder dreiphasig angeschlossen.",
-              "port": "Meist 502 bei Modbus TCP. Nur ändern, wenn das Gerät einen anderen nutzt.",
+              "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
               "pv_limit": "Regler aus Home Assistant (Zahl), der die Ladeleistung aus der Solaranlage begrenzt.",
               "read_consumption": "Liest den gesamten Verbrauch am Ausgang der Anlage.",
               "release_charge_current": "Nötig mit Steuerung; -1 = unbegrenzt.",
@@ -2727,7 +2741,7 @@
               "soc": "Messwert aus Home Assistant, der zeigt, wie voll der Speicher ist.",
               "soc_scale": "Prozent (0–100) oder Anteil (0–1), wie der Sensor ihn meldet.",
               "solar": "Ein Messwert aus Home Assistant mit der aktuellen Leistung der Solaranlage (W oder kW), der sich laufend ändert.",
-              "unit_id": "Meist 1. Steht in den Modbus-Einstellungen des Wechselrichters.",
+              "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters.",
               "battery_power_sign": "Was ein positiver Wert bedeutet. Kommt der Messwert aus dem Energie-Dashboard, ist das Vorzeichen schon richtig gewählt. Sonst prüfen: Zeigt der Messwert beim Laden eine positive Zahl, dann „lädt“.",
               "charge_kw": "Steht im Datenblatt. Leer lassen: EOS rechnet mit der halben Größe je Stunde (10 kWh → 5 kW).",
               "discharge_kw": "Steht im Datenblatt. Leer lassen: EOS rechnet mit der halben Größe je Stunde.",
@@ -2836,7 +2850,7 @@
           "plugged": "Ein/Aus-Sensor, der meldet, ob das Auto angesteckt ist.",
           "enable": "Schalter aus Home Assistant, der das Laden an- und ausschaltet. Leer = EOS zeigt die Wallbox nur an.",
           "current": "Bei einer Wallbox über Home Assistant der Regler, der den Strom einstellt (nur zum Steuern); bei einer Steckdose der fest eingestellte Strom.",
-          "phases": "Mit wie vielen Phasen geladen wird, oder der Regler aus Home Assistant, der sie einstellt.",
+          "phases": "Mit wie vielen Phasen geladen wird, oder der Regler aus Home Assistant, der sie einstellt. Leer ohne Phasenumschaltung: dreiphasig.",
           "phase_feedback": "Meldet, mit wie vielen Phasen gerade geladen wird. Nötig bei Phasen-Helfern.",
           "phase_switching": "An, wenn die Wallbox zwischen einer und drei Phasen umschalten kann.",
           "soc": "Sensor der Wallbox mit dem Ladestand in %.",
@@ -2848,7 +2862,7 @@
           "bind_address": "IP-Adresse, unter der die Wallbox Home Assistant erreicht.",
           "port": "Ein eigener Port je Wallbox, z. B. 9000.",
           "charge_point_id": "Wie in der Wallbox eingetragen; auch der Benutzername der Anmeldung.",
-          "password": "Mindestens 16 Zeichen. Beim Bearbeiten leer lassen, um das gespeicherte Passwort zu behalten; für eine Umgebungsvariable stattdessen deren Namen ändern.",
+          "password": "Mindestens 16 Zeichen. Leer lassen, um das gespeicherte oder zuletzt gültig eingegebene Passwort zu behalten; für eine Umgebungsvariable stattdessen deren Namen ändern.",
           "connector": "Meist 1.",
           "max_current": "Was die Wallbox je Phase höchstens liefern darf.",
           "id_tag": "Wird beim Start aus der Ferne an die Wallbox gesendet.",
@@ -2902,11 +2916,11 @@
               "id_tag": "Wird beim Start aus der Ferne an die Wallbox gesendet.",
               "max_current": "Was die Wallbox je Phase höchstens liefern darf.",
               "nominal_voltage": "Spannung je Phase, meist 230 V.",
-              "password": "Mindestens 16 Zeichen. Beim Bearbeiten leer lassen, um das gespeicherte Passwort zu behalten; für eine Umgebungsvariable stattdessen deren Namen ändern.",
+              "password": "Mindestens 16 Zeichen. Leer lassen, um das gespeicherte oder zuletzt gültig eingegebene Passwort zu behalten; für eine Umgebungsvariable stattdessen deren Namen ändern.",
               "password_env": "Name einer Umgebungsvariablen von Home Assistant, die das Passwort enthält.",
               "phase_feedback": "Meldet, mit wie vielen Phasen gerade geladen wird. Nötig bei Phasen-Helfern.",
               "phase_switching": "An, wenn die Wallbox zwischen einer und drei Phasen umschalten kann.",
-              "phases": "Mit wie vielen Phasen geladen wird, oder der Regler aus Home Assistant, der sie einstellt.",
+              "phases": "Mit wie vielen Phasen geladen wird, oder der Regler aus Home Assistant, der sie einstellt. Leer ohne Phasenumschaltung: dreiphasig.",
               "plugged": "Ein/Aus-Sensor, der meldet, ob das Auto angesteckt ist.",
               "port": "Ein eigener Port je Wallbox, z. B. 9000.",
               "power": "Sensor mit der aktuellen Ladeleistung (W oder kW).",
@@ -3148,6 +3162,8 @@
       "reason_inverter": "Ein Gerät hat keinen Wechselrichter in EOS.",
       "reason_weather": "Die Wettervorhersage fehlt.",
       "reason_load": "Die Verbrauchsprognose fehlt. Bitte den Jahresverbrauch angeben.",
+      "reason_planning": "Die Planungszeiten in EOS passen nicht. Bitte in EOS den Planungshorizont (horizon_hours) oder den Nachlauf (tail_horizon_hours) verkürzen.",
+      "reason_fields": "Betroffene Einstellungen: {fields}",
       "advanced_invalid": "Unter „Erweitert“ passt ein Wert nicht. Bitte dort prüfen; leere Felder und die Vorgaben funktionieren.",
       "enter_number": "Bitte eine Zahl eingeben.",
       "enter_text": "Bitte 1 bis 200 Zeichen eingeben.",
@@ -3194,7 +3210,11 @@
       "address_duplicate": "Ein anderes Gerät ist schon mit dieser Adresse, diesem Port und dieser Modbus-Adresse eingerichtet. Ändere eine der Angaben.",
       "device_configured": "Das gefundene Gerät ist schon eingerichtet. Du findest es auf der Integrationsseite. Willst du ein weiteres hinzufügen, trage seine Adresse ein.",
       "wallbox_shared": "Diese Wallbox ist schon bei „{other}“ eingetragen. Jede Wallbox gehört nur zu einem E-Auto. Ändere die Felder oder wähle unten, wie es weitergehen soll.",
-      "wallbox_shared_advanced": "Ein Wert unter „Erweitert“ gehört schon zur Wallbox von „{other}“. Jede Wallbox gehört nur zu einem E-Auto. Ändere ihn dort oder wähle unten, wie es weitergehen soll."
+      "wallbox_shared_advanced": "Ein Wert unter „Erweitert“ gehört schon zur Wallbox von „{other}“. Jede Wallbox gehört nur zu einem E-Auto. Ändere ihn dort oder wähle unten, wie es weitergehen soll.",
+      "phases_or_no_switching": "Ohne Phasen-Entität bitte „Phasenumschaltung nutzen“ ausschalten. Die Wallbox lädt dann dreiphasig, bei einem einphasigen Fahrzeug einphasig.",
+      "limit_unit_missing": "Diese Entität hat keine Einheit W oder kW. In Home Assistant bei der Entität oder dem Helfer die Einheit (unit_of_measurement) eintragen.",
+      "limit_range_unsuitable": "Diese Entität passt nicht als Grenze: Der kleinste Wert darf höchstens 100 W sein, der größte muss darüber liegen.",
+      "mode_needed": "Ohne diesen Eintrag kann EOS den Speicher nicht steuern. Kennt dein Speicher dafür nur eine Auswahl, bei „Normal“ und „EOS gibt Grenzen vor“ dieselbe wählen. Soll EOS nicht steuern, bei der Steuerung „Nur anzeigen“ wählen."
     },
     "abort": {
       "already_configured": "Bereits eingerichtet",
@@ -3219,6 +3239,7 @@
           "battery_resource": "Speicher in EOS"
         },
         "data_description": {
+          "eos_url": "Die Adresse, unter der Home Assistant EOS erreicht, mit :8503 am Ende. Für das Add-on aus dem Repository Akkudoktor-EOS/EOS ist das `{eos_addon_url}`.",
           "eos_planning": "Wer EOS versorgt und die Planung startet. Wähle „EOS wird von außen versorgt und geplant“, wenn das ein anderes Werkzeug übernimmt: Die Energiezentrale liest dann nur den Plan, schreibt nichts nach EOS und legt dort weder Einrichtung noch Läufe an.",
           "battery_resource": "Die Liste zeigt die Speicher, die EOS kennt."
         }
@@ -3340,7 +3361,7 @@
           "direction": "Bei einem Ost-West-Dach trägst du jede Seite als eigene Fläche ein.",
           "tilt": "Flachdach etwa 10°, normales Schrägdach 30–45°. Weißt du es nicht: 30.",
           "more": "Dann fragt die nächste Seite nach dieser Fläche.",
-          "inverter_kw": "Eine feste Zahl vom Typenschild oder aus dem Datenblatt, z. B. 8 – kein Messwert. Weißt du sie nicht, lass das Feld leer: Dann gilt die Größe der Solaranlage."
+          "inverter_kw": "Eine feste Zahl vom Typenschild oder aus dem Datenblatt, z. B. 8 – kein Messwert. Weißt du sie nicht, lass das Feld leer: Dann bleibt die Leistung, die EOS schon vor der Einrichtung hatte, sonst gilt die Größe der Solaranlage."
         }
       },
       "tariff": {
@@ -3582,6 +3603,7 @@
     },
     "error": {
       "cannot_connect": "EOS antwortet nicht. Läuft EOS? Stimmt die Adresse mit :8503 am Ende?",
+      "influx_password_choice": "Passwort und Umgebungsvariable zusammen geht nicht. Leere dieses Feld, dann gilt das eingegebene Passwort; sonst gilt die Variable.",
       "invalid_config": "Adressen, Grenzen und Treiberparameter prüfen",
       "victron_host": "GX-Hostname / IP: einen gültigen Hostnamen oder eine IP-Adresse ohne http://, Pfad oder Port eingeben.",
       "victron_port": "GX-Modbus-TCP-Port: eine ganze Zahl von 1 bis 65535 eingeben (Standard: 502).",
@@ -3622,6 +3644,8 @@
       "reason_inverter": "Ein Gerät hat keinen Wechselrichter in EOS.",
       "reason_weather": "Die Wettervorhersage fehlt.",
       "reason_load": "Die Verbrauchsprognose fehlt. Bitte den Jahresverbrauch angeben.",
+      "reason_planning": "Die Planungszeiten in EOS passen nicht. Bitte in EOS den Planungshorizont (horizon_hours) oder den Nachlauf (tail_horizon_hours) verkürzen.",
+      "reason_fields": "Betroffene Einstellungen: {fields}",
       "tibber_token_invalid": "Das sieht nicht wie ein Tibber-Token aus. Kopiere ihn ohne Leerzeichen.",
       "tibber_token_missing": "Bitte deinen Tibber-Token eintragen.",
       "tibber_home_invalid": "Die Zuhause-ID besteht nur aus Buchstaben, Ziffern und Bindestrichen.",
@@ -4317,7 +4341,8 @@
         "victron_gx": "Victron – über die Integration „Victron GX“",
         "victron_ha": "Victron – über die Integration „Victron MQTT“ (HACS)",
         "victron_modbus": "Victron – direkt am GX-Gerät (Modbus)",
-        "solaredge_ha": "SolarEdge – über die Integration „SolarEdge Modbus“ in Home Assistant"
+        "solaredge_ha": "SolarEdge – über die Integration „SolarEdge Modbus“ in Home Assistant",
+        "sungrow_modbus": "Sungrow-Hybridwechselrichter (Modbus)"
       }
     },
     "plugin_choice_inverter": {
@@ -4384,6 +4409,7 @@
         "feedin_market_smard": "Direktvermarktung zum Börsenpreis (SMARD)",
         "feedin_marketer_fee": "{sold}, abzüglich {fee} ct/kWh Gebühr",
         "token_stored": "EOS hat schon einen Token. Lass das Feld leer, um ihn zu behalten.",
+        "token_typed": "Dein zuletzt gültig eingegebener Token ist gemerkt. Lass das Feld leer, um ihn zu verwenden.",
         "token_missing": "Trag deinen Token ein.",
         "grid_fee_none": "Nein",
         "grid_fee_modul1": "Modul 1 (pauschale Gutschrift, Preis pro kWh unverändert)",
@@ -4397,7 +4423,7 @@
         "eos_found": "Wir haben schon danach gesucht und EOS gefunden: {which}.{configured}\n\nStimmt die Adresse unten, geh einfach **Weiter**.",
         "eos_since": ", läuft seit {since}",
         "eos_configured": "Diese EOS ist schon eingerichtet. Die Einrichtung zeigt vor dem Speichern, was sie ändert.",
-        "eos_missing": "Wir haben schon danach gesucht, aber kein EOS gefunden. Läuft EOS als Add-on, heißt die Adresse `{eos_addon_url}`; läuft es auf einem anderen Rechner, steht statt `homeassistant.local` dessen Adresse. Hast du EOS noch nicht? [So installierst du EOS]({guides}).",
+        "eos_missing": "Wir haben schon danach gesucht, aber kein EOS gefunden. Läuft EOS als Add-on, prüfe, ob es gestartet ist. Stammt es aus einem anderen Repository, zeigt die Seite des Add-ons den Hostnamen; die Adresse ist dann `{eos_addon_url}`. Läuft es auf einem anderen Rechner, trage dessen Adresse ein, zum Beispiel `{eos_network_url}`. Hast du EOS noch nicht? [So installierst du EOS]({guides}).",
         "current": "Zurzeit: {current}.",
         "plane": "{kwp} kWp nach {direction}",
         "planes_so_far": "Schon eingetragen: {planes}.",
@@ -4498,7 +4524,9 @@
         "no_wallbox": "{name}: wird nicht gesteuert, nur angezeigt (keine Wallbox eingetragen)",
         "on_request": "{name}: EOS sucht die beste Startzeit, sobald die Energiezentrale läuft",
         "no_devices": "Keine Geräte eingerichtet: EOS plant den Strom für dein Haus.",
-        "price_forecast": "Zur Preisprognose: Auf einem frisch eingerichteten EOS lädt sie zuerst Wetterdaten und lernt. Das kann länger als eine halbe Stunde dauern. Bis dahin rechnet EOS mit der üblichen Hochrechnung der Preise. Du musst nichts tun."
+        "price_forecast": "Zur Preisprognose: Auf einem frisch eingerichteten EOS lädt sie zuerst Wetterdaten und lernt. Das kann länger als eine halbe Stunde dauern. Bis dahin rechnet EOS mit der üblichen Hochrechnung der Preise. Du musst nichts tun.",
+        "planning_limited": "In EOS waren Planungszeiten außerhalb des erlaubten Bereichs eingestellt. Die Einrichtung hat sie dort geändert: {changes}.",
+        "planning_change": "{name} von {before} auf {after}"
       }
     },
     "storage_maker": {
@@ -4509,7 +4537,8 @@
         "sma": "SMA",
         "victron": "Victron",
         "other": "Anderer Hersteller (über Home Assistant)",
-        "solaredge": "SolarEdge"
+        "solaredge": "SolarEdge",
+        "sungrow": "Sungrow"
       }
     },
     "storage_control": {
@@ -4613,12 +4642,26 @@
         },
         "address": {
           "title": "Speicher: Adresse",
-          "description": "Wo ist der Speicher in deinem Heimnetz zu finden? Hat die Suche ein passendes Gerät gefunden, ist die Adresse schon eingetragen. Danach fragt EOS das Gerät nach Größe und Leistung.\n\nBleibt das Feld ohne weiteren Hinweis leer, wurde nichts gefunden. Meist ist dann am Gerät „Modbus TCP“ noch ausgeschaltet.",
+          "description": "Wo ist der Speicher in deinem Heimnetz zu finden? Wurde ein passendes Gerät gefunden, ist die Adresse schon eingetragen, sonst trägst du sie hier ein. Danach fragt EOS das Gerät nach Größe und Leistung.\n\nWird das Gerät nicht gefunden oder antwortet es nicht, ist dort meist „Modbus TCP“ noch ausgeschaltet.",
           "data": {
             "host": "Adresse des Geräts im Heimnetz"
           },
           "data_description": {
             "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers."
+          },
+          "sections": {
+            "advanced": {
+              "name": "Erweitert",
+              "description": "Nur ändern, wenn dein Gerät andere Werte verwendet. Die Vorgabe passt meist.",
+              "data": {
+                "port": "Port",
+                "unit_id": "Modbus-Adresse"
+              },
+              "data_description": {
+                "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
+                "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters."
+              }
+            }
           }
         },
         "reconfigure": {
@@ -4733,8 +4776,8 @@
           "data_description": {
             "grid_source": "Nur einschalten, wenn dieses Gerät den Zähler am Hausanschluss ausliest.",
             "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers.",
-            "port": "Meist 502 bei Modbus TCP. Nur ändern, wenn das Gerät einen anderen nutzt.",
-            "unit_id": "Meist 1. Steht in den Modbus-Einstellungen des Wechselrichters.",
+            "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
+            "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters.",
             "grid_meter_enabled": "An, wenn der Netzzähler am Gerät hängt und kein eigener Netzsensor eingetragen ist.",
             "grid_meter_invert": "Nur einschalten, wenn Bezug und Einspeisung vertauscht angezeigt werden.",
             "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter.",
@@ -4938,7 +4981,7 @@
                 "minimum_soc": "Der Speicher wird nicht weiter entladen.",
                 "mode": "Auswahlliste aus Home Assistant, mit der der Modus des Speichers eingestellt wird. Leer = EOS zeigt den Speicher nur an.",
                 "phases": "Einphasig oder dreiphasig angeschlossen.",
-                "port": "Meist 502 bei Modbus TCP. Nur ändern, wenn das Gerät einen anderen nutzt.",
+                "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
                 "pv_limit": "Regler aus Home Assistant (Zahl), der die Ladeleistung aus der Solaranlage begrenzt.",
                 "read_consumption": "Liest den gesamten Verbrauch am Ausgang der Anlage.",
                 "release_charge_current": "Nötig mit Steuerung; -1 = unbegrenzt.",
@@ -4950,7 +4993,7 @@
                 "soc": "Messwert aus Home Assistant, der zeigt, wie voll der Speicher ist.",
                 "soc_scale": "Prozent (0–100) oder Anteil (0–1), wie der Sensor ihn meldet.",
                 "solar": "Ein Messwert aus Home Assistant mit der aktuellen Leistung der Solaranlage (W oder kW), der sich laufend ändert.",
-                "unit_id": "Meist 1. Steht in den Modbus-Einstellungen des Wechselrichters.",
+                "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters.",
                 "battery_power_sign": "Was ein positiver Wert bedeutet. Kommt der Messwert aus dem Energie-Dashboard, ist das Vorzeichen schon richtig gewählt. Sonst prüfen: Zeigt der Messwert beim Laden eine positive Zahl, dann „lädt“.",
                 "charge_kw": "Steht im Datenblatt. Leer lassen: EOS rechnet mit der halben Größe je Stunde (10 kWh → 5 kW).",
                 "discharge_kw": "Steht im Datenblatt. Leer lassen: EOS rechnet mit der halben Größe je Stunde.",
@@ -5136,7 +5179,7 @@
             "minimum_soc": "Der Speicher wird nicht weiter entladen.",
             "mode": "Auswahlliste aus Home Assistant, mit der der Modus des Speichers eingestellt wird. Leer = EOS zeigt den Speicher nur an.",
             "phases": "Einphasig oder dreiphasig angeschlossen.",
-            "port": "Meist 502 bei Modbus TCP. Nur ändern, wenn das Gerät einen anderen nutzt.",
+            "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
             "pv_limit": "Regler aus Home Assistant (Zahl), der die Ladeleistung aus der Solaranlage begrenzt.",
             "read_consumption": "Liest den gesamten Verbrauch am Ausgang der Anlage.",
             "release_charge_current": "Nötig mit Steuerung; -1 = unbegrenzt.",
@@ -5148,7 +5191,7 @@
             "soc": "Messwert aus Home Assistant, der zeigt, wie voll der Speicher ist.",
             "soc_scale": "Prozent (0–100) oder Anteil (0–1), wie der Sensor ihn meldet.",
             "solar": "Ein Messwert aus Home Assistant mit der aktuellen Leistung der Solaranlage (W oder kW), der sich laufend ändert.",
-            "unit_id": "Meist 1. Steht in den Modbus-Einstellungen des Wechselrichters.",
+            "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters.",
             "battery_power_sign": "Was ein positiver Wert bedeutet. Kommt der Messwert aus dem Energie-Dashboard, ist das Vorzeichen schon richtig gewählt. Sonst prüfen: Zeigt der Messwert beim Laden eine positive Zahl, dann „lädt“.",
             "battery_nominal_voltage": "Damit werden Watt in Ampere umgerechnet, solange keine frisch gemessene Batteriespannung da ist. Meist 48.",
             "charge_target": "Bis zu diesem Wert wird im aktiven Zeitfenster aus dem Netz geladen: Volt oder Prozent, je nach Auswahl darüber. Leer = 55,2 V bzw. 100 %.",
@@ -5303,7 +5346,7 @@
                 "minimum_soc": "Der Speicher wird nicht weiter entladen.",
                 "mode": "Auswahlliste aus Home Assistant, mit der der Modus des Speichers eingestellt wird. Leer = EOS zeigt den Speicher nur an.",
                 "phases": "Einphasig oder dreiphasig angeschlossen.",
-                "port": "Meist 502 bei Modbus TCP. Nur ändern, wenn das Gerät einen anderen nutzt.",
+                "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
                 "pv_limit": "Regler aus Home Assistant (Zahl), der die Ladeleistung aus der Solaranlage begrenzt.",
                 "read_consumption": "Liest den gesamten Verbrauch am Ausgang der Anlage.",
                 "release_charge_current": "Nötig mit Steuerung; -1 = unbegrenzt.",
@@ -5315,7 +5358,7 @@
                 "soc": "Messwert aus Home Assistant, der zeigt, wie voll der Speicher ist.",
                 "soc_scale": "Prozent (0–100) oder Anteil (0–1), wie der Sensor ihn meldet.",
                 "solar": "Ein Messwert aus Home Assistant mit der aktuellen Leistung der Solaranlage (W oder kW), der sich laufend ändert.",
-                "unit_id": "Meist 1. Steht in den Modbus-Einstellungen des Wechselrichters.",
+                "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters.",
                 "battery_power_sign": "Was ein positiver Wert bedeutet. Kommt der Messwert aus dem Energie-Dashboard, ist das Vorzeichen schon richtig gewählt. Sonst prüfen: Zeigt der Messwert beim Laden eine positive Zahl, dann „lädt“.",
                 "charge_kw": "Steht im Datenblatt. Leer lassen: EOS rechnet mit der halben Größe je Stunde (10 kWh → 5 kW).",
                 "discharge_kw": "Steht im Datenblatt. Leer lassen: EOS rechnet mit der halben Größe je Stunde.",
@@ -5468,7 +5511,7 @@
             "minimum_soc": "Der Speicher wird nicht weiter entladen.",
             "mode": "Auswahlliste aus Home Assistant, mit der der Modus des Speichers eingestellt wird. Leer = EOS zeigt den Speicher nur an.",
             "phases": "Einphasig oder dreiphasig angeschlossen.",
-            "port": "Meist 502 bei Modbus TCP. Nur ändern, wenn das Gerät einen anderen nutzt.",
+            "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
             "pv_limit": "Regler aus Home Assistant (Zahl), der die Ladeleistung aus der Solaranlage begrenzt.",
             "read_consumption": "Liest den gesamten Verbrauch am Ausgang der Anlage.",
             "release_charge_current": "Nötig mit Steuerung; -1 = unbegrenzt.",
@@ -5480,7 +5523,7 @@
             "soc": "Messwert aus Home Assistant, der zeigt, wie voll der Speicher ist.",
             "soc_scale": "Prozent (0–100) oder Anteil (0–1), wie der Sensor ihn meldet.",
             "solar": "Ein Messwert aus Home Assistant mit der aktuellen Leistung der Solaranlage (W oder kW), der sich laufend ändert.",
-            "unit_id": "Meist 1. Steht in den Modbus-Einstellungen des Wechselrichters.",
+            "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters.",
             "battery_power_sign": "Was ein positiver Wert bedeutet. Kommt der Messwert aus dem Energie-Dashboard, ist das Vorzeichen schon richtig gewählt. Sonst prüfen: Zeigt der Messwert beim Laden eine positive Zahl, dann „lädt“.",
             "battery_nominal_voltage": "Damit werden Watt in Ampere umgerechnet, solange keine frisch gemessene Batteriespannung da ist. Meist 48.",
             "charge_target": "Bis zu diesem Wert wird im aktiven Zeitfenster aus dem Netz geladen: Volt oder Prozent, je nach Auswahl darüber. Leer = 55,2 V bzw. 100 %.",
@@ -5635,7 +5678,7 @@
                 "minimum_soc": "Der Speicher wird nicht weiter entladen.",
                 "mode": "Auswahlliste aus Home Assistant, mit der der Modus des Speichers eingestellt wird. Leer = EOS zeigt den Speicher nur an.",
                 "phases": "Einphasig oder dreiphasig angeschlossen.",
-                "port": "Meist 502 bei Modbus TCP. Nur ändern, wenn das Gerät einen anderen nutzt.",
+                "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
                 "pv_limit": "Regler aus Home Assistant (Zahl), der die Ladeleistung aus der Solaranlage begrenzt.",
                 "read_consumption": "Liest den gesamten Verbrauch am Ausgang der Anlage.",
                 "release_charge_current": "Nötig mit Steuerung; -1 = unbegrenzt.",
@@ -5647,7 +5690,7 @@
                 "soc": "Messwert aus Home Assistant, der zeigt, wie voll der Speicher ist.",
                 "soc_scale": "Prozent (0–100) oder Anteil (0–1), wie der Sensor ihn meldet.",
                 "solar": "Ein Messwert aus Home Assistant mit der aktuellen Leistung der Solaranlage (W oder kW), der sich laufend ändert.",
-                "unit_id": "Meist 1. Steht in den Modbus-Einstellungen des Wechselrichters.",
+                "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters.",
                 "battery_power_sign": "Was ein positiver Wert bedeutet. Kommt der Messwert aus dem Energie-Dashboard, ist das Vorzeichen schon richtig gewählt. Sonst prüfen: Zeigt der Messwert beim Laden eine positive Zahl, dann „lädt“.",
                 "charge_kw": "Steht im Datenblatt. Leer lassen: EOS rechnet mit der halben Größe je Stunde (10 kWh → 5 kW).",
                 "discharge_kw": "Steht im Datenblatt. Leer lassen: EOS rechnet mit der halben Größe je Stunde.",
@@ -5800,7 +5843,7 @@
             "minimum_soc": "Der Speicher wird nicht weiter entladen.",
             "mode": "Auswahlliste aus Home Assistant, mit der der Modus des Speichers eingestellt wird. Leer = EOS zeigt den Speicher nur an.",
             "phases": "Einphasig oder dreiphasig angeschlossen.",
-            "port": "Meist 502 bei Modbus TCP. Nur ändern, wenn das Gerät einen anderen nutzt.",
+            "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
             "pv_limit": "Regler aus Home Assistant (Zahl), der die Ladeleistung aus der Solaranlage begrenzt.",
             "read_consumption": "Liest den gesamten Verbrauch am Ausgang der Anlage.",
             "release_charge_current": "Nötig mit Steuerung; -1 = unbegrenzt.",
@@ -5812,7 +5855,7 @@
             "soc": "Messwert aus Home Assistant, der zeigt, wie voll der Speicher ist.",
             "soc_scale": "Prozent (0–100) oder Anteil (0–1), wie der Sensor ihn meldet.",
             "solar": "Ein Messwert aus Home Assistant mit der aktuellen Leistung der Solaranlage (W oder kW), der sich laufend ändert.",
-            "unit_id": "Meist 1. Steht in den Modbus-Einstellungen des Wechselrichters.",
+            "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters.",
             "battery_power_sign": "Was ein positiver Wert bedeutet. Kommt der Messwert aus dem Energie-Dashboard, ist das Vorzeichen schon richtig gewählt. Sonst prüfen: Zeigt der Messwert beim Laden eine positive Zahl, dann „lädt“.",
             "battery_nominal_voltage": "Damit werden Watt in Ampere umgerechnet, solange keine frisch gemessene Batteriespannung da ist. Meist 48.",
             "charge_target": "Bis zu diesem Wert wird im aktiven Zeitfenster aus dem Netz geladen: Volt oder Prozent, je nach Auswahl darüber. Leer = 55,2 V bzw. 100 %.",
@@ -5967,7 +6010,7 @@
                 "minimum_soc": "Der Speicher wird nicht weiter entladen.",
                 "mode": "Auswahlliste aus Home Assistant, mit der der Modus des Speichers eingestellt wird. Leer = EOS zeigt den Speicher nur an.",
                 "phases": "Einphasig oder dreiphasig angeschlossen.",
-                "port": "Meist 502 bei Modbus TCP. Nur ändern, wenn das Gerät einen anderen nutzt.",
+                "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
                 "pv_limit": "Regler aus Home Assistant (Zahl), der die Ladeleistung aus der Solaranlage begrenzt.",
                 "read_consumption": "Liest den gesamten Verbrauch am Ausgang der Anlage.",
                 "release_charge_current": "Nötig mit Steuerung; -1 = unbegrenzt.",
@@ -5979,7 +6022,7 @@
                 "soc": "Messwert aus Home Assistant, der zeigt, wie voll der Speicher ist.",
                 "soc_scale": "Prozent (0–100) oder Anteil (0–1), wie der Sensor ihn meldet.",
                 "solar": "Ein Messwert aus Home Assistant mit der aktuellen Leistung der Solaranlage (W oder kW), der sich laufend ändert.",
-                "unit_id": "Meist 1. Steht in den Modbus-Einstellungen des Wechselrichters.",
+                "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters.",
                 "battery_power_sign": "Was ein positiver Wert bedeutet. Kommt der Messwert aus dem Energie-Dashboard, ist das Vorzeichen schon richtig gewählt. Sonst prüfen: Zeigt der Messwert beim Laden eine positive Zahl, dann „lädt“.",
                 "charge_kw": "Steht im Datenblatt. Leer lassen: EOS rechnet mit der halben Größe je Stunde (10 kWh → 5 kW).",
                 "discharge_kw": "Steht im Datenblatt. Leer lassen: EOS rechnet mit der halben Größe je Stunde.",
@@ -6132,7 +6175,7 @@
             "minimum_soc": "Der Speicher wird nicht weiter entladen.",
             "mode": "Auswahlliste aus Home Assistant, mit der der Modus des Speichers eingestellt wird. Leer = EOS zeigt den Speicher nur an.",
             "phases": "Einphasig oder dreiphasig angeschlossen.",
-            "port": "Meist 502 bei Modbus TCP. Nur ändern, wenn das Gerät einen anderen nutzt.",
+            "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
             "pv_limit": "Regler aus Home Assistant (Zahl), der die Ladeleistung aus der Solaranlage begrenzt.",
             "read_consumption": "Liest den gesamten Verbrauch am Ausgang der Anlage.",
             "release_charge_current": "Nötig mit Steuerung; -1 = unbegrenzt.",
@@ -6144,7 +6187,7 @@
             "soc": "Messwert aus Home Assistant, der zeigt, wie voll der Speicher ist.",
             "soc_scale": "Prozent (0–100) oder Anteil (0–1), wie der Sensor ihn meldet.",
             "solar": "Ein Messwert aus Home Assistant mit der aktuellen Leistung der Solaranlage (W oder kW), der sich laufend ändert.",
-            "unit_id": "Meist 1. Steht in den Modbus-Einstellungen des Wechselrichters.",
+            "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters.",
             "battery_power_sign": "Was ein positiver Wert bedeutet. Kommt der Messwert aus dem Energie-Dashboard, ist das Vorzeichen schon richtig gewählt. Sonst prüfen: Zeigt der Messwert beim Laden eine positive Zahl, dann „lädt“.",
             "battery_nominal_voltage": "Damit werden Watt in Ampere umgerechnet, solange keine frisch gemessene Batteriespannung da ist. Meist 48.",
             "charge_target": "Bis zu diesem Wert wird im aktiven Zeitfenster aus dem Netz geladen: Volt oder Prozent, je nach Auswahl darüber. Leer = 55,2 V bzw. 100 %.",
@@ -6299,7 +6342,7 @@
                 "minimum_soc": "Der Speicher wird nicht weiter entladen.",
                 "mode": "Auswahlliste aus Home Assistant, mit der der Modus des Speichers eingestellt wird. Leer = EOS zeigt den Speicher nur an.",
                 "phases": "Einphasig oder dreiphasig angeschlossen.",
-                "port": "Meist 502 bei Modbus TCP. Nur ändern, wenn das Gerät einen anderen nutzt.",
+                "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
                 "pv_limit": "Regler aus Home Assistant (Zahl), der die Ladeleistung aus der Solaranlage begrenzt.",
                 "read_consumption": "Liest den gesamten Verbrauch am Ausgang der Anlage.",
                 "release_charge_current": "Nötig mit Steuerung; -1 = unbegrenzt.",
@@ -6311,7 +6354,7 @@
                 "soc": "Messwert aus Home Assistant, der zeigt, wie voll der Speicher ist.",
                 "soc_scale": "Prozent (0–100) oder Anteil (0–1), wie der Sensor ihn meldet.",
                 "solar": "Ein Messwert aus Home Assistant mit der aktuellen Leistung der Solaranlage (W oder kW), der sich laufend ändert.",
-                "unit_id": "Meist 1. Steht in den Modbus-Einstellungen des Wechselrichters.",
+                "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters.",
                 "battery_power_sign": "Was ein positiver Wert bedeutet. Kommt der Messwert aus dem Energie-Dashboard, ist das Vorzeichen schon richtig gewählt. Sonst prüfen: Zeigt der Messwert beim Laden eine positive Zahl, dann „lädt“.",
                 "charge_kw": "Steht im Datenblatt. Leer lassen: EOS rechnet mit der halben Größe je Stunde (10 kWh → 5 kW).",
                 "discharge_kw": "Steht im Datenblatt. Leer lassen: EOS rechnet mit der halben Größe je Stunde.",
@@ -6464,7 +6507,7 @@
             "minimum_soc": "Der Speicher wird nicht weiter entladen.",
             "mode": "Auswahlliste aus Home Assistant, mit der der Modus des Speichers eingestellt wird. Leer = EOS zeigt den Speicher nur an.",
             "phases": "Einphasig oder dreiphasig angeschlossen.",
-            "port": "Meist 502 bei Modbus TCP. Nur ändern, wenn das Gerät einen anderen nutzt.",
+            "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
             "pv_limit": "Regler aus Home Assistant (Zahl), der die Ladeleistung aus der Solaranlage begrenzt.",
             "read_consumption": "Liest den gesamten Verbrauch am Ausgang der Anlage.",
             "release_charge_current": "Nötig mit Steuerung; -1 = unbegrenzt.",
@@ -6476,7 +6519,7 @@
             "soc": "Messwert aus Home Assistant, der zeigt, wie voll der Speicher ist.",
             "soc_scale": "Prozent (0–100) oder Anteil (0–1), wie der Sensor ihn meldet.",
             "solar": "Ein Messwert aus Home Assistant mit der aktuellen Leistung der Solaranlage (W oder kW), der sich laufend ändert.",
-            "unit_id": "Meist 1. Steht in den Modbus-Einstellungen des Wechselrichters.",
+            "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters.",
             "battery_power_sign": "Was ein positiver Wert bedeutet. Kommt der Messwert aus dem Energie-Dashboard, ist das Vorzeichen schon richtig gewählt. Sonst prüfen: Zeigt der Messwert beim Laden eine positive Zahl, dann „lädt“.",
             "battery_nominal_voltage": "Damit werden Watt in Ampere umgerechnet, solange keine frisch gemessene Batteriespannung da ist. Meist 48.",
             "charge_target": "Bis zu diesem Wert wird im aktiven Zeitfenster aus dem Netz geladen: Volt oder Prozent, je nach Auswahl darüber. Leer = 55,2 V bzw. 100 %.",
@@ -6631,7 +6674,7 @@
                 "minimum_soc": "Der Speicher wird nicht weiter entladen.",
                 "mode": "Auswahlliste aus Home Assistant, mit der der Modus des Speichers eingestellt wird. Leer = EOS zeigt den Speicher nur an.",
                 "phases": "Einphasig oder dreiphasig angeschlossen.",
-                "port": "Meist 502 bei Modbus TCP. Nur ändern, wenn das Gerät einen anderen nutzt.",
+                "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
                 "pv_limit": "Regler aus Home Assistant (Zahl), der die Ladeleistung aus der Solaranlage begrenzt.",
                 "read_consumption": "Liest den gesamten Verbrauch am Ausgang der Anlage.",
                 "release_charge_current": "Nötig mit Steuerung; -1 = unbegrenzt.",
@@ -6643,7 +6686,7 @@
                 "soc": "Messwert aus Home Assistant, der zeigt, wie voll der Speicher ist.",
                 "soc_scale": "Prozent (0–100) oder Anteil (0–1), wie der Sensor ihn meldet.",
                 "solar": "Ein Messwert aus Home Assistant mit der aktuellen Leistung der Solaranlage (W oder kW), der sich laufend ändert.",
-                "unit_id": "Meist 1. Steht in den Modbus-Einstellungen des Wechselrichters.",
+                "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters.",
                 "battery_power_sign": "Was ein positiver Wert bedeutet. Kommt der Messwert aus dem Energie-Dashboard, ist das Vorzeichen schon richtig gewählt. Sonst prüfen: Zeigt der Messwert beim Laden eine positive Zahl, dann „lädt“.",
                 "charge_kw": "Steht im Datenblatt. Leer lassen: EOS rechnet mit der halben Größe je Stunde (10 kWh → 5 kW).",
                 "discharge_kw": "Steht im Datenblatt. Leer lassen: EOS rechnet mit der halben Größe je Stunde.",
@@ -6677,7 +6720,7 @@
         },
         "mode_map": {
           "title": "Speicher: Was heißt was?",
-          "description": "Dein Speicher hat die Auswahl {entity}. Welcher Eintrag bedeutet was? Was du leer lässt, nutzt EOS nicht.",
+          "description": "Dein Speicher hat die Auswahl {entity}. Welcher Eintrag bedeutet was? „Normal“ und „EOS gibt Grenzen vor“ sind nötig; was du sonst leer lässt, nutzt EOS nicht.",
           "data": {
             "auto": "Normal (Speicher regelt selbst)",
             "limits": "EOS gibt Grenzen vor",
@@ -6686,7 +6729,7 @@
             "grid_discharge": "Ins Netz entladen"
           },
           "data_description": {
-            "auto": "Ohne „Normal“ und „Grenzen“ kann EOS den Speicher nicht steuern und zeigt ihn nur an."
+            "auto": "„Normal“ und „EOS gibt Grenzen vor“ sind zum Steuern nötig; beide dürfen derselbe Eintrag sein, wenn die Grenzen auch im Normalbetrieb gelten. EOS setzt sie dann beim Abschalten auf den größten Wert der Regler."
           }
         },
         "topology": {
@@ -6845,7 +6888,7 @@
             "minimum_soc": "Der Speicher wird nicht weiter entladen.",
             "mode": "Auswahlliste aus Home Assistant, mit der der Modus des Speichers eingestellt wird. Leer = EOS zeigt den Speicher nur an.",
             "phases": "Einphasig oder dreiphasig angeschlossen.",
-            "port": "Meist 502 bei Modbus TCP. Nur ändern, wenn das Gerät einen anderen nutzt.",
+            "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
             "pv_limit": "Regler aus Home Assistant (Zahl), der die Ladeleistung aus der Solaranlage begrenzt.",
             "read_consumption": "Liest den gesamten Verbrauch am Ausgang der Anlage.",
             "release_charge_current": "Nötig mit Steuerung; -1 = unbegrenzt.",
@@ -6857,7 +6900,7 @@
             "soc": "Messwert aus Home Assistant, der zeigt, wie voll der Speicher ist.",
             "soc_scale": "Prozent (0–100) oder Anteil (0–1), wie der Sensor ihn meldet.",
             "solar": "Ein Messwert aus Home Assistant mit der aktuellen Leistung der Solaranlage (W oder kW), der sich laufend ändert.",
-            "unit_id": "Meist 1. Steht in den Modbus-Einstellungen des Wechselrichters.",
+            "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters.",
             "battery_nominal_voltage": "Damit werden Watt in Ampere umgerechnet, solange keine frisch gemessene Batteriespannung da ist. Meist 48.",
             "charge_target": "Bis zu diesem Wert wird im aktiven Zeitfenster aus dem Netz geladen: Volt oder Prozent, je nach Auswahl darüber. Leer = 55,2 V bzw. 100 %.",
             "export_work_mode": "Option, die gesetzt wird, wenn EOS gezielt ins Netz entlädt (z. B. Selling first). Nur wirksam, wenn das Entladen ins Netz erlaubt ist.",
@@ -7011,7 +7054,7 @@
                 "minimum_soc": "Der Speicher wird nicht weiter entladen.",
                 "mode": "Auswahlliste aus Home Assistant, mit der der Modus des Speichers eingestellt wird. Leer = EOS zeigt den Speicher nur an.",
                 "phases": "Einphasig oder dreiphasig angeschlossen.",
-                "port": "Meist 502 bei Modbus TCP. Nur ändern, wenn das Gerät einen anderen nutzt.",
+                "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
                 "pv_limit": "Regler aus Home Assistant (Zahl), der die Ladeleistung aus der Solaranlage begrenzt.",
                 "read_consumption": "Liest den gesamten Verbrauch am Ausgang der Anlage.",
                 "release_charge_current": "Nötig mit Steuerung; -1 = unbegrenzt.",
@@ -7023,7 +7066,7 @@
                 "soc": "Messwert aus Home Assistant, der zeigt, wie voll der Speicher ist.",
                 "soc_scale": "Prozent (0–100) oder Anteil (0–1), wie der Sensor ihn meldet.",
                 "solar": "Ein Messwert aus Home Assistant mit der aktuellen Leistung der Solaranlage (W oder kW), der sich laufend ändert.",
-                "unit_id": "Meist 1. Steht in den Modbus-Einstellungen des Wechselrichters.",
+                "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters.",
                 "battery_power_sign": "Was ein positiver Wert bedeutet. Kommt der Messwert aus dem Energie-Dashboard, ist das Vorzeichen schon richtig gewählt. Sonst prüfen: Zeigt der Messwert beim Laden eine positive Zahl, dann „lädt“.",
                 "charge_kw": "Steht im Datenblatt. Leer lassen: EOS rechnet mit der halben Größe je Stunde (10 kWh → 5 kW).",
                 "discharge_kw": "Steht im Datenblatt. Leer lassen: EOS rechnet mit der halben Größe je Stunde.",
@@ -7087,6 +7130,7 @@
         "pick_binary_sensor": "Bitte einen Ein/Aus-Sensor wählen.",
         "pick_select_sensor": "Bitte einen Sensor oder eine Auswahlliste wählen.",
         "status_or_plug": "Bitte den Status der Wallbox oder darunter „Stecker verbunden“ wählen. Eins von beiden ist nötig, damit EOS weiß, wann ein Auto angesteckt ist.",
+        "phases_or_no_switching": "Ohne Phasen-Entität bitte „Phasenumschaltung nutzen“ ausschalten. Die Wallbox lädt dann dreiphasig, bei einem einphasigen Fahrzeug einphasig.",
         "pick_number_select_sensor": "Bitte einen Sensor, einen Regler mit einer Zahl oder eine Auswahlliste wählen.",
         "pick_entity": "Bitte einen passenden Messwert oder Schalter aus Home Assistant wählen.",
         "enter_number": "Bitte eine Zahl eingeben.",
@@ -7100,7 +7144,10 @@
         "device_unreachable": "Unter dieser Adresse antwortet das Gerät nicht. Stimmt die Adresse, und ist Modbus TCP am Gerät eingeschaltet? Ist es nur gerade aus, sende die Seite noch einmal ab.",
         "address_in_use": "Dieses Gerät ist schon eingerichtet. Sind es wirklich zwei Geräte unter dieser Adresse, sende die Seite noch einmal ab und gib ihnen später verschiedene Ports oder Modbus-Adressen.",
         "address_duplicate": "Ein anderes Gerät ist schon mit dieser Adresse, diesem Port und dieser Modbus-Adresse eingerichtet. Ändere eine der Angaben.",
-        "device_configured": "Das gefundene Gerät ist schon eingerichtet. Du findest es auf der Integrationsseite. Willst du ein weiteres hinzufügen, trage seine Adresse ein."
+        "device_configured": "Das gefundene Gerät ist schon eingerichtet. Du findest es auf der Integrationsseite. Willst du ein weiteres hinzufügen, trage seine Adresse ein.",
+        "limit_unit_missing": "Diese Entität hat keine Einheit W oder kW. In Home Assistant bei der Entität oder dem Helfer die Einheit (unit_of_measurement) eintragen.",
+        "limit_range_unsuitable": "Diese Entität passt nicht als Grenze: Der kleinste Wert darf höchstens 100 W sein, der größte muss darüber liegen.",
+        "mode_needed": "Ohne diesen Eintrag kann EOS den Speicher nicht steuern. Kennt dein Speicher dafür nur eine Auswahl, bei „Normal“ und „EOS gibt Grenzen vor“ dieselbe wählen. Soll EOS nicht steuern, bei der Steuerung „Nur anzeigen“ wählen."
       },
       "abort": {
         "invalid_plugin": "Dieses Plugin gibt es nicht.",
@@ -7162,8 +7209,8 @@
           "data_description": {
             "grid_source": "Nur einschalten, wenn dieses Gerät den Zähler am Hausanschluss ausliest.",
             "host": "IP-Adresse oder Name im Netz, ohne http:// und ohne Port.",
-            "port": "Meist 502 bei Modbus TCP. Nur ändern, wenn das Gerät einen anderen nutzt.",
-            "unit_id": "Meist 1. Steht in den Modbus-Einstellungen des Wechselrichters.",
+            "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
+            "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters.",
             "grid_meter_enabled": "An, wenn der Netzzähler am Gerät hängt und kein eigener Netzsensor eingetragen ist.",
             "grid_meter_invert": "Nur einschalten, wenn Bezug und Einspeisung vertauscht angezeigt werden.",
             "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter.",
@@ -7199,9 +7246,9 @@
                 "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter.",
                 "host": "IP-Adresse oder Name im Netz, ohne http:// und ohne Port.",
                 "inverter_ac": "Ein Messwert aus Home Assistant, der sich laufend ändert (W oder kW, positiv beim Abgeben) – nicht die Nennleistung vom Typenschild. Hast du keinen, lass das Feld leer.",
-                "port": "Meist 502 bei Modbus TCP. Nur ändern, wenn das Gerät einen anderen nutzt.",
+                "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
                 "solar": "Ein Messwert aus Home Assistant mit der aktuellen Leistung der Solaranlage (W oder kW), der sich laufend ändert.",
-                "unit_id": "Meist 1. Steht in den Modbus-Einstellungen des Wechselrichters."
+                "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters."
               }
             }
           }
@@ -7250,7 +7297,8 @@
         "capacity_missing": "Bitte die Größe in kWh eintragen. Sie steht im Datenblatt oder in der App des Herstellers.",
         "inverter_has_storage": "Dieser Wechselrichter hat einen Akku. Lege ihn stattdessen über „Speicher hinzufügen“ an, sonst plant EOS den Akku nicht ein. Willst du nur die PV-Werte, sende die Seite noch einmal ab.",
         "device_unreachable": "Unter dieser Adresse antwortet das Gerät nicht. Stimmt die Adresse, und ist Modbus TCP am Gerät eingeschaltet? Ist es nur gerade aus, sende die Seite noch einmal ab.",
-        "address_duplicate": "Ein anderes Gerät ist schon mit dieser Adresse, diesem Port und dieser Modbus-Adresse eingerichtet. Ändere eine der Angaben."
+        "address_duplicate": "Ein anderes Gerät ist schon mit dieser Adresse, diesem Port und dieser Modbus-Adresse eingerichtet. Ändere eine der Angaben.",
+        "phases_or_no_switching": "Ohne Phasen-Entität bitte „Phasenumschaltung nutzen“ ausschalten. Die Wallbox lädt dann dreiphasig, bei einem einphasigen Fahrzeug einphasig."
       },
       "abort": {
         "invalid_plugin": "Dieses Plugin gibt es nicht.",
@@ -7352,7 +7400,7 @@
             "plugged": "Ein/Aus-Sensor, der meldet, ob das Auto angesteckt ist.",
             "enable": "Schalter aus Home Assistant, der das Laden an- und ausschaltet. Leer = EOS zeigt die Wallbox nur an.",
             "current": "Bei einer Wallbox über Home Assistant der Regler, der den Strom einstellt (nur zum Steuern); bei einer Steckdose der fest eingestellte Strom.",
-            "phases": "Mit wie vielen Phasen geladen wird, oder der Regler aus Home Assistant, der sie einstellt.",
+            "phases": "Mit wie vielen Phasen geladen wird, oder der Regler aus Home Assistant, der sie einstellt. Leer ohne Phasenumschaltung: dreiphasig.",
             "phase_feedback": "Meldet, mit wie vielen Phasen gerade geladen wird. Nötig bei Phasen-Helfern.",
             "phase_switching": "An, wenn die Wallbox zwischen einer und drei Phasen umschalten kann.",
             "soc": "Sensor der Wallbox mit dem Ladestand in %.",
@@ -7364,7 +7412,7 @@
             "bind_address": "IP-Adresse, unter der die Wallbox Home Assistant erreicht.",
             "port": "Ein eigener Port je Wallbox, z. B. 9000.",
             "charge_point_id": "Wie in der Wallbox eingetragen; auch der Benutzername der Anmeldung.",
-            "password": "Mindestens 16 Zeichen. Beim Bearbeiten leer lassen, um das gespeicherte Passwort zu behalten; für eine Umgebungsvariable stattdessen deren Namen ändern.",
+            "password": "Mindestens 16 Zeichen. Leer lassen, um das gespeicherte oder zuletzt gültig eingegebene Passwort zu behalten; für eine Umgebungsvariable stattdessen deren Namen ändern.",
             "connector": "Meist 1.",
             "max_current": "Was die Wallbox je Phase höchstens liefern darf.",
             "id_tag": "Wird beim Start aus der Ferne an die Wallbox gesendet.",
@@ -7418,11 +7466,11 @@
                 "id_tag": "Wird beim Start aus der Ferne an die Wallbox gesendet.",
                 "max_current": "Was die Wallbox je Phase höchstens liefern darf.",
                 "nominal_voltage": "Spannung je Phase, meist 230 V.",
-                "password": "Mindestens 16 Zeichen. Beim Bearbeiten leer lassen, um das gespeicherte Passwort zu behalten; für eine Umgebungsvariable stattdessen deren Namen ändern.",
+                "password": "Mindestens 16 Zeichen. Leer lassen, um das gespeicherte oder zuletzt gültig eingegebene Passwort zu behalten; für eine Umgebungsvariable stattdessen deren Namen ändern.",
                 "password_env": "Name einer Umgebungsvariablen von Home Assistant, die das Passwort enthält.",
                 "phase_feedback": "Meldet, mit wie vielen Phasen gerade geladen wird. Nötig bei Phasen-Helfern.",
                 "phase_switching": "An, wenn die Wallbox zwischen einer und drei Phasen umschalten kann.",
-                "phases": "Mit wie vielen Phasen geladen wird, oder der Regler aus Home Assistant, der sie einstellt.",
+                "phases": "Mit wie vielen Phasen geladen wird, oder der Regler aus Home Assistant, der sie einstellt. Leer ohne Phasenumschaltung: dreiphasig.",
                 "plugged": "Ein/Aus-Sensor, der meldet, ob das Auto angesteckt ist.",
                 "port": "Ein eigener Port je Wallbox, z. B. 9000.",
                 "power": "Sensor mit der aktuellen Ladeleistung (W oder kW).",
@@ -7536,7 +7584,8 @@
         "capacity_missing": "Bitte die Größe in kWh eintragen. Sie steht im Datenblatt oder in der App des Herstellers.",
         "device_unreachable": "Unter dieser Adresse antwortet das Gerät nicht. Stimmt die Adresse, und ist Modbus TCP am Gerät eingeschaltet? Ist es nur gerade aus, sende die Seite noch einmal ab.",
         "wallbox_shared": "Diese Wallbox ist schon bei „{other}“ eingetragen. Jede Wallbox gehört nur zu einem E-Auto. Ändere die Felder oder wähle unten, wie es weitergehen soll.",
-        "wallbox_shared_advanced": "Ein Wert unter „Erweitert“ gehört schon zur Wallbox von „{other}“. Jede Wallbox gehört nur zu einem E-Auto. Ändere ihn dort oder wähle unten, wie es weitergehen soll."
+        "wallbox_shared_advanced": "Ein Wert unter „Erweitert“ gehört schon zur Wallbox von „{other}“. Jede Wallbox gehört nur zu einem E-Auto. Ändere ihn dort oder wähle unten, wie es weitergehen soll.",
+        "phases_or_no_switching": "Ohne Phasen-Entität bitte „Phasenumschaltung nutzen“ ausschalten. Die Wallbox lädt dann dreiphasig, bei einem einphasigen Fahrzeug einphasig."
       },
       "abort": {
         "invalid_plugin": "Dieses Plugin gibt es nicht.",

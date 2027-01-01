@@ -214,7 +214,7 @@ class EOS:
                 return self.prices(query)
             if path == '/v1/measurement/keys':
                 return []
-            if path == '/v1/measurement/value':
+            if path == '/v1/measurement/dataframe':
                 return {}
             if path == '/openapi.json':
                 return json.loads(OPENAPI.read_text(encoding='utf-8'))
