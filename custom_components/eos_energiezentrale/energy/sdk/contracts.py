@@ -31,6 +31,10 @@ class BatteryCommand:
     #: False while the feed-in price is negative: the plant must not feed into the grid (a plugin whose
     #: ``features.export_control`` is True stops PV export too). The core never sends False otherwise.
     export_allowed: bool = True
+    #: Grid power (W, import positive) a storage that regulates the grid connection itself may hold as a fixed
+    #: setpoint; the power limits of the command still apply. Only a ``grid_charge`` carries one so far: the
+    #: import all loads may use together. None: the plugin decides, always so in a group of storages.
+    grid_target_w: float | None = None
 
 
 @dataclass(frozen=True)
@@ -160,6 +164,14 @@ class WallboxReading:
     measurements: Mapping[str, Measurement] = field(default_factory=dict)
     max_phases: int | None = None
     nominal_voltage: float | None = None
+    # The device cannot draw power now (its supply is confirmed off), even if ``watts`` is
+    # missing. Only for consumption and display: control still sees a missing reading.
+    switched_off: bool = False
+
+    @property
+    def consumption_w(self):
+        """Power for consumption, display and history; never a basis for control."""
+        return 0. if self.watts is None and self.switched_off else self.watts
 
     @property
     def max_power_w(self):

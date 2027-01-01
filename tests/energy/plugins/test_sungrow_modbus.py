@@ -82,6 +82,37 @@ def sent(server, driver, command):
     return list(server.writes)
 
 
+# Seen on an inverter of another maker: the battery power comes down by 8 W/s.
+@pytest.mark.parametrize('slow,start', [(8, 5000), (-8, -5000)], ids=['charge', 'discharge'])
+def test_a_battery_that_comes_down_slowly_follows_the_limit(slow, start):
+    with controlled(solar=0) as (driver, server, advance):
+        command = BatteryCommand('limits', 1000, 1000)
+        server.forced = start
+        driver.apply(command, {})
+        for _ in range(70):
+            server.forced = start - slow * server.now
+            if abs(server.forced) <= 1000:
+                break
+            advance(10)
+            driver.apply(command, {})
+        assert abs(server.forced) <= 1000
+
+
+@pytest.mark.parametrize('step', [-5, 0, 1])
+def test_a_battery_that_hardly_comes_down_ignores_the_limit(step):
+    with controlled(solar=0) as (driver, server, advance):
+        command = BatteryCommand('limits', 1000, 1000)
+        server.forced = 5000
+        driver.apply(command, {})
+        with pytest.raises(ModbusError) as failure:
+            for _ in range(40):
+                # Up and down by more than it falls.
+                server.forced = 5000 - step * server.now + (200 if server.now % 20 else -200)
+                advance(10)
+                driver.apply(command, {})
+        assert failure.value.reason == 'readback_mismatch' and server.now <= 200
+
+
 # Reading
 
 def test_a_hybrid_inverter_reports_battery_pv_grid_ac_and_house():
