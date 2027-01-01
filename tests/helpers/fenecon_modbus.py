@@ -53,6 +53,8 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.errors, self.empty = {}, {}
         # Register -> number or words reported instead.
         self.reported = {}
+        # Least AC power possible at present, told in 702; None: as much as the battery takes.
+        self.lowest = state.get('lowest')
         self.charged = self.discharged = self.withheld = 0
         self.balance()
 
@@ -102,7 +104,7 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         if self.app:
             names[500], numbers[522] = self.storage, self.state
             floats.update({604: floats[303] - self.second, 616: self.capacity, 618: self.rated,
-                           702: -self.takes, 704: floats[339] + self.gives})
+                           702: -self.takes if self.lowest is None else self.lowest, 704: floats[339] + self.gives})
         table = {}
         for start, name in names.items():
             table.update(enumerate(struct.unpack('>16H', name.encode().ljust(32, b'\0')), start))

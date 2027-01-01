@@ -24,6 +24,7 @@ from custom_components.eos_energiezentrale.energy.sdk.failures import (
 from helpers.common import NOW, temporary_project_directory
 from helpers.controller import ControllerCase
 from helpers.fenecon_modbus import FIXED, LOWER, NAN, POWERS, UNSET, UPPER, fenecon
+from helpers.storage_group import storage_group
 
 FREE, HOLD = BatteryCommand('limits', 5000, 5000), BatteryCommand('block_discharge', 5000, 0)
 REST = BatteryCommand('limits', 0, 0)
@@ -94,9 +95,11 @@ class Site:
 
 
 @contextmanager
-def controlled(state=None, **options):
+def controlled(state=None, settled=True, **options):
+    """``settled``: no longer the first command after a start, which lifts what may be left from before."""
     with fenecon(state, **{'remote_control': True, 'grid_charge_supported': True, **options}) as (driver, server):
         site = Site(driver, server)
+        driver.settled = settled
         with patch.object(plugin, 'monotonic', side_effect=lambda: site.now), \
                 patch.object(modbus_device, 'monotonic', side_effect=lambda: site.now):
             yield site
@@ -481,8 +484,8 @@ def test_a_battery_that_takes_less_does_not_cost_pv(state, withheld):
         assert site.driver.grid_charge_available
 
 
-def test_a_charge_without_effect_is_tried_again_and_then_given_up():
-    with controlled({**NIGHT, 'takes': 0}) as site:
+def test_a_charge_without_effect_is_tried_again_and_then_given_up_for_hours():
+    with controlled({**NIGHT, 'takes': 0, 'lowest': -5000}) as site:
         assert site.run(CHARGE, plugin.START_S + 5) == 0
         assert site.run(CHARGE, 60) == 12 and site.server.battery == 0
         assert not site.driver.grid_charge_available
@@ -493,9 +496,9 @@ def test_a_charge_without_effect_is_tried_again_and_then_given_up():
         assert site.driver.failures == 0 and site.server.battery == -3000
         site.set(takes=0)
         site.run(CHARGE, 2 * (plugin.START_S + plugin.RETRY_S))
-        assert site.driver.grid_charge
+        assert site.driver.failures == 2
         site.run(CHARGE, 2 * (plugin.START_S + plugin.RETRY_S))
-        assert not site.driver.grid_charge
+        assert site.driver.failures == 3 and not site.driver.grid_charge_available
 
 
 def test_a_full_battery_is_no_failed_charge():
@@ -683,6 +686,28 @@ def test_without_the_app_for_write_access_nothing_is_sent(state, answer):
             site.driver.apply(HOLD, {})
         assert failure.value.reason == 'write_access_missing' and site.driver.limits_held is False
         assert 16 not in {function for function, *_ in site.server.requests}
+
+
+def test_a_connection_that_fails_is_no_missing_app():
+    with controlled() as site:
+        site.server.errors[500] = 'lost'
+        for _ in range(0, plugin.DOUBT_S + 10, 5):
+            with pytest.raises(ModbusError) as failure:
+                site.driver.apply(HOLD, {})
+            assert failure.value.reason == 'connection_closed'
+            site.advance(5)
+
+
+def test_the_time_limit_counts_from_a_write_whose_answer_was_lost():
+    with controlled(NIGHT) as site:
+        site.run(HOLD, 40)
+        site.server.errors[UPPER] = 'landed'
+        with pytest.raises(OSError):
+            site.driver.release({})
+        site.server.errors.clear()
+        site.server.writes.clear()
+        site.run_looks(plugin.OVER_S - 5)
+        assert not site.server.writes and site.driver.limits_held is True
 
 
 @pytest.mark.parametrize('register', [302, 500, 604])
@@ -1504,7 +1529,7 @@ def test_what_the_battery_gave_is_forgotten_once_it_was_free():
 
 
 def test_a_release_forgets_that_the_battery_did_not_charge():
-    with controlled({**NIGHT, 'takes': 0}) as site:
+    with controlled({**NIGHT, 'takes': 0, 'lowest': -5000}) as site:
         assert site.run(CHARGE, plugin.START_S - 10) == 0
         site.driver.release({})
         site.advance(20)
@@ -1565,7 +1590,10 @@ def test_control_goes_on_releasing_after_a_restart_until_the_limits_are_gone():
             return json.loads((directory / 'held_limits.json').read_text(encoding='utf-8'))
         with patch.object(plugin, 'monotonic', side_effect=lambda: clock[0]):
             app = started()
-            app.config.battery.apply(HOLD, {})
+            # The first command lifts what may be left from before.
+            for battery in (2000, 0):
+                app.config.battery.apply(HOLD, {})
+                assert server.battery == battery
             app.config.battery.close()
             app = started()
             key = app.config.battery.device_key
@@ -1584,3 +1612,166 @@ def test_control_goes_on_releasing_after_a_restart_until_the_limits_are_gone():
                 assert held() == ({'devices': []} if gone else kept)
                 clock[0] += plugin.OVER_S
             app.config.battery.close()
+
+
+# Groups of storages, a vehicle, parts that fail for a while, and limits without a mark
+
+class Shown:
+    """A FEMS as a group of storages expects it: battery power with charging positive."""
+
+    def __init__(self, server):
+        object.__setattr__(self, 'server', server)
+
+    def __getattr__(self, name):
+        return getattr(self.server, name)
+
+    def __setattr__(self, name, value):
+        setattr(self.server, name, value)
+
+    @property
+    def battery(self):
+        return -self.server.battery
+
+
+@contextmanager
+def group(directory, count=2, **options):
+    """Storages in the real controller."""
+    @contextmanager
+    def emulator(**state):
+        with fenecon(state) as (driver, server):
+            yield driver, Shown(server)
+    with storage_group(directory, emulator, plugin, count, **{**POWERS, **options}) as site:
+        yield site
+
+
+@pytest.mark.parametrize('load', [
+    lambda cycle: (250, 0), lambda cycle: (1100, 0), lambda cycle: (250 + 20 * cycle, 0),
+    lambda cycle: (300, 1100), lambda cycle: (300, 500), lambda cycle: (500, 6000),
+    lambda cycle: (500, 500 + 20 * cycle)])
+def test_two_equal_storages_leave_no_more_to_the_grid_than_without_control(tmp_path, load):
+    with group(tmp_path) as site:
+        site.app.set_armed(True)
+        grid = [site.step(*load(cycle)) for cycle in range(240)]
+        assert site.app.armed and max(map(abs, grid[4:])) <= 1
+        assert not any(server.withheld for server in site.servers)
+
+
+def test_a_change_of_direction_costs_a_group_at_most_one_cycle(tmp_path):
+    with group(tmp_path) as site:
+        site.app.set_armed(True)
+        grid = [site.step((300, 2500)[cycle // 5 % 2], 1500) for cycle in range(100)]
+        assert site.app.armed
+        assert not any(abs(power) > 1 for cycle, power in enumerate(grid) if cycle > 4 and cycle % 5)
+
+
+@pytest.mark.parametrize('storages', [1, 2])
+@pytest.mark.parametrize('unsteady', [0, 1])
+def test_a_car_that_the_battery_supports_goes_on_charging(tmp_path, unsteady, storages):
+    with group(tmp_path, storages) as site:
+        site.site.settings(pv=True, phase_auto=False, battery_pv_start=True, battery_pv_support=True,
+                           battery_pv_min_soc=30, battery_pv_wait_s=20)
+        site.app.set_armed(True)
+        car = []
+        for cycle in range(240):
+            site.step(300 + unsteady * 30 * (cycle % 7), 1100 + unsteady * 40 * (cycle % 5))
+            car.append(site.car)
+        assert car[6:] == [1380] * 234
+
+
+@pytest.mark.parametrize('failing', [
+    {'app': False}, {'storage': ''}, {'state': UNSET}, {'errors': {500: 2}}, {'errors': {500: 4}},
+    {'errors': {302: 4}}, {'errors': {604: 4}},
+    *({'reported': {register: NAN}} for register in (303, 339, 415, 604, 618, 704)),
+    # The battery is not connected for the moment: its power is told wrong.
+    {'reported': {415: 2000.}}])
+def test_a_part_that_fails_for_a_while_pauses_the_control(failing):
+    with controlled(NIGHT) as site:
+        site.run(HOLD, 60)
+        former = {key: getattr(site.server, key) for key in failing}
+        site.set(**failing)
+        failure = None
+        for _ in range(0, 60, 5):
+            try:
+                site.driver.apply(HOLD, {})
+            except OSError as error:
+                assert brief_device_failure(error) or pauses_control(error)
+                failure = error
+            site.advance(5)
+        # The rated power is known from before.
+        assert pauses_control(failure) if 618 not in failing.get('reported', ()) else failure is None
+        site.set(**former)
+        site.run(HOLD, 30)
+        assert site.server.battery == 0
+
+
+def test_a_fems_that_is_only_read_and_refuses_that_for_a_while_pauses_the_control_of_others():
+    with fenecon() as (driver, server):
+        driver.read({}, NOW)
+        server.errors[302] = 4
+        with pytest.raises(DeviceReadError) as failure:
+            driver.read({}, NOW)
+        assert pauses_control(failure.value)
+        server.errors[302] = 'lost'
+        with pytest.raises(ModbusError) as failure:
+            driver.read({}, NOW)
+        assert failure.value.reason == 'connection_closed'
+
+
+@pytest.mark.parametrize('former,command,battery,timeout', [
+    # A charge from the grid, a stop while PV produced, and a limited discharge; also if the FEMS never ends them.
+    ({UPPER: -3000}, BatteryCommand('limits', 1000, 5000), 2000, 60),
+    ({UPPER: -3000}, BatteryCommand('limits', 1000, 5000), 2000, 0),
+    ({LOWER: 4000}, HOLD, 0, 60), ({LOWER: 4000}, HOLD, 0, 0),
+    ({UPPER: 500, LOWER: 500}, BatteryCommand('limits', 5000, 1000), 1000, 60)])
+def test_limits_of_unknown_origin_are_lifted_and_not_renewed(former, command, battery, timeout):
+    # E.g. after a new address, or without the file of the marks.
+    with controlled({**NIGHT, 'timeout': timeout}, settled=False) as site:
+        site.server.limits.update(former)
+        site.server.balance()
+        site.run(command, 300)
+        assert site.server.battery == battery
+
+
+def test_only_the_first_limit_after_a_start_waits_for_those_from_before():
+    with controlled(NIGHT, settled=False) as site:
+        assert site.sent(HOLD) == NEUTRAL
+        site.run(HOLD, 30)
+        site.run(FREE, 100)
+        site.look()
+        assert site.driver.limits_held is False and site.sent(HOLD) == [(UPPER, 0)]
+
+
+def test_a_charge_without_any_effect_is_tried_again_every_six_hours():
+    with controlled({**NIGHT, 'takes': 0, 'lowest': -5000}) as site:
+        began = []
+        for _ in range(0, 15 * 3600, 30):
+            asked = site.driver.asked
+            site.run(CHARGE, 30, 30)
+            if site.driver.asked and not asked:
+                began.append(site.now)
+        pauses = [later - at for at, later in zip(began, began[1:])]
+        assert all(pause < 1200 for pause in pauses[:2]) and all(6 * 3600 <= pause < 22500 for pause in pauses[2:])
+        site.set(takes=5000)
+        site.run(CHARGE, 7 * 3600, 30)
+        assert site.server.battery == -3000 and not site.driver.failures
+
+
+def test_a_battery_that_takes_nothing_at_present_is_not_charged_and_that_is_no_failed_attempt():
+    with controlled({**NIGHT, 'takes': 0, 'lowest': 0}) as site:
+        assert site.run(CHARGE, 600) == 120 and not site.driver.failures
+        assert site.server.battery == 0
+        site.set(takes=5000, lowest=None)
+        assert site.run(CHARGE, 60) == 0 and site.server.battery == -3000
+        # A charge that runs is judged by its effect.
+        site.set(lowest=0)
+        assert site.run(CHARGE, 60) == 0 and site.server.battery == -3000
+
+
+@pytest.mark.parametrize('state,reported', [
+    (NIGHT, {702: NAN}),
+    # The AC power contains PV: the battery may take 3000 W of it.
+    ({'solar': 4000, 'house': 2000, 'lowest': 1000}, {})])
+def test_a_charge_begins_unless_the_fems_tells_that_the_battery_takes_nothing(state, reported):
+    with controlled(state) as site:
+        site.server.reported.update(reported)
+        assert site.run(CHARGE, 60) == 0 and site.server.battery == -3000

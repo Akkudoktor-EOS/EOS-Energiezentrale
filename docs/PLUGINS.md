@@ -846,14 +846,15 @@ Steuerung erst einschalten, wenn die Messwerte mit der Anzeige des FEMS überein
   dabei ist.
 - **Zum Steuern** braucht es die FEMS-App für den Schreibzugriff, eingerichtet als „Modbus/TCP
   schreibend“. **Sie kostet Geld**, den Preis nennt FENECON oder der Installateur. Ohne sie schreibt
-  das Plugin nichts und meldet `write_access_missing`.
+  das Plugin nichts und schaltet die Steuerung ab (`write_access_missing`).
 - Steuern geht nur bei einem FENECON Home mit genau einem Speicher. Mehrere Speicher, die
   Commercial- und Industrial-Reihe und andere Anlagen mit OpenEMS lehnt das Plugin ab
   (`storage_unsupported`), soweit es sie an ihren Werten erkennt: Nennleistung über 35 kVA,
   Speicherleistung ungleich der Summe, oder PV und Akku ergeben nicht die AC-Leistung. Einen zweiten
   Speicher merkt es sich, auch wenn dieser gerade ruht.
 - In der App für den Schreibzugriff die Zeit bis zum Ablauf einer Vorgabe („Api-Timeout“) auf 60 s
-  lassen. 0 schaltet den Ablauf ab; dann bliebe eine Vorgabe bei einem Ausfall stehen.
+  lassen. 0 schaltet den Ablauf ab; dann bliebe eine Vorgabe bei einem Ausfall stehen, nach einer neuen
+  IP-Adresse oder dem Verlust von `held_limits.json` auch unbemerkt, bis das Plugin die nächste Grenze setzt.
 - Feste IP-Adresse im lokalen Netz.
 
 | Parameter | Bedeutung |
@@ -916,6 +917,10 @@ neu aus.
   nächsten Regelzyklus wiederholt es das und setzt erst dann die neue Grenze. Zeigt die Anlage noch die
   alte, wartet es weiter. Nach einem Neustart hebt es deshalb zuerst beide auf. Sperren und Netzladen
   beginnen in diesen Fällen einen Regelzyklus später.
+- **Grenzen ohne Merkzettel:** Das FEMS zeigt seine Grenzen nicht, und jede neue Vorgabe verlängert auch
+  eine alte. Nach einer neuen IP-Adresse oder dem Verlust von `held_limits.json` könnte so ein altes
+  Netzladen weiterlaufen. Vor der ersten Grenze nach jedem Start hebt das Plugin deshalb beide einmal auf,
+  auch wenn nichts gemerkt ist. Am Gerät ist nichts zu ändern.
 - **Kommen die Befehle langsamer als alle 5 s**, bleiben die Grenzen so lange auf dem letzten
   PV-Wert stehen. Kommt länger als 60 s keine Vorgabe an, regelt das FEMS bis zur nächsten allein.
 - **Die Ladegrenze hat einen Preis.** Bricht die PV zwischen zwei Regelzyklen ein, zwingt die alte
@@ -937,10 +942,16 @@ neu aus.
 - Das Plugin braucht aktuelle Werte. Zeigte das FEMS im Emulator Änderungen erst nach 8 s, blieb bei
   gesperrtem Entladen und vollem Akku im Mittel rund die Hälfte der PV ungenutzt. Bei 60 s schaltete sich die
   Steuerung manchmal ab (`battery_not_following`).
-- Passen die Werte nicht zusammen, fehlt einer oder lehnt das FEMS eine Anfrage ab, versucht es das
-  Plugin mit dem nächsten Befehl erneut und schaltet die Steuerung nach 20 s mit einem Hinweis ab.
-  Meldet der Speicher eine Störung, pausiert sie. Sagt er gar nichts über seinen Zustand, gibt es
-  ebenfalls keine Befehle. Bei Inselbetrieb schreibt das Plugin nur die Freigabe.
+- **Kurzer Ausfall eines Werts:** Fehlt einer, passen PV, Akku und AC-Leistung nicht zusammen, zeigt das FEMS
+  den Speicher oder seinen Zustand nicht oder lehnt es das Lesen ab, schreibt das Plugin nichts. War vorher
+  alles in Ordnung, pausiert die Steuerung nach 30 s, prüft bis zu 30 Minuten lang jede Minute erneut und
+  schaltet sich erst danach ab. War es noch nie in Ordnung, schaltet sie sich nach 20 s ab. Ein zweiter
+  Speicher oder eine andere Baureihe schaltet sie immer nach 20 s ab (`storage_unsupported`).
+- Lehnt das FEMS eine Grenze ab, versucht es das Plugin mit dem nächsten Befehl erneut und schaltet die
+  Steuerung nach 20 s ab. Meldet der Speicher eine Störung, pausiert sie. Bei Inselbetrieb schreibt das
+  Plugin nur die Freigabe.
+- **Zwei FEMS als Gruppe:** Wechselt das Haus zwischen Bezug und Überschuss, geht ein Regelzyklus verloren,
+  denn die Gruppe sperrt immer die andere Richtung.
 - **Nur ein Regler:** Eine andere Steuerung kann das Plugin nicht direkt erkennen, nur an ihrer
   Wirkung. evcc, Automationen und andere Schreibzugriffe auf dasselbe FEMS ausschalten. „Netzdienliche
   Beladung“ und Apps für dynamische Stromtarife haben nach einem Nutzerbericht Vorrang vor externen
@@ -954,8 +965,10 @@ neu aus.
 - Nimmt der Akku 30 s lang weniger auf, etwa weil er fast voll ist, verlangt das Plugin für 15 Minuten
   nur noch diese Leistung. Sonst würde PV abgeregelt.
 - Lädt er 120 s lang gar nicht (unter 95 % Ladestand), hält die Steuerung den Ladestand und
-  meldet das. Das Plugin versucht es nach 15 Minuten erneut, nach drei Fehlschlägen in Folge erst
-  nach dem Neuladen der Integration.
+  meldet das. Das Plugin versucht es nach 15 Minuten erneut, nach drei Fehlschlägen in Folge alle sechs
+  Stunden.
+- Sagt das FEMS, dass der Akku gerade gar nichts aufnimmt (kleinster möglicher Sollwert, Register 702), beginnt
+  das Plugin kein Netzladen. Das zählt nicht als Fehlschlag; es geht los, sobald er wieder lädt.
 - Lehnt das FEMS den Ladebefehl ab, hält die Steuerung ebenfalls den Ladestand. Das Plugin versucht es
   nach 10 s erneut, dann in wachsenden Abständen bis 60 s.
 
