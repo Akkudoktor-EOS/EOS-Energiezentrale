@@ -6,13 +6,15 @@ from unittest.mock import patch
 
 import pytest
 
-from custom_components.eos_energiezentrale.energy.sdk.failures import BackendError
 from custom_components.eos_energiezentrale.energy.sdk.contracts import (
-    BatteryDriver, BatteryFeatures, BatteryReading, PluginInfo, WallboxFeatures, WallboxReading,
+    BatteryCommand, BatteryDriver, BatteryFeatures, BatteryReading, PluginInfo, WallboxFeatures, WallboxReading,
 )
 from custom_components.eos_energiezentrale.energy.control.controller import COMMAND_RETRY_S
-from custom_components.eos_energiezentrale.energy.control.pv_support import PVSupport, REFUSED_WAIT_S, UNHELPED_S
+from custom_components.eos_energiezentrale.energy.control.pv_support import (
+    PVSupport, REFUSED_WAIT_S, SETTLE_S, START_GAP_S, UNHELPED_S, UNUSED_S,
+)
 from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_tcp import ModbusError
+from custom_components.eos_energiezentrale.energy.sdk.failures import BackendError, DeviceReadError
 from custom_components.eos_energiezentrale.energy.control.settings import daily_settings
 from helpers.common import NOW, instruction
 from helpers.controller import export_positive_meter, operate
@@ -39,7 +41,7 @@ def control(request):
 
 
 def sample(control, seconds, *, soc=53, grid=-500, watts=0, discharge=0, charge=0,
-           enabled=False, phases=1, amps=6, tick=None):
+           enabled=False, phases=1, amps=6, tick=None, box_at=None):
     now=NOW+timedelta(seconds=seconds)
     control.ha.states.return_value=control.states(grid=grid,when=now)
     if all(value is not None for value in (grid,discharge,charge)):
@@ -47,7 +49,7 @@ def sample(control, seconds, *, soc=53, grid=-500, watts=0, discharge=0, charge=
         control.ha.states.return_value['sensor.house']['state']=str(7000+grid+discharge-charge)
     control.battery.read.return_value=BatteryReading(soc,charge,discharge)
     control.box.read.return_value=WallboxReading(watts,'charging' if enabled else 'connected',
-                                                enabled,phases,amps,.1,16,now)
+                                                enabled,phases,amps,.1,16,box_at or now)
     control.eos.plan.return_value=control.plan(generated=now)
     return (tick or control.app.tick)(now,seconds)
 
@@ -223,7 +225,7 @@ def test_configured_power_threshold_also_applies_to_the_stop_timer(control):
     control.box.pause.assert_called_once()
 
 
-@pytest.mark.parametrize('reason',['off','missing','soc','capacity','unsupported','unplugged','gap'])
+@pytest.mark.parametrize('reason',['off','missing','soc','unsupported','unplugged','gap'])
 def test_loss_of_conditions_stops_assistance_without_waiting_for_regulation_interval(control,reason):
     start(control)
     control.box.pause.reset_mock()
@@ -232,7 +234,6 @@ def test_loss_of_conditions_stops_assistance_without_waiting_for_regulation_inte
     if reason=='off': control.config.daily['battery_pv_start']=False
     if reason=='missing': kwargs['discharge']=None
     if reason=='soc': kwargs['soc']=None
-    if reason=='capacity': control.config.options['battery_discharge_w']=500
     if reason=='unsupported': control.battery.features=BatteryFeatures(discharge_limit=False)
     if reason=='unplugged': kwargs.update(watts=None,enabled=False)
     sample(control,110 if reason=='gap' else 65,**kwargs)
@@ -241,15 +242,32 @@ def test_loss_of_conditions_stops_assistance_without_waiting_for_regulation_inte
     control.box.charge.assert_not_called()
 
 
-def test_sustained_grid_import_stops_a_battery_that_does_not_deliver(control):
+@pytest.mark.parametrize('reason',['import','capacity'])
+def test_missing_storage_power_stops_the_vehicle_once_and_only_when_it_lasts(control,reason):
     start(control)
-    for second in (65,70):
-        sample(control,second,grid=880,watts=1380,enabled=True)
-        assert control.app.pv_support.active
     control.box.pause.reset_mock()
-    sample(control,75,grid=880,watts=1380,enabled=True)
-    assert not control.app.pv_support.active
+    control.box.charge.reset_mock()
+    short=dict(grid=880) if reason=='import' else dict(grid=0,discharge=880)
+    def readings(first,last,**values):
+        for second in range(first,last,5): sample(control,second,watts=1380,enabled=True,**values)
+    if reason=='capacity': control.config.options['battery_discharge_w']=500
+    # A late reading, or a storage that only follows slowly, does not stop it. Every gap begins the time anew.
+    readings(65,65+SETTLE_S,**short)
+    if reason=='capacity': control.config.options['battery_discharge_w']=5000
+    readings(65+SETTLE_S,70+SETTLE_S,grid=0,discharge=880)
+    if reason=='capacity': control.config.options['battery_discharge_w']=500
+    readings(70+SETTLE_S,70+2*SETTLE_S,**short)
+    control.box.pause.assert_not_called()
+    assert control.app.pv_support.active
+    sample(control,70+2*SETTLE_S,watts=1380,enabled=True,**short)
     control.box.pause.assert_called_once()
+    assert not control.app.pv_support.active
+    # The contactor does not close again right after the wait for the start, even with enough power.
+    control.config.options['battery_discharge_w']=5000
+    for second in range(75+2*SETTLE_S,60+START_GAP_S,20): sample(control,second)
+    control.box.charge.assert_not_called()
+    for second in range(60+START_GAP_S,160+START_GAP_S,20): sample(control,second)
+    control.box.charge.assert_called()
 
 
 def test_feedback_timeout_clears_the_session_instead_of_immediately_resuming(control):
@@ -264,6 +282,11 @@ def test_feedback_timeout_clears_the_session_instead_of_immediately_resuming(con
     control.box.pause.assert_called_once()
     assert not control.app.pv_support.session
     assert not control.app.live['car_battery_support']
+    # Nor does the wallbox start again after the wait for the start.
+    control.box.read.side_effect=None
+    control.box.charge.reset_mock()
+    for second in range(130,60+START_GAP_S,20): sample(control,second)
+    control.box.charge.assert_not_called()
 
 
 def test_no_start_without_surplus_or_sufficient_battery_power(control):
@@ -445,7 +468,7 @@ def test_import_beyond_the_allowed_rest_stops_the_vehicle(control,rest,grid,stop
     for second in (0,20,40,60): sample(control,second,phases=3)
     assert control.app.pv_support.active
     control.box.pause.reset_mock()
-    for second in (65,70,75):
+    for second in range(65,66+SETTLE_S,5):
         sample(control,second,phases=3,watts=4140,enabled=True,grid=grid,discharge=3640-grid)
     assert control.app.pv_support.active is not stops
     assert control.box.pause.called is stops
@@ -728,3 +751,299 @@ def test_a_fleet_ends_the_support_of_the_vehicle_instead_of_control():
         assert app.armed and all(value==0 for value in app.targets.values())
     finally:
         fixture.doCleanups()
+
+
+class Plant:
+    """PV surplus, storage and vehicle in cycles of ten seconds; both follow the last command.
+
+    The readings of meter and wallbox can be late by some seconds.
+    """
+
+    def __init__(self,control,limit,phases=1,meter_late=0,box_late=0):
+        control.config.options.update(grid_limit_w=limit,battery_discharge_w=5000)
+        self.control,self.phases,self.second=control,phases,0
+        self.meter_late,self.box_late=meter_late,box_late
+        self.storage,self.amps,self.starts,self.seen=BatteryCommand('limits',5000,5000),0,0,[]
+        control.plan=lambda generated=NOW:{'generated_at':generated.isoformat(),'instructions':[
+            instruction(NOW-timedelta(minutes=5),'SELF_CONSUMPTION'),
+            {**instruction(NOW-timedelta(minutes=5),'IDLE'),'resource_id':'ev1'}]}
+        control.battery.apply.side_effect=lambda command,_states:setattr(self,'storage',command)
+        control.box.charge.side_effect=self.charge
+        control.box.pause.side_effect=lambda _box:setattr(self,'amps',0)
+        states=control.states
+        def late(**values):
+            rows=states(**values)
+            at=NOW+timedelta(seconds=self.second-self.meter_late)
+            rows['sensor.grid']['last_updated']=rows['sensor.grid']['last_reported']=at.isoformat()
+            return rows
+        control.states=late
+
+    def charge(self,amps,_box):
+        self.starts+=self.amps==0
+        self.amps=amps
+
+    def run(self,cycles,surplus):
+        """(vehicle W, storage charging W, grid W) of every cycle."""
+        seen=[]
+        for _ in range(cycles):
+            car=self.amps*230*self.phases
+            charge=min(self.storage.charge_w,max(0,surplus-car))
+            discharge=min(self.storage.discharge_w,max(0,car-surplus))
+            seen.append((car,charge,car+charge-surplus-discharge))
+            self.seen.append(seen[-1])
+            grid=self.seen[max(0,len(self.seen)-1-self.meter_late//10)][2]
+            watts=self.seen[max(0,len(self.seen)-1-self.box_late//10)][0]
+            sample(self.control,self.second,grid=grid,watts=watts,charge=charge,discharge=discharge,
+                   enabled=self.amps>0,phases=self.phases,amps=self.amps or 6,
+                   box_at=NOW+timedelta(seconds=self.second-self.box_late))
+            self.second+=10
+        return seen
+
+
+@pytest.mark.parametrize('limit,starts',[(3700,False),(3739,False),(3740,True)])
+def test_an_import_limit_that_keeps_the_vehicle_from_starting_gives_the_surplus_to_the_storage(control,limit,starts):
+    seen=Plant(control,limit,phases=3).run(60,500)
+    assert seen[-1]==((4140,0,0) if starts else (0,500,0))
+    assert control.app.pv_support.active is starts
+    # Only while the support waited for the vehicle the surplus went to the grid.
+    assert sum(grid<0 for _,_,grid in seen)==(1 if starts else UNUSED_S//10)
+
+
+def test_after_a_support_without_a_start_the_storage_is_asked_again_only_later(control):
+    plant=Plant(control,3700,phases=3)
+    plant.run(60,500)
+    control.config.options['grid_limit_w']=11000
+    seen=plant.run(60,500)
+    started=next(index for index,(car,_,_) in enumerate(seen) if car)
+    assert REFUSED_WAIT_S<=600+started*10-60-UNUSED_S<=REFUSED_WAIT_S+100
+    assert all(charge==500 for _,charge,_ in seen[:started-1])
+
+
+def test_a_running_charge_outlasts_a_short_doubt_about_the_import_limit(control):
+    plant=Plant(control,11000,phases=3)
+    plant.run(10,500)
+    control.box.pause.reset_mock()
+    for _ in range(4):
+        # The margin no longer fits into the limit, but nothing is drawn from the grid.
+        control.config.options['grid_limit_w']=50
+        plant.run(SETTLE_S//10,500)
+        control.config.options['grid_limit_w']=11000
+        plant.run(1,500)
+    control.box.pause.assert_not_called()
+    assert plant.amps==6 and control.app.pv_support.active
+    control.config.options['grid_limit_w']=50
+    plant.run(SETTLE_S//10+1,500)
+    assert plant.amps==0 and not control.app.pv_support.active
+    control.config.options['grid_limit_w']=11000
+    assert plant.run((60+START_GAP_S-plant.second)//10,500)[-1]==(0,500,0)
+    assert plant.run(8,500)[-1]==(4140,0,0) and plant.starts==2
+
+
+def test_a_running_charge_stops_at_once_when_the_import_really_exceeds_the_limit(control):
+    plant=Plant(control,11000,phases=3)
+    plant.run(10,500)
+    control.config.options['grid_limit_w']=1000
+    # Another load of 2500 W: the storage gives its 5000 W and 1140 W come from the grid.
+    assert plant.run(1,-2000)==[(4140,0,1140)]
+    assert plant.amps==0
+    control.config.options['grid_limit_w']=11000
+    assert all(car==0 for car,_,_ in plant.run((60+START_GAP_S-plant.second)//10,500))
+
+
+def test_a_reserved_appliance_stops_a_running_charge_at_once_when_the_import_leaves_no_room(control):
+    plant=Plant(control,11000,phases=3)
+    plant.run(10,500)
+    control.config.options['grid_limit_w']=2000
+    control.app.appliance_reserve_w=1000
+    # 1140 W from the grid are within the limit, but not with the appliance that is about to start.
+    plant.run(1,-2000)
+    assert plant.amps==0
+
+
+def test_two_short_outliers_with_enough_sun_in_between_are_not_one_long_one():
+    support=PVSupport()
+    values=dict(enabled=True,eligible=True,soc=60,floor=50,wait=60,minimum=1380,capacity=5000,grid=0,discharge=0,
+                threshold=150,pv_balance=500,running=True,charging=True,started=0)
+    assert support.update(clock=10,surplus=500,required=880,**values)
+    assert support.used(False,10)
+    assert not support.update(clock=30,surplus=1500,required=-120,**values)
+    assert support.update(clock=10+SETTLE_S,surplus=500,required=880,**values)
+    assert support.used(False,10+SETTLE_S)
+
+
+def test_readings_that_vary_before_the_start_do_not_block_the_storage_again_and_again():
+    support=PVSupport()
+    values=dict(enabled=True,eligible=True,soc=60,floor=50,wait=10,minimum=1380,capacity=5000,grid=0,discharge=0,
+                threshold=150,pv_balance=500,running=False)
+    blocked=[]
+    for clock in range(0,600,5):
+        late=clock>20 and clock%10==5
+        if support.update(clock=clock,surplus=1500 if late else 500,required=-120 if late else 880,**values):
+            blocked.append(clock)
+            support.used(False,clock)
+    assert blocked[0]==10 and blocked[-1]==10+UNUSED_S
+
+
+def test_a_start_after_any_stop_needs_the_continuous_surplus_again():
+    support=PVSupport()
+    values=dict(enabled=True,eligible=True,soc=60,floor=50,wait=60,minimum=1380,capacity=5000,grid=0,discharge=0,
+                threshold=150,pv_balance=500,started=0)
+    clock=START_GAP_S
+    assert support.update(clock=clock,surplus=500,required=880,running=True,charging=True,**values)
+    # The regulation stopped the vehicle; its last start is long enough ago.
+    for second in (10,30,50):
+        assert not support.update(clock=clock+second,surplus=500,required=880,running=False,charging=False,**values)
+    assert support.update(clock=clock+70,surplus=500,required=880,running=False,charging=False,**values)
+
+
+@pytest.mark.parametrize('cause',['oven','clouds','meter','settings'])
+def test_the_vehicle_starts_only_every_15_minutes_with_support_whatever_stopped_it(control,cause):
+    plant=Plant(control,11000)
+    starts=[]
+    for minute in range(60):
+        surplus=900
+        if cause=='oven' and minute%5<2: surplus=-2000
+        if cause=='clouds' and minute%4<2: surplus=-300
+        if cause=='settings': control.config.daily={**control.config.daily,'battery_pv_start':minute%4!=3}
+        if cause=='meter' and minute%4==3: plant.second+=50  # A gap longer than the readings are valid.
+        before=plant.starts
+        plant.run(6,surplus)
+        if plant.starts>before: starts.append(plant.second)
+    assert 2<=len(starts)<=plant.second/START_GAP_S+1 and plant.starts==len(starts)
+    assert all(later-earlier>=START_GAP_S-60 for earlier,later in zip(starts,starts[1:]))
+
+
+def test_a_long_charge_may_start_again_soon_after_a_short_load(control):
+    plant=Plant(control,11000,phases=3)
+    plant.run(START_GAP_S//10+10,500)
+    plant.run(12,-6000)
+    assert plant.amps==0
+    assert plant.run(8,500)[-1]==(4140,0,0) and plant.starts==2
+
+
+@pytest.mark.parametrize('meter,box',[(0,0),(10,0),(0,10),(20,10)])
+@pytest.mark.parametrize('limit,phases',[(2000,1),(4200,3),(11000,3)])
+def test_late_readings_do_not_switch_the_wallbox_on_and_off(control,limit,phases,meter,box):
+    plant=Plant(control,limit,phases=phases,meter_late=meter,box_late=box)
+    plant.run(180,500)
+    assert control.box.charge.call_count>=1
+    assert plant.starts==1 and plant.amps==6
+
+
+@pytest.mark.parametrize('powers,possible',[((4600,),4370),((8000,),6000),((3645,),3640),((2500,2500),5000)])
+def test_a_late_reading_does_not_ask_the_storages_for_more_than_they_can_give(control,powers,possible):
+    """A storage may give less than configured, e.g. in steps of 10 W or with the limit of its battery management."""
+    site=configured(control,*powers)
+    control.config.options['battery_discharge_w']=sum(powers)
+    if len(powers)==1:
+        site.batteries[0][1].refuses=lambda command:(
+            ValueError('support unavailable') if command.required_discharge_w>possible else None)
+    for second in (0,20,40,60): sample(control,second,phases=3)
+    assert control.app.pv_support.active and control.app.pv_support.required_w==3640
+    # The meter already shows the vehicle, the wallbox does not.
+    assert sample(control,65,grid=3640,phases=3) is None
+    assert control.app.armed and control.app.pv_support.active and control.app.pv_support.refused_until is None
+    assert control.app.pv_support.required_w==(4140 if powers==(8000,) else 3640)
+
+
+def test_the_wait_for_the_vehicle_begins_anew_with_every_support():
+    support=PVSupport()
+    support.used(False,0)
+    support.reset()
+    support.used(False,UNUSED_S)
+    assert support.refused_until is None
+    support.used(False,2*UNUSED_S)
+    assert support.refused_until==2*UNUSED_S+REFUSED_WAIT_S
+
+
+def test_a_switched_socket_that_needs_more_than_the_support_gives_does_not_block_the_storage(control):
+    control.box.features=WallboxFeatures(phase_switching=False,fixed_current=True)
+    assert Plant(control,11000).run(60,500)[-1]==(0,500,0)
+
+
+def test_the_time_of_a_power_shortage_begins_anew_with_every_support():
+    support=PVSupport()
+    values=dict(enabled=True,eligible=True,soc=60,floor=50,wait=60,surplus=500,minimum=1380,required=880,
+                grid=0,discharge=0,threshold=150,pv_balance=500,running=True)
+    assert support.update(clock=0,capacity=500,**values)
+    assert not support.update(clock=20,capacity=500,**values|{'soc':None})
+    # The former shortage is long over.
+    assert support.update(clock=40,capacity=500,**values)
+    assert support.update(clock=65,capacity=500,**values)
+    assert not support.update(clock=70,capacity=500,**values)
+
+
+def test_a_start_command_that_was_not_sent_is_repeated_without_a_wait(control):
+    plant=Plant(control,11000)
+    failures=[DeviceReadError('wallbox',reason='no_response')]
+    def charge(amps,box):
+        if failures: raise failures.pop()
+        plant.charge(amps,box)
+    control.box.charge.side_effect=charge
+    seen=plant.run(40,500)
+    assert not failures and control.app.armed
+    # Without the failure the vehicle charges from 70 s on.
+    started=next(index for index,(car,_,_) in enumerate(seen) if car)*10
+    assert started<=180 and seen[-1]==(1380,0,0) and plant.starts==1
+
+
+def test_the_wait_between_two_starts_lasts_15_minutes_and_leaves_the_storage_free():
+    support=PVSupport()
+    values=dict(enabled=True,eligible=True,soc=60,floor=50,wait=60,surplus=500,minimum=1380,required=880,
+                capacity=5000,grid=0,discharge=0,threshold=150,pv_balance=500,started=0)
+    assert support.update(clock=10,running=True,charging=True,**values)
+    for clock in range(20,900,10):
+        assert not support.update(clock=clock,running=False,charging=False,**values)
+        assert not support.active and not support.session and support.required_w==0
+    for clock in range(900,960,10):
+        assert not support.update(clock=clock,running=False,charging=False,**values)
+    assert support.update(clock=960,running=False,charging=False,**values)
+
+
+@pytest.mark.parametrize('enabled,eligible,logged',[(True,True,1),(False,True,0),(True,False,0)])
+def test_the_wait_is_only_logged_once_and_only_where_the_support_applies(caplog,enabled,eligible,logged):
+    support=PVSupport()
+    values=dict(enabled=enabled,eligible=eligible,soc=60,floor=50,wait=60,surplus=500,minimum=1380,required=880,
+                capacity=5000,grid=0,discharge=0,threshold=150,pv_balance=500,started=0)
+    with caplog.at_level(logging.INFO):
+        support.update(clock=10,running=True,charging=True,**values)
+        for clock in (20,30,40): support.update(clock=clock,running=False,charging=False,**values)
+    lines=[line for line in caplog.messages if 'next start with storage support' in line]
+    assert len(lines)==logged and all('880 s' in line for line in lines)
+
+
+def test_a_three_phase_wallbox_stays_on_one_phase_through_a_short_doubt(control):
+    control.box.features=WallboxFeatures(phase_switching=True)
+    control.config.daily={**control.config.daily,'phase_auto':True}
+    plant=Plant(control,11000,phases=1)
+    plant.run(10,500)
+    assert plant.amps==6
+    control.box.pause.reset_mock()
+    control.box.charge.reset_mock()
+    control.config.options['grid_limit_w']=50
+    plant.run(SETTLE_S//10,500)
+    control.box.pause.assert_not_called()
+    control.box.phase.assert_not_called()
+    assert plant.amps==6 and control.app.commanded_car_w==1380
+
+
+def test_a_support_left_from_before_ends_while_the_next_start_has_to_wait():
+    support=PVSupport()
+    values=dict(enabled=True,eligible=True,soc=60,floor=50,wait=60,surplus=500,minimum=1380,required=880,
+                capacity=5000,grid=0,discharge=0,threshold=150,pv_balance=500)
+    for clock in range(0,61,10):
+        active=support.update(clock=clock,running=False,charging=False,**values)
+    assert active and support.active
+    # The vehicle started and stopped between two updates.
+    assert not support.update(clock=70,running=False,charging=False,started=65,**values)
+    assert not support.active and not support.session and support.required_w==0
+
+
+@pytest.mark.parametrize('required,demand',[(880,240),(3000,740),(600,0),(5641,740)])
+def test_the_storage_is_asked_for_the_minimum_power_without_the_rest_at_most(required,demand):
+    support=PVSupport()
+    values=dict(enabled=True,eligible=True,soc=60,floor=50,wait=60,surplus=500,minimum=1380,capacity=5000,
+                grid=0,discharge=0,threshold=150,pv_balance=500,running=True,grid_rest=640)
+    assert support.update(clock=0,required=3000,**values) and support.required_w==740
+    # A demand that the storage cannot meet even with the rest keeps the former one for a while.
+    assert support.update(clock=10,required=required,**values) and support.required_w==demand
