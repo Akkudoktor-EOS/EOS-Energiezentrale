@@ -129,7 +129,7 @@ a controllable device under §14a EnWG:
 | Choice | Effect in EOS |
 |---|---|
 | No / don't know | none |
-| Module 1 (flat-rate credit) | none: the price per kWh stays the same. |
+| Module 1 (flat-rate credit) | none: the price per kWh stays the same. The system check then deducts the credit at every tariff. |
 | Module 2 (own meter, reduced grid fee) | none. EOS currently knows one electricity price for the whole house and uses it for this device too; the choice is stored and the page says so. |
 | Module 3 (time-dependent grid fee) | Standard, high and low tariff (ST, HT, NT, net from the grid operator's price sheet) in the sections **Standard tariff (ST)**, **Low tariff** and **High tariff**, NT and HT each with times as text as for the time-of-use tariff (e.g. high tariff `17-21`, low tariff `10-14`, otherwise standard). An empty section is not used; an error (format, overlap of NT and HT) is shown at the section with an example. The electricity price you entered already contains the ST grid fee; EOS only adds the difference (HT − ST or NT − ST). Fixed and time-of-use price: included in the price windows of `elecpricefixed` with 19 % VAT. Dynamic price: added to the surcharge as time windows in `elecfee.elecfeefixed.consumption_amt_kwh`, and EOS adds the VAT. Tibber: Tibber's price applies unchanged and the page says so. EOS accepts no values below 0; if a price would fall below, the page says so. **Set up later** changes nothing and reminds you in the summary. |
 

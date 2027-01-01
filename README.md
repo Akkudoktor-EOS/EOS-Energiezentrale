@@ -89,7 +89,7 @@ Other batteries, inverters and wallboxes can be connected through their Home Ass
 | Batteries, inverters, wallboxes, vehicles, appliances | [Devices](docs/en/devices.md) |
 | Control, shadow mode, limits | [Control](docs/en/control.md) |
 | Consumption, costs, savings | [Costs](docs/en/costs.md) |
-| The panel and its Home Assistant entities | [Panel](docs/en/panel.md) |
+| The panel, the system check and the Home Assistant entities | [Panel](docs/en/panel.md) |
 | Wrong or missing values, error messages | [Troubleshooting](docs/en/troubleshooting.md) |
 | Supported EOS versions | [EOS compatibility](docs/EOS_COMPATIBILITY.md) (German) |
 

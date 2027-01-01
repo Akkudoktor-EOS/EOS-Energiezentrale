@@ -13,6 +13,8 @@ import { CAR_STORE, createCarStore } from '@/stores/car'
 import { createDeviceStore, DEVICE_STORE, parseDeviceRoute } from '@/stores/device'
 import { createOverviewStore, OVERVIEW_STORE } from '@/stores/overview'
 import { createForecastsStore, FORECASTS_STORE } from '@/stores/forecasts'
+import { createPlantCheckStore, PLANT_CHECK_STORE } from '@/stores/plantCheck'
+import { createWhatIfStore, WHAT_IF_STORE } from '@/stores/whatIf'
 import { createPvWeatherStore, PV_WEATHER_STORE } from '@/stores/pvWeather'
 import { createSettingsStore, SETTINGS_STORE, type SettingsSnapshot } from '@/stores/settings'
 import { createStatusStore, STATUS_STORE } from '@/stores/status'
@@ -28,6 +30,7 @@ import DevicePageView from '@/views/DevicePageView.vue'
 import ForecastsView from '@/views/ForecastsView.vue'
 import NoticesView from '@/views/NoticesView.vue'
 import OverviewView from '@/views/OverviewView.vue'
+import PlantCheckView from '@/views/PlantCheckView.vue'
 import PvWeatherView from '@/views/PvWeatherView.vue'
 import SettingsView from '@/views/SettingsView.vue'
 import UsageView from '@/views/UsageView.vue'
@@ -71,6 +74,8 @@ provide(PV_WEATHER_STORE, createPvWeatherStore(host, snapshot))
 provide(FORECASTS_STORE, createForecastsStore(host, snapshot, forecastLoader))
 provide(USAGE_STORE, usage)
 provide(WRITES_STORE, createWritesStore(host))
+provide(PLANT_CHECK_STORE, createPlantCheckStore(host))
+provide(WHAT_IF_STORE, createWhatIfStore(host))
 provide(SETTINGS_STORE, settings)
 
 watch(route, (next, previous) => {
@@ -138,6 +143,7 @@ onBeforeUnmount(() => {
         </section>
         <UsageView v-else-if="page.name === 'usage'" :key="page.report" :report-key="page.report" :tick="now" />
         <WritesView v-else-if="page.name === 'writes'" :tick="now" />
+        <PlantCheckView v-else-if="page.name === 'check'" :tick="now" />
         <section v-else-if="page.name === 'notices'" id="notices">
           <div id="notices-view"><NoticesView /></div>
         </section>

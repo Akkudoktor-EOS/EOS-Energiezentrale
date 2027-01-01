@@ -951,7 +951,7 @@ class StorageFlow(DeviceFlow):
             submitted = plugin_input(factory, user_input, shown)
             data = {**self.data, 'parameters': {**self.data['parameters'], **dict(style.fixed), **submitted}}
             if uses_mapping(factory, style):
-                errors = page_errors(factory, data['parameters'], shown)
+                errors = page_errors(factory, data['parameters'], shown) or self.limit_errors(data['parameters'])
                 if not errors:
                     self.data = data
                     return await self.async_step_mode_map()
@@ -969,6 +969,14 @@ class StorageFlow(DeviceFlow):
         return self.async_show_form(step_id=f'control_{key}', errors=errors, last_step=not uses_mapping(factory, style),
                                     data_schema=FoldedSchema(plugin_fields(
                                         factory, values, shown, suggestions, exists=self.exists if self.sequence else None)))
+
+    def limit_errors(self, parameters):
+        """Limit entities the plugin could not use; one that cannot be read now is checked by the control."""
+        problem = getattr(self.factory.plugin_class, 'limit_problem', None)
+        states = {key: self.hass.states.get(parameters.get(key) or '') for key in ('charge_limit', 'discharge_limit')}
+        found = {key: problem(state.attributes) for key, state in states.items()
+                 if problem and state is not None and numeric(state.state) is not None}
+        return {key: code for key, code in found.items() if code}
 
     async def async_step_mode_map(self, user_input=None):
         """Which option of the mode selection stands for which battery mode (generic battery)."""
@@ -997,6 +1005,9 @@ class StorageFlow(DeviceFlow):
             wrong = next((mode for mode in mapping if options and mapping[mode] not in options), None)
             if wrong is not None:
                 errors[wrong] = 'pick_choice'
+            elif missing := [mode for mode in ('auto', 'limits') if mode not in mapping]:
+                # Without both the storage would silently be shown only, although control was chosen.
+                errors = dict.fromkeys(missing, 'mode_needed')
             else:
                 errors, result = await self.complete({**self.data, 'parameters': {**parameters, MAPPED: mapping}}, ())
                 if result is not None:

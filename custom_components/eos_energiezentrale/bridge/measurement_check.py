@@ -43,8 +43,9 @@ class Sensors(NamedTuple):
     battery_factor: int = 1
 
 
-async def read_statistics(hass, entities, start, end):
+async def read_statistics(hass, entities, start, end, *, period='hour', types=('mean',), units=None):
     """Hourly mean power in W per entity from the recorder; ``{entity: [{'start': ts, 'mean': W}, ...]}``.
+    ``period``, ``types`` and ``units`` read other statistics, e.g. the energy of every hour.
 
     Raises ``KeyError`` when the recorder is not loaded and ``TimeoutError`` when the database is too slow."""
     from homeassistant.components.recorder import get_instance
@@ -52,7 +53,7 @@ async def read_statistics(hass, entities, start, end):
     instance = get_instance(hass)
     async with asyncio.timeout(CHECK_TIMEOUT_S):
         return await instance.async_add_executor_job(
-            statistics_during_period, hass, start, end, set(entities), 'hour', {'power': 'W'}, {'mean'})
+            statistics_during_period, hass, start, end, set(entities), period, units or {'power': 'W'}, set(types))
 
 
 def hourly(rows, factor=1):

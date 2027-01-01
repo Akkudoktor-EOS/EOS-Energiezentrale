@@ -428,7 +428,10 @@ Sollwert, nicht das Erreichen der gewünschten Leistung. Geräteschutz und Prior
 können die tatsächliche Leistung begrenzen. Eine fehlerhafte oder ausbleibende
 Rückbestätigung wird als Steuerfehler behandelt.
 
-Jeder Steueraufruf erneuert `InOutWRte_RvrtTms` auf 300 Sekunden. Ohne weitere
+Eine geänderte Vorgabe schreibt das Plugin sofort, eine unveränderte erneuert es alle 240 Sekunden
+(`RENEW_S`) und setzt dabei `InOutWRte_RvrtTms` wieder auf 300 Sekunden. Vor jedem Steueraufruf liest
+es die Register: Weichen sie von der Vorgabe ab, etwa nach einem Neustart des Wechselrichters,
+schreibt es sofort. Die Netzladefreigabe `ChaGriSet` schreibt es nur bei einer Änderung. Ohne weitere
 Aufrufe laufen die externen Leistungsgrenzen am Wechselrichter aus. Firmware, die
 diesen Wert nicht schreiben und zurückbestätigen kann, wird nicht ohne Zeitbegrenzung
 weitergesteuert. Bei normaler Rückgabe wird `StorCtl_Mod=0` bestätigt und die zuvor
@@ -505,8 +508,10 @@ Ein Gerät mit Protokoll V104 (Register 2 = `0x0104`) lässt MPPT-/Phasenzahl
 Wert außerhalb des dokumentierten Bereichs (#198). Bei V104 wird Register 24
 deshalb nicht ausgewertet, und Register 22 muss `0x0203` oder unbelegt (`0xFFFF`)
 sein; Gerätetyp und Nennleistung werden immer geprüft. Ältere Protokolle als V104
-werden abgelehnt: Ihnen fehlen laut Tabelle die oberen 16 Bit der AC-Leistungen
-(Register 687–709), Einspeisung erschiene sonst als rund 64 kW Netzbezug.
+werden immer abgelehnt, auch wenn Register 22 und 24 passen: Ihnen fehlen laut
+Tabelle die oberen 16 Bit der AC-Leistungen (Register 687–709), Einspeisung
+erschiene sonst als rund 64 kW Netzbezug. Protokoll und Panel nennen den Grund
+(`protocol_unsupported`, bei einem anderen Gerätetyp `device_identity`).
 
 **Remote-Steuerung:** Die Firmware muss Register 1100/1101 sowie 1104/1105/1109
 gemäß dem verlinkten V105-Protokoll unterstützen. Ob der Block vorhanden ist,
@@ -1611,6 +1616,11 @@ Netzbezugsgrenze muss die volle Leistung zulassen. Ist der Maximalstrom der Einr
 kleiner als der feste Ladestrom, bleibt die Steckdose aus, weil das Ladegerät die Grenze
 nicht einhalten kann.
 
+Meldet der Schalter „aus“ und fehlt ein aktueller Leistungswert (`unknown` oder älter als
+120 Sekunden), zählt die Steckdose für Hausverbrauch, Anzeige und Historie mit 0 W. Die
+Regelung nimmt diesen Wert nicht: Ohne aktuellen Messwert schaltet sie die Steckdose nicht
+ein, weil sie das Laden danach nicht überwachen könnte.
+
 Ohne Stecker-Sensor kann eine ausgeschaltete Steckdose nicht erkennen, ob ein Fahrzeug
 angeschlossen ist; das Plugin meldet das Fahrzeug dann als verbunden. Fließt nach dem
 Einschalten keine Leistung (Fahrzeug voll oder nicht angeschlossen), erkennt das die
@@ -1633,7 +1643,7 @@ Energiezentrale diese Grenzen nicht laufend.
 | `battery_power` / `battery_power_sign` | Optional. Ein Sensor mit Vorzeichen in W/kW für beide Richtungen; `charging_positive` (Vorgabe) oder `discharging_positive`. Die Akkuleistung des Energie-Dashboards ist beim Entladen positiv. |
 | `charge_power` / `discharge_power` | Optional, statt `battery_power`. Separate, nichtnegative Sensorwerte in W/kW; beide oder keiner. |
 | `mode` | Optional. `select`/`input_select` für den normalisierten Betriebsmodus. |
-| `charge_limit` / `discharge_limit` | Optional. `number`/`input_number` in W/kW; `min<=0`, `max>0`, `step>0`. |
+| `charge_limit` / `discharge_limit` | Optional. `number`/`input_number` mit Einheit W oder kW; `min` höchstens 100 W, `max` darüber, `step>0`. |
 | `grid_charge_supported` | Fähigkeit zum erzwungenen Laden aus dem Netz. |
 | `grid_discharge_supported` | Fähigkeit zum erzwungenen Einspeisen aus dem Akku; standardmäßig aus. Die globale Exportfreigabe bleibt zusätzlich erforderlich. |
 | `mode_map` | Normalisierter Modus → Option der eigenen HA-Entität. Ein nicht zugeordneter Modus wird nicht genutzt. |
@@ -1646,7 +1656,19 @@ mit Ladestand und Größe.
 Standardmodi sind `auto`, `limits`, `block_discharge`, `grid_charge`, `grid_discharge`.
 Die Limits werden vor dem Modus gesetzt. Bei `block_discharge` und `grid_charge` wird
 das Entladelimit auf 0 gesetzt. Bei `grid_discharge` wird das Ladelimit auf 0 gesetzt.
-`release()` gibt den Modus an `auto` zurück. Die Helfer aus
+`release()` gibt den Modus an `auto` zurück.
+
+Zum Steuern müssen `auto` und `limits` zugeordnet sein; die Einrichtung verlangt beide. Beide
+dürfen dieselbe Option sein, wenn die Grenzen auch im Normalbetrieb gelten (Sungrow:
+`Self-consumption`). Dann setzt die Rückgabe nach dem Modus auch `charge_limit` und
+`discharge_limit` auf das `max` der Entität, sonst bliebe der Speicher auf den letzten Grenzen
+stehen. Eine eigene, niedrigere Dauergrenze deshalb als `max` der Entität eintragen. Mit
+getrennten Optionen bleiben die Grenzen bei der Rückgabe unverändert.
+
+Nimmt das Gerät 0 W nicht an (Sungrow: mindestens 10 W), `min` der Entität auf den kleinsten
+erlaubten Wert setzen, höchstens 100 W. „Gesperrt“ heißt dann dieser Wert; der Speicher kann
+bis dahin weiter laden oder entladen. Fehlt die Einheit (`unit_of_measurement`), wird die
+Entität abgelehnt, weil W und kW nicht zu unterscheiden sind. Die Helfer aus
 `examples/generic_hardware_helpers.yaml` können für eigene Automationen verwendet werden.
 Es werden keine beliebigen HA-Dienste aus Konfigurationstext ausgeführt.
 
@@ -1695,10 +1717,12 @@ der Einstellung ohne Adressen oder Kennungen; seinen Text führen die Sprachdate
 `writes.setting.<name>`. `written` wirft nie. Schreibt ein Treiber auf mehrere Geräte, liefert
 `write_sources()` sie als `(name, treiber)`. Nennt der Hersteller eine Haltbarkeit oder hält er
 Einstellungen im Arbeitsspeicher, steht das mit Quelle in `write_durability`
-(`WriteDurability(cycles=…, maker=…, source_url=…, volatile=…)`); ohne belegte Angabe bleibt der
+(`WriteDurability(cycles=…, maker=…, source_url=…, volatile=…, renewed=…)`); ohne belegte Angabe bleibt der
 Vorgabewert, eigene Grenzen werden nicht erfunden. Bei Speichern warnt der Schreibmonitor im Log,
 wenn eine Einstellung an einem Tag öfter als 48 Mal befohlen wird (außer den Einstellungen in
-`volatile`); ein Plugin braucht dafür keinen eigenen Zähler.
+`volatile`). Einstellungen, die am Gerät ablaufen und deshalb wiederholt werden müssen, nennt
+`renewed` mit dem Abstand der Wiederholungen in Sekunden. Für sie gelten 48 geänderte Werte am Tag
+und insgesamt 48 Befehle mehr, als die Wiederholungen brauchen; ein Plugin braucht dafür keinen eigenen Zähler.
 
 **Gesetzte Grenzen merken.** Kann ein Speicher-Plugin mit eigenem Transport eine Rückgabe unter
 Umständen nicht abschließen, ruft es vor dem ersten Schreibzugriff `self.hold_limits(True)` und nach
@@ -1904,6 +1928,12 @@ Entladeleistung entspricht (`net_demand_w × discharge_w / Summe aller discharge
 Die Summe der Anteile ergibt wieder den gemeinsamen Bedarf, sodass mehrere Speicher, die
 jeweils auf ihren Wert regeln, den Bedarf nicht mehrfach decken. Speicher ohne Entladeanteil
 sowie ein Ladeüberschuss (`net_demand_w` ≤ 0) erhalten den Wert unverändert.
+`grid_target_w` (Standard `None`, Bezug positiv) nennt einem Speicher, der selbst am Netzanschluss
+regelt, einen festen Sollwert, der nicht von der Hauslast abhängt. Die Lade- und Entladegrenzen des
+Befehls gelten weiter. Bisher trägt nur `grid_charge` einen Wert: den Netzbezug, den alle Verbraucher
+zusammen nutzen dürfen (`grid_limit_w` oder die niedrigere Lastspitzenschwelle von EOS, abzüglich der
+Reserve für startende Haushaltsgeräte). `None` heißt: Das Plugin rechnet selbst; in einer Speichergruppe
+ist das immer so. Bisher nutzt ihn nur `victron_modbus`.
 Einzelgeräte können
 diese Angaben weiterhin ignorieren. Ein Plugin mit
 `requires_dispatch_context = True` erhält sie vom Controller; fehlender oder
@@ -1924,6 +1954,9 @@ Nur für SoC darf ein Treiber mit `soc_max_age` ein begründetes Meldeintervall 
 höchstens 360 Sekunden angeben (Victron: 360 s). Standard und Leistungsfrist
 bleiben 120 Sekunden; auch ein Speicherpool validiert jedes Gerät zuerst einzeln.
 Wallbox-Leistungsmessungen ohne aktuelle Zeitmarke werden nicht zur Regelung verwendet.
+Kann eine Wallbox nachweislich keine Leistung aufnehmen (Versorgung bestätigt aus), darf das
+Plugin optional `switched_off=True` setzen und `watts` bei fehlendem Messwert `None` lassen:
+Hausverbrauch, Anzeige und Historie rechnen dann mit 0 W, die Regelung nicht.
 Nicht unterstützte Befehle und ungültige Strom-/Leistungsvorgaben werden vor dem
 Hardwareaufruf abgewiesen.
 
