@@ -552,6 +552,9 @@ def test_a_saj_storage_is_offered_with_its_plugin_but_not_as_a_sure_match():
     device = DeviceRecord('inverter', 'SAJ', 'SAJ', 'H2')
     (storage,) = detect([device], entities, registries=PLUGINS)[STORAGE]
     assert storage.plugin == 'saj_modbus' and storage.confidence != HIGH
+    # The battery of the energy dashboard is meant for sure.
+    (storage,) = detect([device], entities, {'battery_soc': entities[0].entity_id}, registries=PLUGINS)[STORAGE]
+    assert storage.confidence == HIGH
 
 
 def test_an_sma_storage_is_offered_with_its_plugin_but_not_as_a_sure_match():
