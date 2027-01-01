@@ -168,7 +168,7 @@ Die CI führt bei jedem Push auf einen PR die vollständige Testsuite und alle P
 Änderung betrifft: `checks.py --run` des Projekt-Skills wählt die Prüfungen nach dem Diff
 aus, bei Python-Änderungen die Tests der geänderten Bereiche. Die volle Suite lokal nur auf
 Wunsch oder wenn sich die Wirkung nicht eingrenzen lässt (`energy/sdk`, `model`,
-`control` und `adapters`, gemeinsame Fixtures, `conftest.py`, Abhängigkeiten, Testinfrastruktur), mit `checks.py --run --all`. Bei Reviews
+`control`, `adapters`, `eos`, `views` und `measurements`, gemeinsame Fixtures, `conftest.py`, Abhängigkeiten, Testinfrastruktur), mit `checks.py --run --all`. Bei Reviews
 das CI-Ergebnis lesen (`gh pr checks <pr>`, `gh run view <run> --log-failed | tail`) und
 lokal nur gezielt prüfen: eine Aussage des PR, einen vermuteten Fehler (als fehlschlagender
 Test), eine eigene Korrektur oder einen CI-Fehler. CI-Ergebnisse als solche berichten, nicht

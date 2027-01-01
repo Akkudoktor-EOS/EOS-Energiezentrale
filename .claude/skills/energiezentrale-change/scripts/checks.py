@@ -6,11 +6,12 @@ Usage (project interpreter, from the repository root):
     python .claude/skills/energiezentrale-change/scripts/checks.py --run --all --base origin/main
 
 pytest runs the tests of the changed areas (changed test files, tests/energy/<area> for
-energy/<area>, tests/integration for the HA layer, tests/tooling for tools/, and the tests
-of documentation, texts and workflows changed along with the code), without coverage. The
-full suite with coverage, as in the CI, runs with --all or when a change cannot be narrowed
-down (energy/sdk, model, control and adapters, conftest.py, tests/helpers, tests/fixtures, requirements,
-pytest.ini, other Python files). The CI runs the full suite on every push anyway.
+energy/<area> and the folders of AREA_TESTS, tests/integration for the HA layer, tests/tooling
+for tools/, and the tests of documentation, texts, workflows and the frontend changed along with
+the code), without coverage. The full suite with coverage, as in the CI, runs with --all or when
+a change cannot be narrowed down (energy/sdk, model, control, adapters, eos, views and
+measurements, conftest.py, tests/helpers, tests/fixtures, requirements, pytest.ini, other Python
+files). The CI runs the full suite on every push anyway.
 """
 import argparse
 import json
@@ -36,15 +37,24 @@ def git(*args):
 
 
 def changed(base):
-    names = set(git('diff', '--name-only', f'{base}...HEAD').split())
-    names |= set(git('diff', '--name-only', 'HEAD').split())
+    # Without rename detection a moved file counts at its old place as well.
+    names = set(git('diff', '--name-only', '--no-renames', f'{base}...HEAD').split())
+    names |= set(git('diff', '--name-only', '--no-renames', 'HEAD').split())
     names |= set(git('ls-files', '--others', '--exclude-standard').split())
     return sorted(names)
 
 
 # Used by the tests of other areas as well: a fault there shows outside the tests of its own area.
 FULL_SUITE = re.compile(r'(^|/)conftest\.py$|^tests/(helpers|fixtures)/|^requirements|^pytest\.ini$|'
-                        rf'^{INTEGRATION}/energy/(sdk|model|control|adapters)/.*\.py$')
+                        rf'^{INTEGRATION}/energy/(sdk|model|control|adapters|eos|views|measurements)/.*\.py$')
+# Folders besides tests/energy/<area> that run code of the area its own tests do not reach
+# (measured with the coverage per test folder).
+AREA_TESTS = {
+    'accounting': ('tests/energy/eos', 'tests/energy/views', 'tests/integration'),
+    'plugins': ('tests/energy/control', 'tests/integration'),
+    'vehicles': ('tests/energy/control',),
+    'whatif': ('tests/energy/views',),
+}
 TEST_FILE = re.compile(r'^tests/(.*/)?(test_[^/]*|[^/]*_test)\.py$')
 
 
@@ -55,6 +65,10 @@ OTHER_TESTS = (
     (re.compile(r'^\.claude/skills/energiezentrale-change/scripts/'), ('tests/tooling/test_change_checks.py',)),
     (re.compile(rf'^{INTEGRATION}/(energy/i18n/|translations/|strings\.json$)'),
      ('tests/energy/plugins/test_plugin_translations.py', 'tests/energy/views', 'tests/integration')),
+    # Python tests that read the source of the panel.
+    (re.compile(r'^frontend/src/'),
+     ('tests/energy/views/test_localization.py', 'tests/energy/views/test_forecast_facts.py',
+      'tests/integration/test_websocket_api.py')),
 )
 
 
@@ -62,20 +76,20 @@ def pytest_targets(files):
     """Test paths for the changed files; None if the change cannot be narrowed down."""
     targets = set()
     for name in files:
+        if FULL_SUITE.search(name):
+            return None
         for pattern, tests in OTHER_TESTS:
             if pattern.search(name):
                 targets.update(tests)
-        if DOC_ONLY.search(name) or not re.search(r'\.py$|^requirements|^pytest\.ini$', name):
+        if DOC_ONLY.search(name) or not name.endswith('.py'):
             continue
-        if FULL_SUITE.search(name):
-            return None
         if TEST_FILE.match(name):
             if (ROOT / name).exists():
                 targets.add(name)
             continue
         area = re.match(rf'{INTEGRATION}/energy/([^/]+)/', name)
         if area and (ROOT / 'tests/energy' / area.group(1)).is_dir():
-            targets.add(f'tests/energy/{area.group(1)}')
+            targets.update((f'tests/energy/{area.group(1)}', *AREA_TESTS.get(area.group(1), ())))
         elif name.startswith(f'{INTEGRATION}/') and not name.startswith(f'{INTEGRATION}/energy/'):
             targets.add('tests/integration')
         elif name.startswith('tools/'):

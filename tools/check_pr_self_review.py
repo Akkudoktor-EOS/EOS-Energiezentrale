@@ -78,7 +78,7 @@ _ANTHROPIC_CO_AUTHOR = re.compile(
 # Footers that agents write into pull request bodies on their own. Add a tool's footer here
 # once it is known; do not guess.
 _AGENT_BODY_FOOTERS = (re.compile(r"Generated with \[Claude Code\]", re.IGNORECASE),)
-_AI_CHECKBOX = re.compile(r"^[ \t]*[-*][ \t]*\[([ xX])\][ \t]*AI-assisted\b", re.MULTILINE)
+_AI_CHECKBOX = re.compile(r"^[ \t]*[-*+][ \t]*\[([ xX])\][ \t]*AI-assisted\b", re.IGNORECASE | re.MULTILINE)
 _SELF_REVIEW_HEADING = re.compile(r"^##[ \t]+Self-review[ \t]*$", re.IGNORECASE | re.MULTILINE)
 _NEXT_HEADING = re.compile(r"^#{1,2}[ \t]+\S", re.MULTILINE)
 _REVIEWED = re.compile(r"^Reviewed:[ \t]*(\S+)[ \t]*$", re.MULTILINE)
@@ -97,7 +97,7 @@ _OPTIONAL_LINES = (
 )
 _FULL_SHA = re.compile(r"^[0-9a-f]{40}$")
 _SKIPPED_AUTHORS = re.compile(r"^dependabot(\[bot\])?$", re.IGNORECASE)
-_SKIPPED_TITLES = re.compile(r"^Release v?\d")
+_SKIPPED_TITLES = re.compile(r"^Release v?\d+\.\d")
 
 
 @dataclass

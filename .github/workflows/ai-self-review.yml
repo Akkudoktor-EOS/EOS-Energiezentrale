@@ -71,7 +71,7 @@ jobs:
           --body-file "$RUNNER_TEMP/body.md" \
           --commits-file "$RUNNER_TEMP/commits.jsonl" \
           --head-sha "$PR_HEAD_SHA" \
-          --title "$(cat "$RUNNER_TEMP/title.txt")" \
+          --title="$(cat "$RUNNER_TEMP/title.txt")" \
           --author "$PR_AUTHOR" \
           --report-file "$RUNNER_TEMP/report.md"
         status=$?

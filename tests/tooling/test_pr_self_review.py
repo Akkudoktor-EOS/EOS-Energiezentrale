@@ -256,6 +256,18 @@ class TestPrSelfReviewCheck:
         assert result.skipped_reason
         assert result.passed
 
+    def test_a_title_about_releases_is_no_release(self) -> None:
+        """Only the title of a release itself skips the check."""
+        result = self.check("", [self.AGENT_COMMIT], title="Release 2 devices at once")
+
+        assert not result.skipped_reason
+        assert not result.passed
+
+    @pytest.mark.parametrize("box", ["+ [x] AI-assisted", "- [X] ai-assisted"])
+    def test_every_spelling_of_the_ticked_box_counts(self, box: str) -> None:
+        """GitHub renders these lines as a ticked box as well."""
+        assert self.check(box + "\n", [self.HUMAN_COMMIT]).agent_assisted
+
     def test_main_exit_codes(self, tmp_path: Path) -> None:
         """The command line exits 0 for a valid and 1 for a stale declaration."""
         body_file = tmp_path / "body.md"
