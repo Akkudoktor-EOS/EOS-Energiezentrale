@@ -16,7 +16,7 @@ wird die Tabelle angepasst.
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
-| Sungrow hybrid inverter / Modbus TCP | `sungrow_modbus` | Emulator | Hardwaretest steht aus |
+| Sungrow hybrid inverter / Modbus TCP | `sungrow_modbus` | Kurzer Hardwaretest | SH10RT-20 am LAN-Anschluss mit Pylontech-Akku: Messwerte, Einrichtung, Netzladen nach Plan, Freigabe ([#281](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/281)). Offen: Entladesperre, Neustart während des Netzladens, Dauerbetrieb, WiNet-S und andere Bauarten |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
 | OCPP 1.6J – direct connection | `ocpp` | Emulator | Kein Hardwaretest dokumentiert |
@@ -832,9 +832,10 @@ Das Plugin `sungrow_modbus` liest Sungrow-Hybridwechselrichter mit Akku (Baureih
 direkt vom Gerät. Auf Wunsch begrenzt es Laden und Entladen des Akkus und lädt ihn, getrennt
 erlaubt, aus dem Netz. Ab Werk ist beides aus, dann schreibt es keine Register.
 
-**Stand:** Bisher nur mit einem Geräteemulator geprüft, noch an keinem echten Gerät. Die
-Steuerung erst einschalten, wenn die Leistungen mit der Anzeige der Sungrow-App
-übereinstimmen; der Ladestand kann abweichen (siehe Messwerte).
+**Stand:** Lesen, Netzladen und Freigabe einen halben Tag lang an einem SH10RT-20 am LAN-Anschluss
+geprüft, alles andere nur mit einem Geräteemulator. Die Steuerung erst einschalten, wenn die
+Leistungen mit der Anzeige der Sungrow-App übereinstimmen; der Ladestand kann abweichen (siehe
+Messwerte).
 
 **Voraussetzungen**
 
@@ -845,6 +846,10 @@ Steuerung erst einschalten, wenn die Leistungen mit der Anzeige der Sungrow-App
   geänderte Werte verspätet. Fragen mehrere Programme denselben Stick ab, lehnt er Anfragen ab und
   zu mit Fehler 4 ab. Das Plugin wiederholt sie bis zu zweimal. Hält das länger als 30 Sekunden an,
   pausiert die Steuerung wie bei einem nicht erreichbaren Gerät.
+- Greift ein weiteres Programm auf den Wechselrichter zu, etwa die Modbus-Vorlage von mkaiser oder
+  evcc, kann auch am LAN-Anschluss ein Modbus-Proxy nötig sein. An einem SH10RT-20 brachen die
+  Verbindungen beider Programme sonst häufig ab. Dann bei allen Programmen die Adresse des Proxys
+  eintragen, in der Energiezentrale als `host` und unter **Erweitert** der Port.
 - Feste IP-Adresse im lokalen Netz.
 - Mehrere Wechselrichter im Verbund (Master/Slave) sind nicht berücksichtigt.
 
