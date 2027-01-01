@@ -51,7 +51,8 @@ elements; a new tile shows its value even before saving, calculated by the backe
 **Cancel** discards it, **Restore default** resets the previous start page. The layout applies to the whole installation and is stored in the
 integration's folder (`overview.json`); like all settings, only administrators may change it.
 
-- **Full-width areas:** energy flow and EOS plan, each at most once and as large as before.
+- **Full-width areas:** energy flow, EOS plan and the card **System check**, each at most once. The card shows how many things stand out and which, and the savings per year; a click opens the **Check** tab. In the
+  default layout it comes before the energy flow. A layout saved before the card existed gets it once before the first area; once removed, it does not come back.
 - **Tiles with current values:** PV today, grid connection, battery, electricity price now, consumption now (house including car and heat pump) and heat
   pump now.
 - **Tiles from forecast and plan:**
@@ -287,6 +288,21 @@ The panel adapts to narrow screens. This is the upper part of the overview; the 
 Many inverters store every changed setting permanently, and this memory only tolerates a limited number of changes. The page **Write commands** (linked from the battery page, from **Appliances** and from the
 settings) shows how often the Energiezentrale switches battery, wallbox and household appliances: per hour, day or month, per setting and extrapolated to a year. It only counts and changes nothing about control.
 [What exactly is counted](../DOCS.md#schreibbefehle-zählen).
+
+### System check
+
+The **Check** tab (also reachable through the card on the overview and from the settings) opens the **System check**. It looks at the values Home Assistant already stores and shows at the top what the system saves, and below that
+four areas:
+
+- **All working?** What stands out (mostly with a picture per finding), what is in order, what cannot be checked yet, and the open notices. It also shows when the solar system was curtailed according to the estimate and what of it
+  was presumably not intended.
+- **Base load:** what is always running, and what less consumption, feeding in or balcony solar would bring.
+- **What if?** What more solar or more battery would have brought, even if it were a loss, with the years until it is paid for, and how much more or less the battery would work.
+- **My tariff:** the electricity costs of the house with other tariffs, including what selling at the exchange brings compared with the feed-in payment. The integration loads exchange prices for this only after a click.
+
+The number on the tab counts the warnings of the check and the open notices from the level warning upwards. The check changes nothing on the system. So that it can compare single solar systems, each one belongs in the Energy
+Dashboard with its own yield sensor and should carry the same name in EOS.
+[What is checked and calculated](../DOCS.md#anlagen-check) (German).
 
 ## Panel and native entities
 

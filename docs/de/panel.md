@@ -65,8 +65,11 @@ bisherige Startseite zurück. Die Anordnung gilt für die ganze Installation und
 im Integrationsverzeichnis gespeichert (`overview.json`); ändern dürfen sie wie alle
 Einstellungen nur Administratoren.
 
-- **Bereiche in voller Breite:** Energiefluss und EOS-Plan, jeweils höchstens einmal und
-  so groß wie bisher.
+- **Bereiche in voller Breite:** Energiefluss, EOS-Plan und die Karte **Anlagen-Check**,
+  jeweils höchstens einmal. Die Karte zeigt, wie viele Dinge auffallen und welche, dazu die
+  Ersparnis im Jahr; ein Klick öffnet den Reiter **Check**. Sie steht in der Standardanordnung
+  vor dem Energiefluss. Eine vor ihrer Einführung gespeicherte Anordnung bekommt sie einmal vor
+  dem ersten Bereich; wer sie entfernt, bekommt sie nicht zurück.
 - **Kacheln mit aktuellen Werten:** PV heute, Netzanschluss, Speicher, Strompreis jetzt,
   Verbrauch jetzt (Haus inklusive Auto und Wärmepumpe) und Wärmepumpe jetzt.
 - **Kacheln aus Prognose und Plan:**
@@ -388,6 +391,26 @@ eine begrenzte Zahl an Änderungen. Die Seite **Schreibbefehle** (verlinkt von d
 Haushaltsgeräte schaltet: je Stunde, Tag oder Monat, je Einstellung und hochgerechnet auf ein Jahr.
 Sie zählt nur und ändert nichts an der Steuerung.
 [Was genau gezählt wird](../DOCS.md#schreibbefehle-zählen).
+
+### Anlagen-Check
+
+Der Reiter **Check** (auch über die Karte auf der Übersicht und aus den Einstellungen) öffnet den
+**Anlagen-Check**. Er schaut in die Werte, die Home Assistant schon speichert, und zeigt oben, was
+die Anlage spart, darunter vier Bereiche:
+
+- **Läuft alles?** Was auffällt (meist mit einem Bild je Befund), was in Ordnung ist, was noch nicht
+  prüfbar ist und die offenen Meldungen. Hier steht auch, wann die Solaranlage nach der Schätzung
+  abgeregelt wurde und was davon vermutlich nicht gewollt war.
+- **Grundlast:** was immer läuft und was weniger Verbrauch, Einspeisen oder Balkonsolar bringt.
+- **Was wäre, wenn?** Was mehr Solar oder mehr Speicher gebracht hätte, auch wenn es ein Minus wäre,
+  mit den Jahren, bis es bezahlt ist, und was der Speicher dabei mehr oder weniger arbeitet.
+- **Mein Tarif:** die Stromkosten des Hauses bei anderen Tarifen, auch, was der Verkauf an der Börse
+  gegenüber der Vergütung bringt. Börsenpreise lädt die Integration dafür erst nach einem Klick.
+
+Die Zahl am Reiter zählt die Warnungen des Checks und die offenen Meldungen ab der Stufe Warnung. Der
+Check ändert nichts an der Anlage. Damit er einzelne Solaranlagen vergleichen kann, gehört jede mit
+eigenem Ertragssensor ins Energie-Dashboard und sollte in EOS denselben Namen tragen.
+[Was geprüft und gerechnet wird](../DOCS.md#anlagen-check).
 
 ## Oberfläche und native Entitäten
 

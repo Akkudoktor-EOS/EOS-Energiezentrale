@@ -110,11 +110,33 @@ Das Auto startet nur, wenn die eingestellte Entladeleistung der Speicher für di
 reicht. Lehnt der Speicher sie ab, z. B. weil er zu kalt ist, pausiert das Auto und die Steuerung
 läuft weiter; der nächste Versuch folgt nach 15 Minuten.
 
+Dasselbe gilt, wenn das Auto trotz Unterstützung 60 s lang nicht laden darf, z. B. weil die
+Netzbezugsgrenze zu klein ist: Bis der Speicher nachregelt, kann das Auto kurz aus dem Netz laden,
+deshalb müssen Grenze und PV-Überschuss zusammen 100 W über seiner Mindestleistung liegen. Der
+Speicher lädt dann wieder.
+
 Ziel ist eine Netzleistung von 0 W. Mess- und Stellverzögerungen können kurzzeitig
-Netzbezug verursachen. Mehr als 100 W Netzbezug über 10 Sekunden stoppt die
-Unterstützung als Sicherheitsstopp. Fehlende Messwerte, nicht bestätigte
-Gerätebefehle oder unzureichende Speicherleistung werden ebenfalls nicht durch
-die PV-Defizitwartezeit überbrückt.
+Netzbezug verursachen. Mehr als 100 W Netzbezug oder zu wenig Speicherleistung über
+30 Sekunden stoppt die Unterstützung als Sicherheitsstopp; kürzere Ausreißer entstehen
+schon durch verspätete Messwerte oder einen Speicher, der langsam nachregelt. Passt das
+ladende Auto nicht mehr unter die Netzbezugsgrenze, stoppt es sofort, wenn der gemessene
+Netzbezug über der Grenze liegt, sonst erst nach 30 Sekunden. Fehlende Messwerte und nicht
+bestätigte Gerätebefehle werden nicht überbrückt.
+
+Damit das Schütz der Wallbox nicht ständig schaltet, startet das Auto mit Speicherhilfe
+frühestens 15 Minuten nach seinem letzten Start wieder, egal warum es gestoppt hat. Bei
+einer Last, die immer wieder kurz zuschaltet, z. B. einem Backofen, lädt es deshalb
+weniger; der PV-Überschuss geht so lange in den Speicher. Reicht der PV-Überschuss allein,
+gilt diese Wartezeit nicht.
+
+Reicht der PV-Überschuss allein, muss er vor jedem Start für die Dauer von `phase_wait_s`
+(Standard 60 s) anhalten, auch wenn die Wallbox nach dem letzten Stopp noch kurz „freigegeben“
+meldet. Zeigt der Netzzähler das ladende Auto früher als die Wallbox, sieht es aus wie ein anderer
+Verbraucher und passt scheinbar nicht mehr unter die Netzbezugsgrenze. Stopp oder Wechsel auf eine
+Phase warten dann bis zu 30 Sekunden, solange der gemessene Netzbezug die Grenze einhält. Liegt er
+darüber, stoppt das Auto sofort. Hat jemand anderes die Wallbox gestartet, z. B. in ihrer App,
+regelt die Energiezentrale das Laden sofort mit, sobald das Auto Strom zieht.
+
 Ein Speicher ohne bestätigbare Lade- und Entladebegrenzung kann den unterstützten
 Start nicht freigeben. Die Funktion arbeitet auch bei mehreren Fahrzeugen mit
 gemeinsamen Speichergrenzen und konservativer Netzleistungsreservierung.
@@ -369,7 +391,8 @@ Im Panel steht der Steuerzustand auf jeder Seite im Statusband oben, zusammen
 mit Ursache, Folge und der passenden Aktion **Steuerung übernehmen** oder
 **Steuerung zurückgeben**. Beide Aktionen werden direkt im Band bestätigt; die
 Bestätigung nennt, was mit Speicher und Wallbox geschieht. Offene Hinweise stehen
-als eigene Karten unter **Hinweise**, nach Schwere sortiert, mit derselben
+im Reiter **Check** (einige unten auf der Seite, alle unter **Alle Meldungen**) als eigene Karten,
+nach Schwere sortiert, mit derselben
 Kennung wie im Integrationslog (zum Beispiel `system/eos` oder `vehicle/2/goal`)
 und dem Zeitpunkt seit dem der Hinweis besteht. In den letzten 24 Stunden behobene
 Hinweise bleiben dort kurz sichtbar. Fehler, die nur im Browser auftreten (etwa
