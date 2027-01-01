@@ -59,7 +59,7 @@ DIRECTED_POWER = ('charge_power', 'discharge_power')
 WALLBOX_CONTROLS = {'generic': ('enable', 'current', 'phases', 'phase_switching')}
 # What each storage plugin knows about "Hängen PV und Speicher an einem Gerät?"; others are asked.
 PLUGIN_TOPOLOGY = {'huawei_modbus': 'hybrid', 'deye_modbus': 'hybrid', 'fronius': 'hybrid', 'fronius_modbus': 'hybrid',
-                   'solarassistant': 'hybrid', 'solaredge_ha': 'hybrid', 'sungrow_modbus': 'hybrid',
+                   'solakon_modbus': 'hybrid', 'solarassistant': 'hybrid', 'solaredge_ha': 'hybrid', 'sungrow_modbus': 'hybrid',
                    'victron_ha': 'separate', 'victron_gx': 'separate', 'victron_modbus': 'separate'}
 # Values a storage's own inverter may report instead of the house values (PV, AC output, grid); collapsed on the
 # measurements page of a storage and never suggested. A Victron following a grid setpoint needs its grid sensor.
@@ -127,12 +127,13 @@ CONTROL_STYLES = {
 STYLE_KEYS = ('observe', 'modes', 'setpoint', 'remote', 'device')
 
 # Integration (entity platform) of each plugin, for suggestions; the reverse of ``plugin_choice``.
-PLUGIN_PLATFORMS = {'huawei_modbus': ('huawei_solar',), 'sma_modbus': ('sma',), 'sungrow_modbus': ('sungrow', 'sungrow_modbus'),
+PLUGIN_PLATFORMS = {'huawei_modbus': ('huawei_solar',), 'sma_modbus': ('sma',), 'solakon_modbus': ('solakon_one',),
+                    'sungrow_modbus': ('sungrow', 'sungrow_modbus'),
                     'victron_gx': ('victron_gx',), 'victron_ha': ('victron_mqtt',),
                     'fronius': ('fronius_modbus',), 'fronius_modbus': ('fronius',), 'solaredge_ha': ('solaredge_modbus',), 'nrgkick': ('nrgkick',),
                     'goe_http_v2': ('goecharger_api2', 'goecharger')}
 # Integration whose config entry holds the address (``host``) of the device the plugin talks to itself.
-HOST_PLATFORMS = {'sma_modbus': 'sma'}
+HOST_PLATFORMS = {'sma_modbus': 'sma', 'solakon_modbus': 'solakon_one'}
 # Integrations of cars: their sensors are the vehicle's own measurements.
 CAR_PLATFORMS = ('tesla_fleet', 'teslemetry', 'tessie', 'bmw_connected_drive', 'volkswagencarnet',
                  'volkswagen_we_connect_id', 'myskoda', 'renault', 'kia_uvo', 'hyundai_kia_connect', 'mbapi2020',

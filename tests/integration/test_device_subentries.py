@@ -522,7 +522,7 @@ class Storages(SubentryCase):
         form = await self.flow('storage').async_step_user()
         self.assertEqual([(row['value'], row['label']) for row in fields(form, 'maker').config['options']], [
             ('deye', 'Deye'), ('fronius', 'Fronius'), ('huawei', 'Huawei'), ('sma', 'SMA'),
-            ('solaredge', 'SolarEdge'), ('sungrow', 'Sungrow'), ('victron', 'Victron'), ('other', 'Anderer Hersteller (über Home Assistant)')])
+            ('solakon', 'Solakon'), ('solaredge', 'SolarEdge'), ('sungrow', 'Sungrow'), ('victron', 'Victron'), ('other', 'Anderer Hersteller (über Home Assistant)')])
         self.assertEqual(form_fields(form)['maker'][0].default(), 'other')
         form = await self.flow('inverter').async_step_user()
         self.assertEqual([row['label'] for row in fields(form, 'plugin').config['options']],
@@ -995,6 +995,43 @@ class Storages(SubentryCase):
             texts = json.loads((ROOT / 'custom_components/eos_energiezentrale' / name).read_text(encoding='utf-8'))
             for kind in ('storage', 'inverter'):
                 self.assertTrue(texts['config_subentries'][kind]['error'].get('address_duplicate'), (name, kind))
+
+    async def test_a_solakon_found_in_home_assistant_brings_its_address_and_is_only_shown(self):
+        self.device('solakon_one', 'Solakon ONE', ('sensor', 'solakon_soc', 'battery', '%'), maker='Solakon', model='ONE')
+        entry = self.hass.config_entries.async_entries('solakon_one')[-1]
+        self.hass.config_entries.async_update_entry(entry, data={'host': '192.168.1.50'})
+        flow = self.flow('storage', topology=None)
+        form = await flow.async_step_user()
+        self.assertEqual(form['step_id'], 'found')
+        form = await flow.async_step_found({'device': f"storage:{self.device_ids['Solakon ONE']}"})
+        # PV and battery are one device, so that is not asked.
+        self.assertEqual((form['step_id'], flow.data['plugin'], flow.data['topology']), ('basics', 'solakon_modbus', 'hybrid'))
+        form = await flow.async_step_basics({'name': 'Balkon', 'capacity_kwh': 2, 'charge_kw': 1.2, 'discharge_kw': 0.8})
+        self.assertEqual((form['step_id'], self.host_of(form)), ('measurements', ('192.168.1.50', None)))
+        page = {'host': '192.168.1.50', 'inverter_values': {'grid_source': True}}
+        with patch('socket.create_connection', side_effect=OSError('refused')) as connect:
+            form = await flow.async_step_measurements(page)
+            self.assertEqual((form['step_id'], form['errors']), ('measurements', {'host': 'device_unreachable'}))
+            connect.assert_called_once_with(('192.168.1.50', 502), timeout=3)
+            # Sent again it is taken. There is nothing to control yet, so the measurements are the last page.
+            result = await flow.async_step_measurements(page)
+            connect.assert_called_once()
+        storage = self.saved('storage', result)
+        driver = Configuration(self.options(), Mock(), self.directory).battery.batteries[0][1]
+        self.assertEqual((driver.info.identifier, driver.connection.grid), ('solakon_modbus', True))
+        flow = self.flow('storage', storage)
+        menu = await flow.async_step_reconfigure()
+        self.assertNotIn('control', menu['menu_options'])
+
+    async def test_the_first_setup_of_a_solakon_has_one_page_and_does_not_offer_control(self):
+        flow = self.flow('storage', topology=None)
+        flow.quick = True
+        form = await flow.async_step_user({'maker': 'solakon'})
+        self.assertEqual(form['step_id'], 'quick')
+        self.assertNotIn('control', {str(key) for key in form['data_schema'].schema})
+        with patch('socket.create_connection'):
+            result = await flow.async_step_quick({'name': 'Balkon', 'capacity_kwh': 2, 'host': '192.168.1.50'})
+        self.saved('storage', result)
 
     async def test_victron_parameter_errors_name_the_field_and_save_nothing(self):
         for measured, control, error in (({'advanced': {'port': 502.5}}, {}, {'base': 'victron_port'}),
