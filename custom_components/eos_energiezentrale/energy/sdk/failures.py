@@ -22,12 +22,13 @@ TRANSPORT_REASONS = frozenset({'rejected', 'not_acknowledged', 'readback_mismatc
 # (ModbusError.reason of a plugin's precondition check). Retrying at once does not help.
 DEVICE_STATE_REASONS = frozenset({'device_identity', 'telemetry_missing', 'storage_mode', 'forcible_foreign',
                                   'power_limits_invalid', 'remote_block_unreadable', 'ess_service_missing',
-                                  'limit_unit_missing', 'limit_range_unsuitable', 'protocol_unsupported'})
+                                  'limit_unit_missing', 'limit_range_unsuitable', 'protocol_unsupported',
+                                  'limit_not_returnable'})
 # Those of them that already refuse the read; the source diagnostics of the panel name them.
 READ_REASONS = frozenset({'device_identity', 'protocol_unsupported'})
-# Those that can end on their own, e.g. a service of the device that starts late: control
+# Those that can end on their own, e.g. a service of the device that starts late or a battery too cold: control
 # pauses with the cause as its notice and checks again, as for an unreachable device.
-AWAITED_REASONS = frozenset({'ess_service_missing'})
+AWAITED_REASONS = frozenset({'ess_service_missing', 'limit_not_returnable'})
 FIELDS = frozenset({'target_soc', 'pv_target_soc', 'reserve_w', 'regulation_interval_s',
     'battery_min_soc', 'battery_max_soc', 'battery_pv_min_soc', 'battery_pv_wait_s', 'battery_pv_surplus_w',
     'pv', 'fast', 'battery_pv_support', 'battery_pv_start', 'phase_auto', 'fixed_phases', 'schedule', 'departure',
@@ -100,6 +101,9 @@ _NETWORK_ERRNOS = frozenset(getattr(errno, name) for name in (
 GATEWAY_UNREACHABLE = frozenset({10, 11})
 
 
+# Exception 4 (device failure) is a refusal, unless a driver reports it as not acknowledged: that device, e.g. a Sungrow
+# WiNet-S, answers so by chance while it is busy, and has done nothing else for several attempts.
+DEVICE_FAILURE = 4
 # Modbus exceptions of a busy device: 5 acknowledge (still processing), 6 server device busy.
 DEVICE_BUSY = frozenset({5, 6})
 # Fixed causes of a failed device command shown with their own text; 'device_busy' stands for
@@ -136,8 +140,10 @@ def pauses_control(error):
 
 def connection_lost(error):
     """True when a device or service could not be reached: timeout, refused or dropped
-    connection, a host name that is not resolved, or a Modbus gateway that cannot reach its target device.
+    connection, a host name that is not resolved, a Modbus gateway that cannot reach its target
+    device, or a device too busy to answer.
 
+    An empty answer to a reading (DeviceReadError with 'invalid_response') counts as too busy.
     A device that answered with a refusal or a wrong confirmation (other Modbus
     exceptions, readback mismatch, invalid response) or whose state forbids the command
     is not a connection loss, even if an earlier timeout is part of the exception context.
@@ -149,6 +155,10 @@ def connection_lost(error):
         if reason == 'connection_closed':
             return True
         if reason == 'rejected' and getattr(error, 'exception_code', None) in GATEWAY_UNREACHABLE:
+            return True
+        if reason == 'not_acknowledged' and getattr(error, 'exception_code', None) == DEVICE_FAILURE:
+            return True
+        if reason == 'invalid_response' and isinstance(error, DeviceReadError):
             return True
         if isinstance(reason, str) and reason in TRANSPORT_REASONS | DEVICE_STATE_REASONS:
             return False
