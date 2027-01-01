@@ -127,6 +127,9 @@ onBeforeUnmount(() => {
       <StartupFailure v-if="failure" :failure="failure" :t="host.t" />
       <template v-else-if="ready">
         <StatusArea />
+        <!-- Here once for all pages, so no page can lack the way back. -->
+        <a v-if="page.name !== 'overview'" class="back" data-back="overview" href="#overview">{{ host.t('nav.back') }}</a>
+        <a v-if="page.name === 'notices'" class="back" data-back="check" href="#check">{{ host.t('nav.back_check') }}</a>
         <section v-if="page.name === 'overview'" id="overview">
           <OverviewView :edit="page.edit === true" />
           <DayBalance :report="snapshot.accounting as Report | null | undefined" />
@@ -135,7 +138,6 @@ onBeforeUnmount(() => {
           <DevicePageView v-if="app.viewFailure.value !== 'device'" />
         </section>
         <section v-else-if="page.name === 'pv'" id="pv">
-          <div class="d-head"><a class="back" href="#overview">{{ host.t('nav.back') }}</a></div>
           <div id="pv-view"><PvWeatherView v-if="app.viewFailure.value !== 'pv'" /></div>
         </section>
         <section v-else-if="page.name === 'forecasts'" id="forecasts">

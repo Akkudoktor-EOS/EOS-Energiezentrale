@@ -11,7 +11,6 @@ const resolved = computed(() => (snapshot.value.resolved_notices ?? []).map((ite
 </script>
 
 <template>
-  <a class="back" href="#check">{{ t('nav.back_check') }}</a>
   <div class="page-top">
     <div><p class="eyebrow">{{ t('section.notices') }}</p><h1>{{ t('notice_card.all_title') }}</h1></div>
     <span class="tag">{{ count }}</span>

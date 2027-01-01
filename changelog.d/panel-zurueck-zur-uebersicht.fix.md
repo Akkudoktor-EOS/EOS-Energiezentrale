@@ -1,0 +1,1 @@
+Panel, Weg zurück zur Übersicht: Auf den Seiten **Prognosen**, **Geräte**, **Check**, **Alle Meldungen** und **Einstellungen** fehlte der Link **← Übersicht**, und bei Verbrauch und Kosten des Autos führte er zur Autoseite. Jetzt steht er auf jeder Seite außer der Übersicht an derselben Stelle über dem Inhalt und führt immer zur Übersicht.

@@ -197,4 +197,26 @@ describe('panel app', () => {
     await flush()
     expect(target.querySelector('#overview')).not.toBeNull()
   })
+
+  it('offers exactly one way back to the overview on every other page, even while its data is missing', async () => {
+    const missing = Object.fromEntries(['plant_check', 'what_if', 'writes', 'accounting', 'forecast_overview'].map(action => [action, { error: 'timeout' }]))
+    start(backend(missing))
+    await flush()
+    const back = () => [...target.querySelectorAll('main .back')].filter(link => link.textContent === de['nav.back']).map(link => link.getAttribute('href'))
+    const open = async (hash: string) => {
+      window.location.hash = hash
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+      await flush()
+    }
+    expect(back()).toEqual([])
+    for (const hash of ['#forecasts', '#car', '#appliances', '#check', '#notices', '#settings', '#writes', '#pv', '#battery', '#usage/house', '#usage/car']) {
+      await open(hash)
+      expect(target.querySelector('#overview'), hash).toBeNull()
+      expect(back(), hash).toEqual(['#overview'])
+      // All notices are a page behind the check.
+      expect(target.querySelector('main .back[href="#check"]') !== null, hash).toBe(hash === '#notices')
+    }
+    await open('#overview/edit')
+    expect(back()).toEqual([])
+  })
 })

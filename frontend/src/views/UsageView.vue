@@ -8,7 +8,7 @@ import UsageChart from '@/components/usage/UsageChart.vue'
 import { narrowScreen, useViewport } from '@/composables/useViewport'
 import { useUsageStore } from '@/stores/usage'
 import type { Period } from '@/types/usage'
-import { isCarKey, PV_FLOWS, PV_GAPS, SOURCE_COLORS, SOURCES, entryOf } from '@/utils/usage'
+import { PV_FLOWS, PV_GAPS, SOURCE_COLORS, SOURCES, entryOf } from '@/utils/usage'
 import { profileOf, slotsOf, type BinGroup } from '@/utils/usageCharts'
 
 /**
@@ -129,7 +129,6 @@ function centerChip() {
 <template>
   <section id="usage">
     <div class="d-head">
-      <a class="back" :href="isCarKey(key) ? '#car' : '#overview'">{{ t('nav.back') }}</a>
       <nav ref="nav" class="subnav" :aria-label="t('usage.choose')">
         <a v-for="item in keys" :key="item" :href="`#usage/${item}`" :aria-current="item === key ? 'page' : undefined">{{ text.navName(item) }}</a>
       </nav>
