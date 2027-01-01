@@ -12,7 +12,7 @@ from ..energy.control.drivers import WALLBOX_DRIVERS
 from ..energy.eos.vehicle_values import CAPACITY, POWER, RATES, charge_steps, missing_values
 from ..energy.sdk.failures import BackendError
 from ..energy.sdk.planning import VEHICLE_GOALS_OPTION
-from ..energy.vehicles.limits import plan_power
+from ..energy.vehicles.limits import optional_charger, plan_power
 from ..bridge.first_setup import eos_client
 from .plugin_forms import FoldedSchema
 from .subentry_flows import choice, number, option_texts
@@ -28,6 +28,9 @@ def charger(data):
     if getattr(getattr(driver, 'features', None), 'fixed_current', False) is True:
         phases = 1 if data.get('max_phases', 3) == 1 else driver.phase_count
         return driver.amps * phases * 230, True
+    if optional_charger(driver):
+        # Its own limits apply, not the 11 kW of a wallbox without them (``Commissioning.hardware``).
+        return data.get('max_current_a', 16) * data.get('max_phases', 3) * 230, False
     return plan_power(data), False
 
 

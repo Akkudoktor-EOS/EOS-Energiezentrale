@@ -280,6 +280,10 @@ class GuidedSetupMixin:
                 selector.LocationSelector(selector.LocationSelectorConfig(radius=False)),
             vol.Required('annual_kwh', default=self.answers['annual_kwh']): number(500, 100000, 100, 'kWh')}))
 
+    def pv_unknown(self):
+        """Whether the setup did not ask for the solar system, so that an empty list says nothing."""
+        return False
+
     def has_pv(self):
         return bool(self.answers['planes'])
 
@@ -1054,7 +1058,7 @@ class FirstSetupDevicesMixin:
         # A device with a plugin that talks to it directly keeps no entity in the setup: it is left out by its id.
         inner.added_devices = frozenset(subentry.device_id for subentry in (self.pending or {}).values()
                                         if subentry.device_id)
-        if kind == STORAGE and not self.has_pv():
+        if kind == STORAGE and not self.has_pv() and not self.pv_unknown():
             # Without PV there is nothing to share a device with.
             inner.topology = 'separate'
         return inner
