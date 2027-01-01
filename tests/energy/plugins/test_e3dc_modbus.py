@@ -931,6 +931,44 @@ def test_a_battery_power_near_or_below_its_limit_is_no_failure(command, forced):
         run(driver, server, advance, command, 3 * plugin.EFFECT_S)
 
 
+@pytest.mark.parametrize('before,command,low', [
+    ('charge', HOLD, 0), ('charge', FREE, -800), ('charge', BatteryCommand('limits', 1000, 9000), -800),
+    ('charge', BatteryCommand('grid_charge', 1000), 1000),
+    # A charge from before a restart, and one from PV.
+    ('restart', HOLD, 0), ('restart', FREE, -800), ('restart', BatteryCommand('limits', 1000, 9000), -800),
+    ('pv', BatteryCommand('limits', 1000, 9000), 1000), ('pv', BatteryCommand('limits', 0, 0), 0)])
+def test_a_battery_that_comes_down_slowly_follows_its_power(before, command, low):
+    with controlled(solar=5800 if before == 'pv' else 0, house=800) as (driver, server, advance):
+        if before == 'charge':
+            run(driver, server, advance, BatteryCommand('grid_charge', 5000), 60)
+        for second in range(0, 900, CYCLE_S):
+            # As fast as a real hybrid inverter of another maker.
+            server.forced = max(low, 5000 - 8 * second)
+            run(driver, server, advance, command, CYCLE_S)
+        assert server.battery == low
+
+
+@pytest.mark.parametrize('command,reason', [
+    (HOLD, 'readback_mismatch'), (FREE, 'forcible_foreign'),
+    (BatteryCommand('grid_charge', 1000), 'grid_charge_disabled')])
+@pytest.mark.parametrize('fallen', [0, 1600])
+def test_a_battery_that_no_longer_comes_down_does_not_follow_its_power(command, reason, fallen):
+    with controlled(solar=0, house=800) as (driver, server, advance):
+        run(driver, server, advance, BatteryCommand('grid_charge', 5000), 60)
+        for second in range(0, fallen // 8, CYCLE_S):
+            server.forced = 5000 - 8 * second
+            run(driver, server, advance, command, CYCLE_S)
+        with pytest.raises((ModbusError, GridChargeUnavailable)) as failure:
+            for second in range(0, 600, CYCLE_S):
+                # Up and down around the same power.
+                server.forced = 5000 - fallen + (200 if second % 10 else -200)
+                run(driver, server, advance, command, CYCLE_S)
+        assert failure.value.reason == reason
+        # Since it came down last, an own power may be shown for a while.
+        longest = plugin.SHOWN_S + plugin.EFFECT_S
+        assert longest - 30 <= second <= longest + 2 * CYCLE_S
+
+
 def test_a_charge_goes_on_while_the_battery_briefly_takes_more():
     with controlled(solar=0, house=800) as (driver, server, advance):
         driver.apply(CHARGE, {})
@@ -1466,6 +1504,17 @@ def test_every_write_is_reported_in_watts_with_its_name():
         driver.apply(BatteryCommand('limits', 9000, 1000), {})
         driver.release({})
         assert reported == [('power_setpoint', -1000), ('power_setpoint_active', 1)]
+
+
+def test_the_write_monitor_knows_how_often_a_power_is_repeated():
+    with controlled(solar=0, house=3000) as (driver, server, advance):
+        reported = []
+        driver.write_listener = lambda *item: reported.append(item)
+        for _ in range(100):
+            driver.apply(HOLD, {})
+            advance(1)
+        (name, period), = driver.write_durability.renewed.items()
+        assert reported == [(name, 0)] * (100 // period + 1)
 
 
 def test_the_device_gets_time_between_two_requests():

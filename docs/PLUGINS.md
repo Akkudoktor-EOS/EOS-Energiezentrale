@@ -654,11 +654,13 @@ Grenzen von selbst einhält, und schreibt dann nichts.
   Gegenrichtung, schaltet sich die Steuerung ab (`readback_mismatch`). Weil das Gerät seine Werte verspätet zeigen
   kann, genügt es, wenn die Leistung zu irgendeiner Vorgabe der letzten 90 s passt. Nach einer geänderten Vorgabe
   dauert das deshalb bis zu dreieinhalb Minuten, und bei ständig wechselnden Vorgaben kann eine Abweichung unbemerkt
-  bleiben. Kleinere Abweichungen fallen nicht auf. Weniger Leistung ist kein Fehler. Ein solcher Akku bekommt keine
-  neue Vorgabe mehr, nur das Beenden bleibt möglich. Das gilt, bis er die Grenze wieder einhält oder freigegeben wird,
-  auch wenn die Vorgabe inzwischen verfallen ist; fürs Netzladen siehe unten. **Dass 0 W den Akku ruhen lässt, ist
-  eine Annahme**, keine der gelesenen Quellen sagt es; diese Prüfung deckt auf, wenn sie nicht stimmt und das Haus
-  mehr als 100 W braucht.
+  bleiben. Solange die Leistung sinkt (um je 500 W), wartet das Plugin weiter, auch nach dem Ende einer Vorgabe:
+  Manche Wechselrichter brauchen dafür Minuten. Was noch übrig ist, gilt dann wie eine eigene Vorgabe, die gerade
+  geendet hat, und nicht als andere Steuerung. Kleinere Abweichungen fallen nicht auf. Weniger Leistung ist kein
+  Fehler. Ein solcher Akku bekommt keine neue Vorgabe mehr, nur das Beenden bleibt möglich. Das gilt, bis er die
+  Grenze wieder einhält oder freigegeben wird, auch wenn die Vorgabe inzwischen verfallen ist; fürs Netzladen siehe
+  unten. **Dass 0 W den Akku ruhen lässt, ist eine Annahme**, keine der gelesenen Quellen sagt es; diese Prüfung
+  deckt auf, wenn sie nicht stimmt und das Haus mehr als 100 W braucht.
 - Kennt das Gerät 40199 nicht oder nimmt es das Schreiben von 40197 grundsätzlich nicht an (Modbus-Fehler 1 oder 2),
   schaltet sich die Steuerung ab (`remote_control_missing`), und das Plugin schreibt nichts weiter. Dann **Nur
   anzeigen** wählen. 40197 belegt zwei Register, die das Plugin in einer Anfrage schreibt (Funktionscode 16). **Nimmt
@@ -693,7 +695,8 @@ Grenzen von selbst einhält, und schreibt dann nichts.
 - **Schreibzugriffe:** Solange eine Vorgabe läuft, sind es bei gleichmäßigem Verbrauch rund 5.500 bis 11.000
   am Tag, bei schwankendem höchstens einer je Durchlauf; ohne Vorgabe keine. Der Verfall nach 30 s verlangt das
   Wiederholen. Ob E3/DC diese Register im Dauerspeicher ablegt, sagen die freien Quellen nicht. Der
-  Schreibmonitor zählt sie deshalb mit und warnt im Log, wenn es mehr als 48 am Tag sind.
+  Schreibmonitor zählt sie deshalb mit. Die Wiederholungen erwartet er; er warnt im Log, wenn sich die Vorgabe mehr
+  als 48 Mal am Tag ändert, also meist, wenn sie dem Verbrauch folgt.
 - Zeigt das Gerät seine Messwerte bis zu einer Minute verspätet, arbeitet die Steuerung des Akkus weiter; das Netz
   gleicht den Unterschied so lange aus. In den ersten 90 s nach dem Ende einer Vorgabe und nach einem Neustart
   entscheidet darum neben der gezeigten Akkuleistung auch der Bedarf des Hauses, ob eine Grenze eingehalten ist. Lehnt

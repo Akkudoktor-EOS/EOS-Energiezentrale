@@ -15,11 +15,12 @@ from math import floor
 from time import monotonic
 from typing import NamedTuple
 
+from ._transport.falling import Falling
 from ._transport.modbus_device import ILLEGAL_ADDRESS, ModbusDevice, ModbusReadError, connection_fields, refused
 from ._transport.modbus_tcp import ModbusError
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, DeviceReadError, GridChargeUnavailable,
-    Measurement, PluginField, PluginInfo, PowerSupplyReading, bounded, parameters, plugin_operation,
+    Measurement, PluginField, PluginInfo, PowerSupplyReading, WriteDurability, bounded, parameters, plugin_operation,
 )
 
 # Identification; a block of measurements from PV power to backup status.
@@ -145,6 +146,8 @@ class E3dcModbus(BatteryDriver):
     ids=dict.fromkeys(('soc','charge_power','discharge_power','mode'),'')
     # Whether a vehicle counts on the battery; without the own grid meter also what the house needs.
     uses_dispatch_context=True
+    # E3/DC does not say how the device keeps a battery power; it expires and is sent again.
+    write_durability=WriteDurability(renewed={SETTINGS[SETPOINT]:RENEW_S})
 
     def __init__(self,ha,params):
         values=parameters(self.configuration,params)
@@ -176,6 +179,8 @@ class E3dcModbus(BatteryDriver):
         self.free_since=None
         # When the battery was looked at last, and the own power it was shown with last.
         self.watched_at=self.followed=None
+        # Whether its power was another one than it should have, and how far it has come down since.
+        self.beyond,self.falling=False,Falling()
         # Since when it has fitted no own power although one is set, an own charge has not begun, and something else has
         # driven it.
         self.excess_since=self.idle_since=self.foreign_since=None
@@ -280,6 +285,13 @@ class E3dcModbus(BatteryDriver):
         if self.watched_at is not None and now-self.watched_at>=GAP_S: self.foreign_since=None
         self.watched_at=now
         self.past=[(watts,ended) for watts,ended in self.past if now-ended<SHOWN_S]
+        # Some inverters take minutes to come down. What is left then counts like an own power that has just ended.
+        # Right after a start that may be a charge from before, which looks like another control.
+        since_start=self.foreign_since is not None and self.foreign_since-self.started_at<SHOWN_S
+        before,self.beyond=self.beyond,(not fits(flow.battery,target) if target is not None
+                                        else bool(self.past) or since_start)
+        if not (before and self.beyond): self.falling.start(flow.battery)
+        elif self.falling.goes_on(flow.battery): self.past.append((flow.battery,now))
         own=[watts for watts in (target,*(watts for watts,_ in self.past))
              if watts is not None and fits(flow.battery,watts)]
         if own: self.followed=own[0]
