@@ -830,7 +830,8 @@ Reserve aus dem Netz. Das Plugin kann den Akku deshalb nur freigeben, sperren od
 - **Wirkung prüfen:** Entlädt der Akku trotz Sperre mit mindestens 300 W oder lädt er nach dem Ende eines Netzladens
   weiter mit mindestens 300 W aus dem Netz, sendet das Plugin die Einstellungen nach gut einer Minute einmal erneut.
   Nach zweieinhalb Minuten schaltet sich die Steuerung ab (`readback_mismatch`), und das Plugin sendet keine Sperre
-  und kein Netzladen mehr, bis der Akku wieder folgt oder freigegeben ist. Lädt er beim Netzladen fünf Minuten lang
+  und kein Netzladen mehr, bis der Akku wieder folgt oder freigegeben ist. Solange die Leistung sinkt (um je 500 W),
+  wartet das Plugin weiter. Lädt er beim Netzladen fünf Minuten lang
   nicht (bis 5 Prozentpunkte vor dem Ziel) oder entlädt er dabei mit mindestens 300 W, gibt es das Netzladen für 30
   Minuten auf, ab dem dritten vergeblichen Versuch nacheinander für sechs Stunden. Fehlt zwischendurch ein Messwert,
   läuft die Zeit weiter. Ohne Ladestand oder Akkuleistung beginnt das Plugin kein Netzladen.

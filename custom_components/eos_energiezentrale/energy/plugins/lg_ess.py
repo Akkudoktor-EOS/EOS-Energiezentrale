@@ -520,7 +520,7 @@ class LGESS(BatteryDriver):
         if self.asked in (CHARGE,WAKE) or self.settings.unanswered(): self.settings.watch(False)
         else:
             if imports is False: self.charged=False
-            self.settings.watch(self.asked==HOLD and watts<=-EFFECT_MARGIN_W or self.charged and imports)
+            self.settings.watch(self.asked==HOLD and watts<=-EFFECT_MARGIN_W or self.charged and imports,watts)
         idle=False
         if self.asked==CHARGE:
             if watts>=STEP_W: self.failures=0

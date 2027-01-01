@@ -968,6 +968,31 @@ def test_a_charge_that_does_not_end_is_reported(rig, command, late):
     assert rig.server.settings == OWN and rig.driver.limits_held is False
 
 
+# Seen on an inverter of another maker: the battery power comes down by 8 W/s.
+@pytest.mark.parametrize('before,command,start', [(CHARGE, HOLD, 5000), (CHARGE, FREE, 5000), (FREE, HOLD, -5000)])
+def test_a_battery_that_comes_down_slowly_follows_the_settings(rig, before, command, start):
+    rig.server.house = 6000
+    rig.wait(before)
+    written, begin = [], rig.now
+    while rig.server.fixed != 0:
+        rest = max(0, abs(start) - 8 * (rig.now - begin))
+        rig.server.fixed = rest if start > 0 else -rest
+        written += rig.run(command, 10)
+    assert [settings for _, settings in written] == [BLOCKED if command is HOLD else OWN]
+
+
+@pytest.mark.parametrize('before,command,power', [(CHARGE, HOLD, 4000), (CHARGE, FREE, 4000), (FREE, HOLD, -4000)])
+def test_a_battery_whose_power_only_goes_up_and_down_does_not_follow_the_settings(rig, before, command, power):
+    rig.server.house = 6000
+    rig.wait(before)
+    begin = rig.now
+    with pytest.raises(plugin.LGESSError) as failure:
+        for turn in range(60):
+            rig.server.fixed = power + (200 if turn % 2 else -200)
+            rig.run(command, 10)
+    assert failure.value.reason == 'readback_mismatch' and rig.now - begin <= kept_settings.EFFECT_S + 20
+
+
 @pytest.mark.parametrize('command', [HOLD, FREE])
 def test_a_grid_power_that_is_missing_now_and_then_does_not_hide_a_charge_that_does_not_end(rig, command):
     rig.run(CHARGE, plugin.CHANGE_S + 60, 60)
