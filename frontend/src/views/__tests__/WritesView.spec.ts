@@ -24,10 +24,11 @@ function site() {
   return {
     devices: [
       { key: 'battery:primary', name: null, days_ago: 4, durability: DEYE },
-      { key: 'wallbox', name: 'Kombi', days_ago: 4 },
+      { key: 'wallbox', name: 'Kombi', days_ago: 4, durability: { volatile: ['heartbeat'] } },
     ],
     commands: [
       ...commands,
+      { device: 'wallbox', setting: 'heartbeat', value: 60, hours_ago: 5 },
       { device: 'battery:primary', setting: 'capacity_point_3', value: 80, hours_ago: 2 },
       { device: 'wallbox', setting: 'enable', value: true, hours_ago: 1 },
       { device: 'battery:primary', setting: 'remote_power', value: '-20 %' },
@@ -106,7 +107,10 @@ describe('write monitor page', () => {
     select.dispatchEvent(new Event('change'))
     await flush()
     expect(page.request).toHaveBeenLastCalledWith('writes', { period: 'day', device: 'wallbox' })
-    expect(page.rows('.plan-panel tbody tr')[0]).toEqual(['Laden ein und aus', '1', '1', '1', '1', '1', '0', 'Hersteller nennt keine Zahl'])
+    const table = page.rows('.plan-panel tbody tr')
+    expect(table.find(row => row[0] === 'Laden ein und aus')).toEqual(['Laden ein und aus', '1', '1', '1', '1', '1', '0', 'Hersteller nennt keine Zahl'])
+    // The plugin knows a setting is kept in RAM without a statement of the maker: no empty "laut".
+    expect(table.map(row => row[7])).toContain('Nicht dauerhaft gespeichert, kein Verschleiß')
 
     root.replaceChildren()
     const young = await open('young')

@@ -85,7 +85,8 @@ function choose(group: BinGroup) {
 function life(durability: Durability, complete: number): string[] {
   if (durability.kind === 'unknown') return [t('writes.life_unknown')]
   const maker = durability.maker ?? ''
-  if (durability.kind === 'ram') return [t('writes.life_ram', { maker })]
+  // Without a maker the plugin knows it from how the setting works, e.g. a countdown.
+  if (durability.kind === 'ram') return [maker ? t('writes.life_ram', { maker }) : t('writes.life_ram_known')]
   const lines = [t(durability.indirect ? 'writes.life_indirect' : 'writes.life_cycles', { cycles: number(durability.cycles ?? 0), maker })]
   const years = durability.years
   if (!complete) lines.push(t('writes.too_little'))
