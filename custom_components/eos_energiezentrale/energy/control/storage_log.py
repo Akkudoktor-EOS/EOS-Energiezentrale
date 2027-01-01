@@ -21,7 +21,11 @@ def import_cut(planned, limited, unheld, measured):
         return 'none'
     if not measured:
         return 'measurement_missing'
-    return 'import_limit_hold' if unheld.charge_w > limited.charge_w else 'import_limit'
+
+    def from_grid(command):
+        # A command left without a grid charge still names the power PV may charge with.
+        return command.charge_w if command.mode == 'grid_charge' else 0
+    return 'import_limit_hold' if from_grid(unheld) > from_grid(limited) else 'import_limit'
 
 
 def charge_cut(order, soc, max_soc, planned, cut, ordered=None, pv_support=False):
