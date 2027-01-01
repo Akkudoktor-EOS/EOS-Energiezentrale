@@ -116,10 +116,18 @@ deshalb müssen Grenze und PV-Überschuss zusammen 100 W über seiner Mindestlei
 Speicher lädt dann wieder.
 
 Ziel ist eine Netzleistung von 0 W. Mess- und Stellverzögerungen können kurzzeitig
-Netzbezug verursachen. Mehr als 100 W Netzbezug über 10 Sekunden stoppt die
-Unterstützung als Sicherheitsstopp. Fehlende Messwerte, nicht bestätigte
-Gerätebefehle oder unzureichende Speicherleistung werden ebenfalls nicht durch
-die PV-Defizitwartezeit überbrückt.
+Netzbezug verursachen. Mehr als 100 W Netzbezug oder zu wenig Speicherleistung über
+30 Sekunden stoppt die Unterstützung als Sicherheitsstopp; kürzere Ausreißer entstehen
+schon durch verspätete Messwerte oder einen Speicher, der langsam nachregelt. Passt das
+ladende Auto nicht mehr unter die Netzbezugsgrenze, stoppt es sofort, wenn der gemessene
+Netzbezug über der Grenze liegt, sonst erst nach 30 Sekunden. Fehlende Messwerte und nicht
+bestätigte Gerätebefehle werden nicht überbrückt.
+
+Damit das Schütz der Wallbox nicht ständig schaltet, startet das Auto mit Speicherhilfe
+frühestens 15 Minuten nach seinem letzten Start wieder, egal warum es gestoppt hat. Bei
+einer Last, die immer wieder kurz zuschaltet, z. B. einem Backofen, lädt es deshalb
+weniger; der PV-Überschuss geht so lange in den Speicher. Reicht der PV-Überschuss allein,
+gilt diese Wartezeit nicht.
 Ein Speicher ohne bestätigbare Lade- und Entladebegrenzung kann den unterstützten
 Start nicht freigeben. Die Funktion arbeitet auch bei mehreren Fahrzeugen mit
 gemeinsamen Speichergrenzen und konservativer Netzleistungsreservierung.

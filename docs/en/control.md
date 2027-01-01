@@ -104,8 +104,16 @@ too small: the vehicle may draw from the grid until the battery follows, so limi
 100 W above its minimum power. The battery then charges again.
 
 The goal is a grid power of 0 W. Delays in measuring and controlling can briefly cause grid import. More than
-100 W of grid import for 10 seconds stops the support as a safety stop. Missing measurements, unconfirmed device
-commands or insufficient battery power are likewise not bridged by the PV deficit waiting time. A battery without
+100 W of grid import or too little battery power for 30 seconds stops the support as a safety stop; late
+measurements or a battery that follows slowly already cause shorter outliers. If the charging vehicle no longer fits
+into the grid import limit, it stops at once when the measured grid import is above the limit, otherwise after
+30 seconds. Missing measurements and unconfirmed device commands are not bridged.
+
+To spare the contactor of the wallbox, the vehicle starts with battery support no earlier than 15 minutes after its
+last start, whatever stopped it. With a load that switches on again and again, e.g. an oven, it therefore charges
+less; meanwhile the PV surplus goes into the battery. This wait does not apply when the PV surplus alone is enough.
+
+A battery without
 charging and discharging limits that can be confirmed cannot allow the supported start. The function also works
 with several vehicles, with common battery limits and a conservative reservation of grid power.
 
