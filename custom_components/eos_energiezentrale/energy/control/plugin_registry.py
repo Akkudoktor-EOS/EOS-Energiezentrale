@@ -115,7 +115,10 @@ class PluginFactory:
         return plugin
 
 
-def load_plugins(package_name=__package__.rsplit(".", 1)[0]+".plugins", include_inverters=False):
+PLUGINS_PACKAGE = __package__.rsplit(".", 1)[0]+".plugins"
+
+
+def load_plugins(package_name=PLUGINS_PACKAGE, include_inverters=False):
     package = import_module(package_name)
     registries = {"battery":{},"wallbox":{},"inverter":{}}
     errors = {}

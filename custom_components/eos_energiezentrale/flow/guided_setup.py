@@ -17,12 +17,13 @@ from functools import partial
 import logging
 import re
 from types import MappingProxyType
+from typing import Any
 
 import probatio as vol
 from homeassistant.data_entry_flow import section
 from homeassistant.helpers import selector
 
-from ..bridge.configuration import APPLIANCE, ENTRY_VERSION, GUIDED_TARIFF, STORAGE, VEHICLE, options_from
+from ..bridge.configuration import APPLIANCE, ENTRY_VERSION, STORAGE, VEHICLE, options_from
 from ..energy.control.appliances import validate as validate_appliance
 from ..energy.eos import guided
 from ..energy.sdk.failures import BackendError
@@ -232,7 +233,7 @@ class GuidedSetupMixin:
     # What the tries of this setup wrote for each inverter, and its power before (``guided.power_before_setup``).
     own_inverters = None
     #: {field: (before, after)} of the planning times of EOS the setup limited.
-    limited_times = {}
+    limited_times: dict[str, tuple[int, int]] = {}
 
     def location(self):
         return {'latitude': self.hass.config.latitude, 'longitude': self.hass.config.longitude,
@@ -315,7 +316,7 @@ class GuidedSetupMixin:
     tibber_token = ''
     token_stored = False
     # The price providers EOS lists and has now: what an exchange price is written with (``guided.market_provider``).
-    price_sources = {}
+    price_sources: dict[str, Any] = {}
 
     def start_answers(self, loaded, stored=None):
         """Answers for a new run of the setup; the Tibber token is never kept."""
@@ -865,7 +866,7 @@ class _SetupEntry:
     """What the device forms read of their entry: global settings and the devices so far."""
     entry_id = 'setup'
     version = ENTRY_VERSION
-    options = MappingProxyType({})
+    options: MappingProxyType[str, Any] = MappingProxyType({})
 
     def __init__(self, flow):
         self.flow = flow
@@ -936,7 +937,7 @@ class FirstSetupDevicesMixin:
     queue = None
     counter = 0
     # Found devices the list has shown: preselected only the first time, never again after a change.
-    offered = frozenset()
+    offered: frozenset[str] = frozenset()
 
     def global_values(self):
         raise NotImplementedError
