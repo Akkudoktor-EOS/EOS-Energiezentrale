@@ -3,6 +3,7 @@ export type StartupCode = 'de' | 'en' | 'es'
 /** Texts shown before the language pack is loaded (startup and connection errors). */
 export const STARTUP_MESSAGES: Readonly<Record<StartupCode, Readonly<Record<string, string>>>> = {
   en: {
+    "nav.ha_menu": "Open the Home Assistant menu",
     "error.bridge_not_ready": "Home Assistant is still connecting. Please wait briefly.",
     "error.not_ready": "The integration is still loading or is not active. Wait briefly; if this persists, check the integration in Devices & services.",
     "error.timeout": "Home Assistant did not respond within 30 seconds. Check the connection and retry.",
@@ -43,6 +44,7 @@ export const STARTUP_MESSAGES: Readonly<Record<StartupCode, Readonly<Record<stri
     "action.interface": "UI files"
   },
   de: {
+    "nav.ha_menu": "Menü von Home Assistant öffnen",
     "error.bridge_not_ready": "Die Verbindung zu Home Assistant wird noch aufgebaut. Bitte kurz warten.",
     "error.not_ready": "Die Integration wird noch geladen oder ist nicht aktiv. Kurz warten; bei dauerhaftem Fehler die Integration unter Geräte & Dienste prüfen.",
     "error.timeout": "Home Assistant hat innerhalb von 30 Sekunden nicht geantwortet. Verbindung prüfen und erneut versuchen.",
@@ -83,6 +85,7 @@ export const STARTUP_MESSAGES: Readonly<Record<StartupCode, Readonly<Record<stri
     "action.interface": "UI-Dateien"
   },
   es: {
+    "nav.ha_menu": "Abrir el menú de Home Assistant",
     "error.bridge_not_ready": "Home Assistant aún se está conectando. Espera un momento.",
     "error.not_ready": "La integración aún se está cargando o no está activa. Espera un momento; si persiste, comprueba la integración en Dispositivos y servicios.",
     "error.timeout": "Home Assistant no ha respondido en 30 segundos. Comprueba la conexión y vuelve a intentarlo.",

@@ -7,6 +7,7 @@ import type { PanelHistory } from '@/types/device'
 import type { Host, PanelSnapshot } from '@/types/host'
 import type { Notice } from '@/types/status'
 import { createBridge, RequestError, type BridgeWindow } from '@/utils/bridge'
+import { createHomeAssistantMenu, type HomeAssistantMenu } from '@/utils/homeAssistantMenu'
 import { STARTUP_MESSAGES, type StartupCode } from '@/utils/startupMessages'
 
 export const SNAPSHOT_INTERVAL_MS = 5_000
@@ -52,6 +53,7 @@ export interface AppStore {
   readonly viewFailure: ShallowRef<'device' | 'pv' | 'forecasts' | null>
   readonly browserNotices: ComputedRef<readonly Notice[]>
   readonly toastText: ShallowRef<string>
+  readonly menu: HomeAssistantMenu
   toast(message: string): void
   start(): Promise<void>
   stop(): void
@@ -108,6 +110,7 @@ export function createAppStore(environment: AppEnvironment): AppStore {
     (failed, action) => `${t(`action.${action}`)}: ${language.value.messages[`error.${failed}`] ?? t('error.request')}`,
     environment.clientId,
   )
+  const menu = createHomeAssistantMenu(environment.view)
   const decimal: Host['decimal'] = (value, digits = 1) => {
     const key = `${language.value.locale}/${digits}`
     let format = formats.get(key)
@@ -203,12 +206,14 @@ export function createAppStore(environment: AppEnvironment): AppStore {
       ...(viewFailure.value === 'device' ? [{ severity: 'warning', message: 'device.open_failed', browser: true } as const] : []),
     ]),
     toastText,
+    menu,
     toast(message) {
       toastText.value = message
       clearTimeout(toastTimer)
       toastTimer = setTimeout(() => (toastText.value = ''), TOAST_MS)
     },
     async start() {
+      menu.start()
       try {
         language.value = await loadLanguage()
       } catch (error) {

@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onErrorCaptured, onMounted, provide, watch, type ShallowRef } from 'vue'
 import AppFooter from '@/components/app/AppFooter.vue'
 import AppHeader from '@/components/app/AppHeader.vue'
+import MenuButton from '@/components/app/MenuButton.vue'
 import StartupFailure from '@/components/app/StartupFailure.vue'
 import DayBalance from '@/components/overview/DayBalance.vue'
 import StatusArea from '@/components/status/StatusArea.vue'
@@ -42,7 +43,8 @@ import WritesView from '@/views/WritesView.vue'
  */
 const props = defineProps<{ app: AppStore; storage?: Preferences }>()
 const app = props.app
-const { host, snapshot, history, now, stage, failure, toastText } = app
+const { host, snapshot, history, now, stage, failure, toastText, menu } = app
+const menuVisible = menu.visible
 const hash = useHash()
 const route = computed(() => resolveRoute(hash.value, snapshot.value))
 const page = computed(() => route.value.page)
@@ -122,7 +124,9 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="energy-app">
-    <AppHeader v-if="ready" :section="route.section" :car="consumerEnabled(snapshot, 'car')" :logo="logo" :t="host.t" />
+    <AppHeader v-if="ready" :section="route.section" :car="consumerEnabled(snapshot, 'car')" :logo="logo" :menu="menuVisible" :t="host.t" @menu="menu.toggle()" />
+    <!-- While loading and after a failed start: still a way back to Home Assistant. -->
+    <header v-else-if="menuVisible"><MenuButton :label="host.t('nav.ha_menu')" @open="menu.toggle()" /></header>
     <main>
       <StartupFailure v-if="failure" :failure="failure" :t="host.t" />
       <template v-else-if="ready">
