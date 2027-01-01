@@ -520,7 +520,10 @@ Wechselrichter nach der Freigabe abschaltet oder das ohne Befehle täte. Das Plu
 einem Befehl im Regeltakt, frühestens alle 8 s, in Betrieb. Dieselbe Ursache steht als
 `plugin_operation_failed` mit Stufe `after_release` in den Diagnosen. `settings_unconfirmed` mit
 dieser Stufe heißt, dass der Wechselrichter den Eigenverbrauch auch nach drei Wiederholungen nicht
-anzeigt. Die Stufe `keep_running` heißt, dass er diesen Befehl ablehnt oder nicht befolgt. Fehlt mit
+anzeigt; das Plugin sendet ihn dann noch einmal pro Stunde. Die Warnung `goodwe_modbus device_exchanged`
+heißt, dass unter der Adresse seit mindestens einer Minute ein anderer Wechselrichter antwortet als der
+gesteuerte; dieser kann noch ruhen oder laden. Die Stufe `keep_running` heißt, dass der Wechselrichter
+den Befehl, der ihn in Betrieb hält, ablehnt oder nicht befolgt. Fehlt mit
 `grid_meter_enabled` aus der Zählerwert für die Steuerung, meldet das `plugin_measurements_incomplete`
 mit Stufe `control_meter`.
 
@@ -897,7 +900,10 @@ The warning `goodwe_modbus inverter_stopped` or `goodwe_modbus fallback_unsafe` 
 inverter shuts down after the release or would do so without commands. The plugin then keeps it
 running with a command per control cycle, at the earliest every 8 s. The same cause is listed as
 `plugin_operation_failed` with stage `after_release` in the diagnostics. `settings_unconfirmed` with
-this stage means that the inverter does not show self-use even after three repetitions. The stage
+this stage means that the inverter does not show self-use even after three repetitions; the plugin then
+sends it once an hour. The warning `goodwe_modbus device_exchanged` means that another inverter than the
+controlled one has answered at the address for at least a minute; the former one may still rest or
+charge. The stage
 `keep_running` means that it refuses this command or does not follow it. If the meter reading that
 control needs is missing while `grid_meter_enabled` is off, `plugin_measurements_incomplete` with stage
 `control_meter` reports that.

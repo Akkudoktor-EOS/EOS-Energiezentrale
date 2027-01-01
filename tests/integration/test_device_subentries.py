@@ -22,8 +22,9 @@ from custom_components.eos_energiezentrale.flow.config_logging import configurat
 from custom_components.eos_energiezentrale.flow.device_pages import MODES
 from custom_components.eos_energiezentrale.flow.subentry_flows import ApplianceFlow, InverterFlow, StorageFlow, VehicleFlow
 from custom_components.eos_energiezentrale.flow.validation import validate_options
-from helpers.common import ROOT
+from helpers.common import NOW, ROOT
 from helpers.forms import browser_missing, browser_start, browser_view, form_fields, suggested
+from helpers.goodwe_modbus import goodwe as goodwe_inverter
 from helpers.homeassistant import HomeAssistantCase
 from helpers.plugins import generic_wallbox
 
@@ -721,6 +722,25 @@ class Storages(SubentryCase):
             self.assertEqual({str(key): key.default() for key in form['data_schema'].schema}, {'grid_charge_supported': False})
             saved = await flow.async_step_control_remote({'grid_charge_supported': False})
         self.assertEqual((saved['data']['parameters']['remote_control'], saved['data']['topology']), (True, 'hybrid'))
+
+    async def test_a_goodwe_that_was_set_up_gives_grid_power_and_consumption_of_the_house(self):
+        # A house without a meter of its own.
+        self.hass.config_entries.async_update_entry(self.entry, options={**self.entry.options, 'grid_entity': ''})
+        with goodwe_inverter(solar=6000, house=1500) as (_, server):
+            # Exactly 0 W at the grid would not prove a meter.
+            server.forced = 1000
+            address = {'host': '127.0.0.1', 'advanced': {'port': server.server_address[1]}}
+            flow = self.flow('storage', topology=None)
+            await flow.async_step_user({'plugin': 'goodwe_modbus'})
+            await flow.async_step_address(address)
+            await flow.async_step_basics({'name': 'Keller', 'capacity_kwh': 10, 'charge_kw': 8, 'discharge_kw': 8})
+            await flow.async_step_measurements(address)
+            await flow.async_step_control_remote()
+            saved = await flow.async_step_control_remote({'grid_charge_supported': False})
+            site = devices.DeviceSite(None, json.loads(flow.candidate(saved['data'])['devices']))
+            self.addCleanup(site.close)
+            values = (await self.hass.async_add_executor_job(site.read, {}, NOW)).measurements
+        self.assertEqual((values['grid'].value, values['house_total'].value, server.commands), (-3500, 1500, []))
 
     def asking_storage(self, control=('password', 'battery_max_charge_w', 'battery_max_discharge_w'), required=True,
                        fields=(), nameplate=None):
