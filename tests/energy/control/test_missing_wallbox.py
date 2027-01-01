@@ -112,12 +112,13 @@ def test_grid_charging_of_the_storage_goes_on_when_the_wallbox_disappears(site, 
 @pytest.mark.parametrize('wallbox', OVER_HOME_ASSISTANT)
 def test_the_import_limit_still_holds_for_a_wallbox_that_charges_without_reporting(site, wallbox):
     installed = site(wallbox, OVER_HOME_ASSISTANT[wallbox])
-    full = installed.run(0, 15).charge_w
+    assert installed.run(0, 15).mode == 'grid_charge'
     limit = installed.options['grid_limit_w']
     # The meter shows the storage charging and an unreported load that together exceed the limit.
     installed.grid(limit + 1000)
     command = installed.run(15, 30)
-    assert command.charge_w < full
+    # Nothing is left for the grid charge; only PV may still charge the storage.
+    assert (command.mode, command.discharge_w) == ('block_discharge', 0)
 
 
 def test_storage_control_still_waits_without_a_grid_reading(site):
@@ -134,7 +135,8 @@ def test_switching_vehicle_control_off_resumes_grid_charging_after_an_outage(sit
     installed.report(None)
     if stop_refused:
         installed.ha.set = Mock(side_effect=OSError('unreachable'))
-    assert installed.run(30, 300).charge_w == 0
+    held = installed.run(30, 300)
+    assert (held.mode, held.discharge_w) == ('block_discharge', 0)  # No grid charge.
     if stop_refused:
         with pytest.raises(OSError):
             installed.app.set_control(vehicle=False)

@@ -3,7 +3,7 @@ from contextlib import ExitStack
 from ipaddress import ip_address
 from datetime import datetime, timedelta, timezone
 import json
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import probatio as vol
 from homeassistant.config_entries import ConfigEntryState
@@ -41,6 +41,12 @@ EOS_ID = '5f0c2a9e-3b7d-4c1e-9a62-0d8f4e7b1c35'
 GENERIC = {'soc': 'sensor.battery_soc', 'charge_power': 'sensor.charge', 'discharge_power': 'sensor.discharge',
            'mode': 'input_select.battery', 'charge_limit': 'input_number.charge', 'discharge_limit': 'input_number.discharge',
            'soc_scale': 'percent'}
+
+
+def inverter(power_w, battery=None):
+    """An inverter as EOS returns it."""
+    return {'device_id': 'inverter1', 'inverter_profile': 'generic-hybrid', 'battery_id': battery,
+            'profile_adjustment': {'nominal_power_w': power_w}, 'effective_nominal_power_w': power_w}
 
 
 class GuidedSetup(HomeAssistantCase):
@@ -964,9 +970,124 @@ class Questions(GuidedSetup):
         loaded = {'draft': {'inverter_power_w': 10000}, 'providers': {}}
         self.assertEqual(guided.fill_draft(loaded, {**answers, 'inverter_kw': 8})['inverter_power_w'], 8000)
         self.assertEqual(guided.fill_draft(loaded, answers)['inverter_power_w'], 9800)
+        self.assertEqual(guided.fill_draft(loaded, {**answers, 'planes': [guided.plane('PV 1', .6, 180, 30)]})['inverter_power_w'], 1000)
         # An inverter EOS already has keeps its power when nothing is entered; without PV nothing is derived.
         self.assertEqual(guided.fill_draft({**loaded, 'inverter_power_w': 10000}, answers)['inverter_power_w'], 10000)
         self.assertEqual(guided.fill_draft(loaded, {**answers, 'planes': []})['inverter_power_w'], 10000)
+
+    async def corrected(self, first, second, unreachable=None, between=None):
+        """Power [W] EOS has for its last inverter after a first try whose planning fails, and after the corrected one.
+
+        ``unreachable``: the answers of a try in between that EOS never gets; ``between``: what happens in EOS
+        before the corrected one."""
+        async def rest(result):
+            result = await self.step(await self.through_devices(result), {'kind': 'fixed', 'price_ct': 32.5})
+            if result['step_id'] == 'feedin':
+                result = await self.step(result, {'kind': 'none'})
+            result = await self.apply(result)
+            return result, list((self.backend.current['devices'].get('inverters') or {'': {}}).values())[-1].get('effective_nominal_power_w')
+        page = {'direction': 'south', 'tilt': 30, 'more': False}
+        self.backend.run_failure = 422
+        result = await self.step(await self.until_site(), {'location': {'latitude': 48.1, 'longitude': 11.6}, 'annual_kwh': 4500})
+        result, before = await rest(await self.step(result, {**page, **first}))
+        self.assertEqual(result['step_id'], 'result_failed')
+        self.backend.run_failure = None
+        for answers, hosts in ((unreachable, set()), (second, None)):
+            if answers is None:
+                continue
+            result = await self.step(await self.step(result, {'next_step_id': 'change'}), {'next_step_id': 'pv'})
+            self.backend.hosts = hosts
+            if between and answers is second:
+                between()
+            result, after = await rest(await self.step(result, {**page, **answers}))
+        self.assertEqual(result['step_id'], 'result')
+        self.manager.async_abort(result['flow_id'])
+        return before, after
+
+    async def test_an_inverter_of_a_failed_try_follows_the_corrected_size_of_the_solar_system(self):
+        for name, first, second, expected in (
+                ('typing error in the size', {'kwp': 1}, {'kwp': 10, 'replace': True}, (1000, 10000)),
+                ('a further roof', {'kwp': 6}, {'kwp': 4}, (6000, 10000)),
+                ('entered power taken back', {'kwp': 6, 'inverter_kw': 3}, {}, (3000, 6000)),
+                ('solar system forgotten', {}, {'kwp': 5}, (10000, 5000)),
+                ('entered power stays', {'kwp': 6}, {'kwp': 9, 'replace': True, 'inverter_kw': 8}, (6000, 8000))):
+            with self.subTest(name=name):
+                self.backend.current['devices']['inverters'] = None
+                self.backend.current['pvforecast'] = {}
+                self.assertEqual(await self.corrected(first, second), expected)
+
+    async def test_an_inverter_eos_had_before_the_setup_keeps_its_power_after_a_failed_try(self):
+        self.backend.current['devices']['inverters'] = {'inverter1': inverter(6000.)}
+        # As large as the first solar system by chance: an empty field leaves it alone, only an entered power changes it.
+        self.assertEqual(await self.corrected({'kwp': 6}, {'kwp': 9, 'replace': True}), (6000, 6000))
+        self.assertEqual(await self.corrected({'kwp': 6}, {'kwp': 9, 'inverter_kw': 8}), (6000, 8000))
+        # A power entered by mistake and taken back does not stay either.
+        for between, expected in ((None, 6000), (7000., 7000)):
+            with self.subTest(changed_in_eos_between=between):
+                self.backend.current['devices']['inverters'] = {'inverter1': inverter(6000.)}
+                change = between and (lambda: self.backend.current['devices'].update(inverters={'inverter1': inverter(7000.)}))
+                self.assertEqual(await self.corrected({'kwp': 6, 'inverter_kw': 5}, {'kwp': 9}, between=change), (5000, expected))
+
+    async def test_an_inverter_of_the_setup_next_to_another_or_without_a_power_follows_the_size_too(self):
+        for name, existing in (('of another storage', {'inverter1': inverter(6000., 'battery7')}), ('without a power', {'inverter1': inverter(None)})):
+            with self.subTest(name=name):
+                self.backend.current['devices']['inverters'] = existing
+                self.backend.current['pvforecast'] = {}
+                self.assertEqual(await self.corrected({'kwp': 1}, {'kwp': 10, 'replace': True}), (1000, 10000))
+                if name == 'of another storage':
+                    self.assertEqual(self.backend.current['devices']['inverters']['inverter1']['effective_nominal_power_w'], 6000)
+
+    async def test_a_try_eos_never_got_neither_hides_nor_claims_an_inverter(self):
+        self.assertEqual(await self.corrected({'kwp': 1}, {'kwp': 10, 'replace': True}, unreachable={'kwp': 5, 'replace': True}),
+                         (1000, 10000))
+        self.backend.current['devices']['inverters'] = None
+        self.backend.current['pvforecast'] = {}
+        # Created in EOS by the user meanwhile, as large as the try that was never written.
+        self.assertEqual(await self.corrected({'kwp': 1}, {'kwp': 10, 'replace': True}, unreachable={'kwp': 5, 'replace': True},
+                                              between=lambda: self.backend.current['devices'].update(inverters={'inverter1': inverter(5000.)})),
+                         (1000, 5000))
+
+    def test_a_write_without_an_answer_counts_because_it_may_have_reached_eos(self):
+        class Setup:
+            """EOS keeps 1000 W: the second write is lost."""
+            known, events, refused = None, [], False
+
+            def load(self, hardware, location):
+                return {'draft': {'inverter_id': 'inverter1'}, 'providers': {}, 'inverter_power_w': self.known}
+
+            def preview(self, draft, *_):
+                if self.refused:
+                    raise ValueError
+                self.events.append(draft['inverter_power_w'])
+                return {'token': 'token'}
+
+            def apply(self, token, hardware, before_write):
+                before_write()
+                self.known = self.known or self.events[0]
+                raise TimeoutError
+
+        setup, own = Setup(), {}
+        for kwp in (1, 5, 10):
+            answers = {'latitude': 48.1, 'longitude': 11.6, 'planes': [guided.plane('PV 1', kwp, 180, 30)], 'own_inverters': own,
+                       'tariff': {'kind': 'fixed', 'price_ct': 30}, 'feedin': {'kind': 'none'}}
+            with self.assertRaises(TimeoutError):
+                guided.configure(setup, [], {}, answers, lambda: setup.events.append('before write'))
+        self.assertEqual(setup.events, [1000, 'before write', 5000, 'before write', 10000, 'before write'])
+        # Nothing is written when the preview refuses or the control cannot be released before.
+        answers['planes'] = [guided.plane('PV 1', 7, 180, 30)]
+        with self.assertRaises(OSError):
+            guided.configure(setup, [], {}, answers, Mock(side_effect=OSError))
+        setup.refused = True
+        with self.assertRaises(ValueError):
+            guided.configure(setup, [], {}, answers)
+        self.assertEqual(own, {'inverter1': (None, {1000, 5000, 10000})})
+        # The same power at another inverter says nothing about who wrote it.
+        self.assertEqual(guided.power_before_setup({'draft': {'inverter_id': 'inverter2'}, 'inverter_power_w': 5000}, own), (5000, frozenset()))
+
+    async def test_a_power_changed_in_eos_between_two_tries_stays(self):
+        self.assertEqual(await self.corrected({'kwp': 1}, {'kwp': 10, 'replace': True},
+                                              between=lambda: self.backend.current['devices'].update(inverters={'inverter1': inverter(7000.)})),
+                         (1000, 7000))
 
     async def test_the_solar_page_asks_the_rated_power_once_and_the_summary_names_it(self):
         result = await self.step(await self.until_site(), {'location': {'latitude': 48.1, 'longitude': 11.6},
@@ -1760,6 +1881,24 @@ class GridFee(Tariffs):
         self.assertEqual([(row['start_time'][:5], row['value']) for row in windows],
                          [('00:00', .2386), ('06:00', .31), ('17:00', .3576), ('21:00', .31)])
 
+    async def test_a_tibber_token_typed_with_a_wrong_home_is_used_once_the_home_is_right(self):
+        for provider, first in (('ElecPriceFixed', 'Trag deinen Token ein.'),
+                                ('ElecPriceTibber', 'EOS hat schon einen Token. Lass das Feld leer, um ihn zu behalten.')):
+            with self.subTest(provider=provider):
+                self.backend.current['elecprice'] = {'provider': provider, **(
+                    {'tibber': {'access_token': 'tibber_pat_old'}} if provider == 'ElecPriceTibber' else {})}
+                result = await self.step(await self.until_tariff(), {'kind': 'tibber'})
+                self.assertEqual(result['description_placeholders']['token'], first)
+                result = await self.step(result, {'tibber_token': 'tibber_pat_new', 'home_id': 'Haus 1'})
+                self.assertEqual(result['errors'], {'home_id': 'tibber_home_invalid'})
+                self.assertEqual(result['description_placeholders']['token'],
+                                 'Dein zuletzt gültig eingegebener Token ist gemerkt. Lass das Feld leer, um ihn zu verwenden.')
+                result = await self.step(result, {})
+                result = await self.step(result, {'next_step_id': 'grid_fee_none'})
+                result = await self.apply(await self.step(result, {'kind': 'none'}))
+                self.assertEqual(self.backend.current['elecprice']['tibber']['access_token'], 'tibber_pat_new')
+                self.manager.async_abort(result['flow_id'])
+
     async def test_with_tibber_module_3_says_it_is_not_added(self):
         self.backend.current['elecprice'] = {'provider': 'ElecPriceFixed'}
         result = await self.step(await self.until_grid_fee('tibber'), {'next_step_id': 'grid_fee_modul3'})
@@ -1923,3 +2062,37 @@ class ClearedOptions(HomeAssistantCase):
         values = {**entry_options(self.entry), **stored}
         self.assertNotIn('weather_entity', schema_for('house_sensors', values)(
             {key: values[key] for key in ('grid_power_sign', 'heat_load_scale', 'backup_active_state', 'backup_inactive_state')}))
+
+    async def test_a_password_typed_before_another_field_is_corrected_is_saved(self):
+        """The form never shows the password again: the page is sent without it once the address is right."""
+        from custom_components.eos_energiezentrale.config_flow import OptionsFlow
+        site = {'influx_url': 'http://influx:8086', 'influx_database': 'homeassistant', 'influx_user': 'reader'}
+        wrong = {**site, 'influx_url': 'influx'}
+        for name, stored, tries, expected in (
+                ('stored password replaced', {'influx_password': 'old'}, [{**wrong, 'influx_password': 'new'}, site], ('new', '')),
+                ('from the variable to a password', {'influx_password': '', 'influx_password_env': 'EOS_INFLUX'},
+                 [{**wrong, 'influx_password': 'new'}, wrong, site], ('new', '')),
+                ('variable left in the field', {'influx_password': '', 'influx_password_env': 'EOS_INFLUX'},
+                 [{**site, 'influx_password': 'new', 'influx_password_env': 'EOS_INFLUX'}, site], ('new', '')),
+                ('variable kept after the hint', {'influx_password': '', 'influx_password_env': 'EOS_INFLUX'},
+                 [{**wrong, 'influx_password': 'new', 'influx_password_env': 'EOS_INFLUX'}, {**site, 'influx_password_env': 'EOS_INFLUX'}],
+                 ('', 'EOS_INFLUX')),
+                ('corrected once more', {'influx_password': 'old'},
+                 [{**wrong, 'influx_password': 'new'}, {**site, 'influx_password': 'newer'}], ('newer', '')),
+                ('variable after all', {'influx_password': 'old'},
+                 [{**wrong, 'influx_password': 'new'}, {**site, 'influx_password_env': 'EOS_INFLUX'}], ('', 'EOS_INFLUX')),
+                ('nothing typed', {'influx_password': 'old'}, [wrong, site], ('old', ''))):
+            with self.subTest(name=name):
+                self.hass.config_entries.async_update_entry(self.entry, options={**self.entry.options, 'influx_password_env': '', **stored})
+                flow = OptionsFlow()
+                flow.hass, flow.handler = self.hass, self.entry.entry_id
+                flow.context = {'entry_id': self.entry.entry_id, 'language': 'de'}
+                for given in tries[:-1]:
+                    form = await flow.async_step_history(given)
+                    self.assertEqual((form['type'], form['errors']), ('form', {'influx_password_env': 'influx_password_choice'}
+                                     if given.get('influx_password') and given.get('influx_password_env') else {'base': 'invalid_config'}))
+                    self.assertIsNone(suggested(form_fields(form)['influx_password'][0]))
+                result = await flow.async_step_history(tries[-1])
+                self.assertEqual(result['type'], 'create_entry')
+                values = {**entry_options(self.entry), **result['data']}
+                self.assertEqual((values['influx_password'], values['influx_password_env']), expected)

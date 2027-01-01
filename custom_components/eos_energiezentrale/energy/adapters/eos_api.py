@@ -89,6 +89,21 @@ def eos_timeout(value):
 TIMEZONE_MAX_AGE_S = 3600
 
 
+# Solution warnings of EOS for a device it planned as 0 % because no state of charge reached it.
+SOC_MISSING = frozenset({'battery_soc_missing', 'vehicle_soc_missing'})
+
+
+def devices_without_soc(solution):
+    """The devices an EOS solution names as planned without a state of charge, sorted."""
+    found = set()
+    warnings = solution.get('warnings') if isinstance(solution, dict) else None
+    for warning in warnings if isinstance(warnings, list) else ():
+        if isinstance(warning, dict) and warning.get('code') in SOC_MISSING:
+            devices = warning.get('devices')
+            found.update(name for name in (devices if isinstance(devices, list) else ()) if isinstance(name, str))
+    return sorted(found)
+
+
 # EOS profile names as written by the setup wizard (eos_setup.NAME).
 PROFILE_NAME = re.compile(r'[A-Za-z0-9_.-]{1,64}\Z')
 
@@ -107,6 +122,8 @@ class EOS:
         # The last native answer and whether its outlook is final; a new run has another id.
         self._native = None
         self._outlook_final = False
+        # (plan id, devices EOS planned without a state of charge) of the last plan checked.
+        self._soc_check = (None, [])
 
     def writable(self):
         """Refuse a write to an EOS that another tool feeds (callers skip before; this is the safety net)."""
@@ -114,7 +131,32 @@ class EOS:
             raise BackendError('EOS is planned externally', reason='eos_external_planning')
 
     def plan(self):
-        return request(self.url + "/v1/energy-management/plan")
+        """The latest plan. ``soc_missing`` lists the devices EOS planned without a state of charge.
+
+        Only the solution of the same run names them, so every new plan is read together with it.
+        Without that answer the new plan counts as not read yet, like a failed request for the plan.
+        """
+        url = self.url + "/v1/energy-management/plan"
+        # A run that ends between the two requests leaves answers of different runs: read again once.
+        for _ in range(2):
+            plan = request(url)
+            identity = plan.get('id') if isinstance(plan, dict) else None
+            if not identity:
+                return plan
+            if identity != self._soc_check[0]:
+                try:
+                    solution = request(self.url + '/v1/energy-management/optimization/solution/' + ALGORITHM)
+                except HTTPError as error:
+                    if error.code not in (404, 422):
+                        raise
+                    solution = None  # GENETIC or an older EOS: nothing names the devices
+                planned = solution.get('energy_management_plan_id') if isinstance(solution, dict) else None
+                if planned and planned != identity:
+                    continue
+                self._soc_check = (identity, devices_without_soc(solution) if planned else [])
+            missing = self._soc_check[1]
+            return {**plan, 'soc_missing': missing} if missing else plan
+        raise ValueError('EOS plan and solution belong to different runs')
 
     def solution(self):
         """The latest optimization result: native from OHMRAKEL42, otherwise the GENETIC format."""
@@ -247,6 +289,28 @@ class EOS:
         self._timezone = (zone, monotonic())
         return zone
 
+    def pv_planes(self):
+        """``[(name, peak power in kWp, power of the inverter in kW or None, tilt, azimuth)]`` of the parts of the PV
+        system entered in EOS. Tilt and azimuth (0 = north, 180 = south) in degrees, both None when EOS lacks one of them
+        or the surface follows the sun."""
+        configuration = request(self.url + "/v1/config")
+        pv = configuration.get("pvforecast") if isinstance(configuration, dict) else None
+        rows = pv.get("planes") if isinstance(pv, dict) else None
+        planes = []
+        for row in rows if isinstance(rows, list) else ():
+            power = number(row.get("peakpower")) if isinstance(row, dict) else None
+            if power is not None and power > 0:
+                name, limit = row.get("name"), number(row.get("inverter_paco"))
+                tilt, azimuth = number(row.get("surface_tilt")), number(row.get("surface_azimuth"))
+                # A surface that follows the sun, or whose angles EOS works out, has no direction of its own.
+                moving = number(row.get("trackingtype")) not in (None, 0) \
+                    or row.get("optimalangles") is True or row.get("optimal_surface_tilt") is True
+                if moving or tilt is None or azimuth is None:
+                    tilt = azimuth = None
+                planes.append((name if isinstance(name, str) else "", power,
+                               limit / 1000 if limit is not None and limit > 0 else None, tilt, azimuth))
+        return planes
+
     def electricity_prices(self, now, until=None):
         """Raw prediction slots, with EOS fees applied; independent of optimization readiness.
 
@@ -302,6 +366,20 @@ class EOS:
             raise ValueError("No current feed-in tariff")
         return {"series":rows}
 
+    def sells_at_market_price(self, now):
+        """Whether the exchange pays the feed-in: EOS reports direct marketing, or a feed-in price of a market source
+        that changes over the day."""
+        configuration = request(self.url + "/v1/config")
+        tariff = configuration.get("feedintariff") if isinstance(configuration, dict) else None
+        if not isinstance(tariff, dict):
+            return False
+        if tariff.get("direct_marketing_enabled") is True:
+            return True
+        if tariff.get("provider") in (None, "FeedInTariffFixed"):
+            return False
+        prices = [row["price_ct"] for row in self.feedin_accounting(now).get("series", ())]
+        return bool(prices) and max(prices) - min(prices) > .1
+
     def battery_accounting(self, resource):
         configuration = request(self.url + "/v1/config")
         battery = (configuration.get("devices", {}).get("batteries") or {}).get(resource)
@@ -346,10 +424,10 @@ class EOS:
             return curves, "inverter_profile_invalid"
         return curves, None
 
-    def measurement_keys(self, timeout=None):
+    def measurement_keys(self):
         """Keys the EOS measurement store accepts; None for an EOS without measurement API."""
         try:
-            keys = request(self.url + '/v1/measurement/keys', timeout=timeout)
+            keys = request(self.url + '/v1/measurement/keys')
         except HTTPError as error:
             if error.code == 404:
                 return None
@@ -358,14 +436,18 @@ class EOS:
             raise ValueError('Invalid EOS measurement keys')
         return frozenset(keys)
 
-    def put_measurement(self, key, value, when, timeout=None):
-        """Store one measured value at its time (EOS: PUT /v1/measurement/value)."""
+    def put_measurements(self, values, when):
+        """Store measured values of one time in one call (EOS: PUT /v1/measurement/dataframe).
+
+        EOS leaves out a key it does not know without a word, so the caller checks ``measurement_keys``.
+        """
         self.writable()
-        if not isinstance(key, str) or number(value) is None or when.utcoffset() is None:
+        if (not values or when.utcoffset() is None
+                or not all(isinstance(key, str) and number(value) is not None for key, value in values.items())):
             raise ValueError('Invalid EOS measurement')
-        query = urlencode({'datetime': when.isoformat(), 'key': key, 'value': repr(float(value))})
-        # EOS answers with the whole stored series of the key, which grows with every value: only the status counts.
-        request(self.url + '/v1/measurement/value?' + query, method='PUT', timeout=timeout, discard=True)
+        payload = {'data': {when.isoformat(): {key: float(value) for key, value in values.items()}},
+                   'dtypes': {}, 'tz': 'UTC', 'datetime_columns': []}
+        request(self.url + '/v1/measurement/dataframe', method='PUT', payload=payload, discard=True)
 
     def set_battery_limits(self, resource, minimum, maximum, capacity_wh=None, charge_w=None, discharge_w=None):
         self.writable()

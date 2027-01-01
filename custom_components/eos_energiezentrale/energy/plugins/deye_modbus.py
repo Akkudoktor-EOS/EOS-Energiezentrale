@@ -92,23 +92,26 @@ class DeyeConnection:
         except ValueError: pass
         return f'modbus:{host}:{self.client.port}:{self.client.unit}'
 
+    def refuse_profile(self):
+        self.diagnostics['failure']={**self.context('identity',0,25),'type':'ModbusError','reason':'device_identity'}
+        raise ModbusError('Expected Deye 12 kW three-phase LV / two-MPPT profile',reason='device_identity')
+
     def identity(self):
         data=self.registers(0,25,'identity')
         rated=(data[20] | data[21]<<16)*.1
         # Do not apply a 12 kW LV power scale to an HP3, single-phase or
         # differently rated inverter merely because some registers respond.
+        if data[0] not in (0x0005,0x0500) or data[1]!=self.client.unit or rated!=12000: self.refuse_profile()
+        # Before the other profile registers: older protocols may leave them unset.
+        if data[2]<PROTOCOL_V104:
+            self.diagnostics['failure']={**self.context('identity',2,1),'type':'ModbusError','reason':'protocol_unsupported'}
+            raise ModbusError('Expected Deye protocol V104 or later (register 2)',reason='protocol_unsupported')
         if data[2]==PROTOCOL_V104:
             # A device may still fill 22; a filled value must then match.
             profile=data[22] in (TWO_MPPT_THREE_PHASE,UNSET)
         else:
             profile=data[22]==TWO_MPPT_THREE_PHASE and data[24] in (0,1)
-        if (data[0] not in (0x0005,0x0500) or data[1]!=self.client.unit
-                or rated!=12000 or not profile):
-            self.diagnostics['failure']={**self.context('identity',0,25),'type':'ModbusError','reason':'device_identity'}
-            raise ModbusError('Expected Deye 12 kW three-phase LV / two-MPPT profile',reason='device_identity')
-        if data[2]<PROTOCOL_V104:
-            self.diagnostics['failure']={**self.context('identity',2,1),'type':'ModbusError','reason':'protocol_unsupported'}
-            raise ModbusError('Expected Deye protocol V104 or later (register 2)',reason='protocol_unsupported')
+        if not profile: self.refuse_profile()
         return rated
 
     def read(self,now):

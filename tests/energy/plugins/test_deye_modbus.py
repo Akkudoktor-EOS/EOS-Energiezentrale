@@ -127,7 +127,9 @@ def test_protocols_before_v104_are_rejected_even_with_a_matching_profile(version
         assert not server.writes
 
 
-@pytest.mark.parametrize('registers,reason',[({2:0x0103},'protocol_unsupported'),({22:0x0403},'device_identity')])
+@pytest.mark.parametrize('registers,reason',[
+    ({2:0x0103},'protocol_unsupported'),({2:0x0103,22:0xFFFF,24:6},'protocol_unsupported'),
+    ({22:0x0403},'device_identity'),({2:0x0103,0:0x0002},'device_identity')])
 def test_a_refused_device_names_its_reason_in_log_and_panel(registers,reason,caplog):
     with deye() as (driver,server,params):
         server.registers.update(registers)

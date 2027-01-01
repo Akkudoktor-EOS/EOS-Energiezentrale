@@ -90,8 +90,17 @@ def test_views_only_read_and_never_control_devices_or_backends():
     assert problems == []
 
 
+def test_the_plant_checks_are_pure_calculations():
+    assert violations('energy/checks', [ENERGY + '.checks', ENERGY + '.model', ENERGY + '.sdk',
+                                        ENERGY + '.measurements']) == []
+
+
+def test_the_what_if_calculation_is_self_contained():
+    assert violations('energy/whatif', [ENERGY + '.whatif', ENERGY + '.sdk']) == []
+
+
 @pytest.mark.parametrize('package', ['sdk', 'model', 'control', 'vehicles', 'measurements', 'eos',
-                                     'accounting', 'views', 'adapters', 'plugins'])
+                                     'accounting', 'views', 'adapters', 'plugins', 'checks', 'whatif'])
 def test_the_energy_root_only_holds_packages(package):
     root = SOURCE / 'energy'
     assert (root / package / '__init__.py').is_file()
@@ -102,7 +111,7 @@ def test_the_energy_root_only_holds_packages(package):
 # (const, coordinator, entity).
 INTEGRATION_ROOT = {
     '__init__.py', 'config_flow.py', 'diagnostics.py', 'const.py', 'coordinator.py', 'entity.py',
-    'binary_sensor.py', 'number.py', 'select.py', 'sensor.py', 'switch.py', 'text.py',
+    'backup.py', 'binary_sensor.py', 'number.py', 'select.py', 'sensor.py', 'switch.py', 'text.py',
 }
 
 

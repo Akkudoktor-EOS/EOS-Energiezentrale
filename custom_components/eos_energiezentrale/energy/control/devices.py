@@ -66,6 +66,12 @@ def close_all(drivers):
         raise errors[0]
 
 
+def discharge_capacity(driver,basis):
+    """Power the storage may discharge: ``basis`` or, if that is less, what its devices are configured for."""
+    if not isinstance(driver,DeviceSite) or not driver.batteries: return basis
+    return min(basis,sum(row['discharge_w'] for row,_ in driver.batteries))
+
+
 class DeviceSite(BatteryDriver):
     info=PluginInfo('devices','Configured devices','battery')
     configuration=()

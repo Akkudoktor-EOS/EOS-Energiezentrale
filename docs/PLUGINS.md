@@ -118,7 +118,7 @@ kein Notstromnachweis.
 - **Victron GX direkt:** Register 826 (`/Ac/ActiveIn/Source`) liefert
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
-- **Andere Systeme oder explizite Quelle:** Unter **Quellsensoren** kann ein
+- **Andere Systeme oder explizite Quelle:** Unter **Messwerte des Hauses** kann ein
   optionaler Notstromstatus aus `binary_sensor` oder `sensor` gewählt werden.
   Die Felder für aktiven/inaktiven Zustand legen die Zuordnung fest
   (Standard: `on` = Notstrom, `off` = Netz). Die ausgewählte Quelle hat Vorrang;
@@ -143,7 +143,10 @@ Protokollreferenzen: [HA-Fronius-Notstromsensor](https://github.com/home-assista
 Ohne weitere HA-Integration: **Victron GX direct Modbus TCP** (`victron_modbus`)
 verbindet das GX-Gerät direkt über dessen IP-Adresse. Es liest Systemmesswerte
 und bietet optionale ESS-Mode-2-Steuerung mit bestätigten Registerwerten.
-[Direkte Anbindung einrichten](VICTRON_MODBUS.md).
+Gesteuert werden nur MultiPlus- und Quattro-Anlagen (VE.Bus). Wechselrichter der
+RS-Serie (z. B. Multi RS) regeln ESS im Gerät; der GX bietet dafür keinen
+Netz-Sollwert an. Die Steuerung pausiert mit `ess_service_missing` und schaltet sich
+nach 30 Minuten ab, Lesen funktioniert weiter. [Direkte Anbindung einrichten](VICTRON_MODBUS.md).
 
 `victron_gx` verbindet die offizielle HA-Integration **Victron GX**;
 `victron_ha` verbindet **Victron Venus MQTT** aus HACS. Beide übernehmen Messwerte
@@ -380,7 +383,7 @@ lokalen Modbus-TCP-Geräteemulatoren geprüft; ein Test an realer Hardware steht
 
 Für dieses Plugin sind keine zusätzlichen HA-Sensoren, Templates oder
 `select`-/`number`-Steuerentitäten erforderlich. Für den Netzanschlusswert unter
-**Quellsensoren** die Netzsensor-Auswahl leeren. Ein dort ausgewählter Sensor hat
+**Messwerte des Hauses** die Netzsensor-Auswahl leeren. Ein dort ausgewählter Sensor hat
 weiterhin Vorrang. Der am GEN24 angebundene Netzanschlusszähler wird über seine
 Gateway-Unit-ID gelesen; SunSpec 201–203 und 211–213 werden erkannt. Fehlt der Zähler
 oder ist er unerreichbar, bleibt der Netzwert unbekannt, während die verfügbaren
@@ -817,7 +820,7 @@ jeweils kurz geprüft. Ein Dauerbetrieb und die anderen Bauarten stehen aus.
 Dieses Plugin steuert einen Speicher über die Entitäten, die **SolarAssistant** per MQTT in
 Home Assistant anlegt. Es braucht keine eigene Verbindung zum Wechselrichter: Alles, was die
 Energiezentrale liest und setzt, sind Home-Assistant-Entitäten. Deshalb funktioniert hier auch der
-[Probebetrieb](../README.md#probebetrieb-mitrechnen-ohne-zu-schreiben).
+[Probebetrieb](de/control.md#probebetrieb-mitrechnen-ohne-zu-schreiben).
 
 ### Wie die Verbindung gedacht ist
 
@@ -1381,7 +1384,8 @@ die Fahrzeugdatenquelle konfigurieren.
 1. Ein eigenes Passwort mit 16–200 Zeichen wählen und im Plugin-Feld
    **OCPP-Passwort** hinterlegen. Es wird in der HA-Konfiguration gespeichert,
    aber nie als Vorgabewert an den Dialog zurückgegeben; bleibt das Feld beim
-   Bearbeiten leer, gilt das gespeicherte Passwort weiter. Wer den Namen der
+   Bearbeiten leer, gilt das gespeicherte Passwort weiter, nach einem Fehler in einem
+   anderen Feld das zuletzt gültig eingegebene. Wer den Namen der
    Umgebungsvariablen ändert, entfernt es. Alternativ das Passwortfeld leer lassen und in der HA-Prozessumgebung
    die Variable `EOS_OCPP_PASSWORD` setzen; der Variablenname ist konfigurierbar.
    Ein Eintrag in `secrets.yaml` legt keine Prozessumgebungsvariable an.
@@ -1508,12 +1512,17 @@ Das Plugin `generic` bindet native HA-Entitäten oder Helfer an:
 | `plugged` | Optionaler `binary_sensor`/`input_boolean`; an/aus. Status oder Steckerkennung ist erforderlich. |
 | `enable` | Optional. `switch`/`input_boolean`, Ladefreigabe. |
 | `current` | Optional. `number`/`input_number`, Sollstrom in A mit `step` und `max`; z. B. 0,1 A. |
-| `phases` | Optional. Steuerung über `number`/`input_number`/`select`/`input_select`. Ohne Umschaltung ist auch ein `sensor` möglich. Werte 1 oder 3. |
+| `phases` | Optional. Steuerung über `number`/`input_number`/`select`/`input_select`. Ohne Umschaltung ist auch ein `sensor` möglich oder das Feld bleibt leer; dann gilt die Wallbox als dreiphasig. Werte 1 oder 3. |
 | `phase_feedback` | Tatsächliche Phasenanzahl aus `sensor`/`number`/`select`. Bei Phasen-Helfern und aktivierter Umschaltung erforderlich. |
 | `phase_switching` | Gibt die tatsächlich vorhandene Fähigkeit an. Bei `false` fordert der Regler keinen Phasenwechsel an. |
 | `status_map` | JSON-Objekt: gemeldeter Status → `connected`, `charging`, `wakeup`, `disconnected`, `unknown`, `unavailable` oder `error`. Groß-/Kleinschreibung der Eingänge wird normalisiert. Die Vorgabe enthält auch die Zustände `charger_…` des Shelly EV Chargers. |
 
-`enable`, `current` und `phases` gehören zusammen: alle drei oder keines. Ohne sie wird
+`enable` und `current` gehören zusammen: beide oder keines. `phases` setzt beide voraus und ist
+nur mit `phase_switching` erforderlich; ohne Phasen-Entität rechnet die Steuerung mit drei
+Phasen (ein einphasig ladendes Fahrzeug bleibt einphasig, und eine gültige `phase_feedback`
+gilt). Mit mehreren Wallboxen reserviert sie für diese Wallbox immer drei Phasen, auch für ein
+einphasiges Fahrzeug, denn ein Gast oder ein anderes Fahrzeug an dieser Wallbox kann dreiphasig laden. Bleibt
+`phase_switching` an, sagt das Formular, dass es ohne Phasen-Entität aus sein muss. Ohne `enable` und `current` wird
 die Wallbox nur gemessen und angezeigt (`WallboxFeatures.control` ist `False`): EOS plant
 das Fahrzeug, der Steuerungsschalter des Fahrzeugs wird nicht angelegt, und das Plugin
 sendet keine Befehle. `charging` kommt dann allein aus der gemessenen Leistung.
@@ -1539,7 +1548,6 @@ Beispiel für eine Wallbox mit fester Phasenanzahl:
   "plugged": "binary_sensor.meine_wallbox_eingesteckt",
   "enable": "input_boolean.eos_wallbox_laden",
   "current": "input_number.eos_wallbox_strom",
-  "phases": "sensor.meine_wallbox_phasen",
   "phase_switching": false
 }
 ```
@@ -1556,7 +1564,7 @@ Strom vor, wenn Name oder Modell in Home Assistant auf eine Wallbox hinweist.
 | `status` | Zustand des Ladegeräts |
 | `enable` | Schalter „Wird geladen“ (startet und beendet das Laden) |
 | `current` | Strombegrenzung |
-| `phases` | Der Charger meldet keine Phasenanzahl und schaltet sie nicht um: Template-Sensor mit dem festen Wert 3 (einphasiger Anschluss: 1) anlegen, `phase_switching` auf `false`. |
+| `phases` | Der Charger meldet keine Phasenanzahl und schaltet sie nicht um: leer lassen (dreiphasig) und `phase_switching` auf `false`; bei einphasigem Anschluss einen Template-Sensor mit dem Wert 1 eintragen. |
 
 Voraussetzungen: `auto_charge` am Gerät ausschalten, sonst lädt das Auto sofort nach dem
 Einstecken. Keine zweite Steuerung (evcc, Shelly-App, Lastausgleich `auto_balance`) darf
@@ -1627,7 +1635,7 @@ Energiezentrale diese Grenzen nicht laufend.
 | `battery_power` / `battery_power_sign` | Optional. Ein Sensor mit Vorzeichen in W/kW für beide Richtungen; `charging_positive` (Vorgabe) oder `discharging_positive`. Die Akkuleistung des Energie-Dashboards ist beim Entladen positiv. |
 | `charge_power` / `discharge_power` | Optional, statt `battery_power`. Separate, nichtnegative Sensorwerte in W/kW; beide oder keiner. |
 | `mode` | Optional. `select`/`input_select` für den normalisierten Betriebsmodus. |
-| `charge_limit` / `discharge_limit` | Optional. `number`/`input_number` in W/kW; `min<=0`, `max>0`, `step>0`. |
+| `charge_limit` / `discharge_limit` | Optional. `number`/`input_number` mit Einheit W oder kW; `min` höchstens 100 W, `max` darüber, `step>0`. |
 | `grid_charge_supported` | Fähigkeit zum erzwungenen Laden aus dem Netz. |
 | `grid_discharge_supported` | Fähigkeit zum erzwungenen Einspeisen aus dem Akku; standardmäßig aus. Die globale Exportfreigabe bleibt zusätzlich erforderlich. |
 | `mode_map` | Normalisierter Modus → Option der eigenen HA-Entität. Ein nicht zugeordneter Modus wird nicht genutzt. |
@@ -1640,7 +1648,19 @@ mit Ladestand und Größe.
 Standardmodi sind `auto`, `limits`, `block_discharge`, `grid_charge`, `grid_discharge`.
 Die Limits werden vor dem Modus gesetzt. Bei `block_discharge` und `grid_charge` wird
 das Entladelimit auf 0 gesetzt. Bei `grid_discharge` wird das Ladelimit auf 0 gesetzt.
-`release()` gibt den Modus an `auto` zurück. Die Helfer aus
+`release()` gibt den Modus an `auto` zurück.
+
+Zum Steuern müssen `auto` und `limits` zugeordnet sein; die Einrichtung verlangt beide. Beide
+dürfen dieselbe Option sein, wenn die Grenzen auch im Normalbetrieb gelten (Sungrow:
+`Self-consumption`). Dann setzt die Rückgabe nach dem Modus auch `charge_limit` und
+`discharge_limit` auf das `max` der Entität, sonst bliebe der Speicher auf den letzten Grenzen
+stehen. Eine eigene, niedrigere Dauergrenze deshalb als `max` der Entität eintragen. Mit
+getrennten Optionen bleiben die Grenzen bei der Rückgabe unverändert.
+
+Nimmt das Gerät 0 W nicht an (Sungrow: mindestens 10 W), `min` der Entität auf den kleinsten
+erlaubten Wert setzen, höchstens 100 W. „Gesperrt“ heißt dann dieser Wert; der Speicher kann
+bis dahin weiter laden oder entladen. Fehlt die Einheit (`unit_of_measurement`), wird die
+Entität abgelehnt, weil W und kW nicht zu unterscheiden sind. Die Helfer aus
 `examples/generic_hardware_helpers.yaml` können für eigene Automationen verwendet werden.
 Es werden keine beliebigen HA-Dienste aus Konfigurationstext ausgeführt.
 
@@ -1676,7 +1696,7 @@ bei direktem Zugriff aber leere Werte enthalten.
 Ein Plugin, dessen Schreibzugriffe alle über den von der Energiezentrale übergebenen
 Home-Assistant-Adapter (`self.ha.set`) laufen, setzt `writes_via_home_assistant = True` (Klassenattribut
 von `BatteryDriver` und `WallboxDriver`, Standard `False`). Nur dann bietet die Energiezentrale den
-Probebetrieb an, der Schreibzugriffe zurückhält und festhält (siehe `README.md`). Ein Plugin mit eigenem
+Probebetrieb an, der Schreibzugriffe zurückhält und festhält (siehe `docs/de/control.md`). Ein Plugin mit eigenem
 Transport (Modbus, HTTP, OCPP) lässt das Attribut auf `False`; auch ein einzelner Schreibzugriff daran
 vorbei würde den Probebetrieb unterlaufen. Bestätigungen laufen über `confirmed_state`; im Probebetrieb
 kehrt es sofort mit dem gelesenen Zustand zurück.
@@ -1693,6 +1713,13 @@ Einstellungen im Arbeitsspeicher, steht das mit Quelle in `write_durability`
 Vorgabewert, eigene Grenzen werden nicht erfunden. Bei Speichern warnt der Schreibmonitor im Log,
 wenn eine Einstellung an einem Tag öfter als 48 Mal befohlen wird (außer den Einstellungen in
 `volatile`); ein Plugin braucht dafür keinen eigenen Zähler.
+
+**Gesetzte Grenzen merken.** Kann ein Speicher-Plugin mit eigenem Transport eine Rückgabe unter
+Umständen nicht abschließen, ruft es vor dem ersten Schreibzugriff `self.hold_limits(True)` und nach
+der vollständigen Rückgabe `self.hold_limits(False)` auf. `self.limits_held` sagt dann auch nach einem
+Neustart, ob am Gerät noch eigene Grenzen stehen (`None`: unbekannt). Voraussetzung ist ein `device_key`.
+Die Regelung speichert nur Änderungen, sofort auf den Datenträger (`held_limits.json`), und holt eine
+offene Rückgabe nach dem Start nach. Derzeit nutzt das `victron_modbus`.
 
 Ein Plugin mit eigenem Transport kann den Probebetrieb trotzdem anbieten, wenn es `shadow_capable = True`
 setzt (Klassenattribut von `WallboxDriver`). Es übergibt dann **jeden** Schreibzugriff zuerst an

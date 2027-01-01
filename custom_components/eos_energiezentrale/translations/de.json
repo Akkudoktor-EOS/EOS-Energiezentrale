@@ -59,7 +59,7 @@
           "direction": "Bei einem Ost-West-Dach trägst du jede Seite als eigene Fläche ein.",
           "tilt": "Flachdach etwa 10°, normales Schrägdach 30–45°. Weißt du es nicht: 30.",
           "more": "Dann fragt die nächste Seite nach dieser Fläche.",
-          "inverter_kw": "Eine feste Zahl vom Typenschild oder aus dem Datenblatt, z. B. 8 – kein Messwert. Weißt du sie nicht, lass das Feld leer: Dann gilt die Größe der Solaranlage."
+          "inverter_kw": "Eine feste Zahl vom Typenschild oder aus dem Datenblatt, z. B. 8 – kein Messwert. Weißt du sie nicht, lass das Feld leer: Dann bleibt die Leistung, die EOS schon vor der Einrichtung hatte, sonst gilt die Größe der Solaranlage."
         }
       },
       "tariff": {
@@ -2381,7 +2381,7 @@
       },
       "storage_mode_map": {
         "title": "Speicher: Was heißt was?",
-        "description": "Dein Speicher hat die Auswahl {entity}. Welcher Eintrag bedeutet was? Was du leer lässt, nutzt EOS nicht.",
+        "description": "Dein Speicher hat die Auswahl {entity}. Welcher Eintrag bedeutet was? „Normal“ und „EOS gibt Grenzen vor“ sind nötig; was du sonst leer lässt, nutzt EOS nicht.",
         "data": {
           "auto": "Normal (Speicher regelt selbst)",
           "limits": "EOS gibt Grenzen vor",
@@ -2390,7 +2390,7 @@
           "grid_discharge": "Ins Netz entladen"
         },
         "data_description": {
-          "auto": "Ohne „Normal“ und „Grenzen“ kann EOS den Speicher nicht steuern und zeigt ihn nur an."
+          "auto": "„Normal“ und „EOS gibt Grenzen vor“ sind zum Steuern nötig; beide dürfen derselbe Eintrag sein, wenn die Grenzen auch im Normalbetrieb gelten. EOS setzt sie dann beim Abschalten auf den größten Wert der Regler."
         }
       },
       "storage_topology": {
@@ -2836,7 +2836,7 @@
           "plugged": "Ein/Aus-Sensor, der meldet, ob das Auto angesteckt ist.",
           "enable": "Schalter aus Home Assistant, der das Laden an- und ausschaltet. Leer = EOS zeigt die Wallbox nur an.",
           "current": "Bei einer Wallbox über Home Assistant der Regler, der den Strom einstellt (nur zum Steuern); bei einer Steckdose der fest eingestellte Strom.",
-          "phases": "Mit wie vielen Phasen geladen wird, oder der Regler aus Home Assistant, der sie einstellt.",
+          "phases": "Mit wie vielen Phasen geladen wird, oder der Regler aus Home Assistant, der sie einstellt. Leer ohne Phasenumschaltung: dreiphasig.",
           "phase_feedback": "Meldet, mit wie vielen Phasen gerade geladen wird. Nötig bei Phasen-Helfern.",
           "phase_switching": "An, wenn die Wallbox zwischen einer und drei Phasen umschalten kann.",
           "soc": "Sensor der Wallbox mit dem Ladestand in %.",
@@ -2848,7 +2848,7 @@
           "bind_address": "IP-Adresse, unter der die Wallbox Home Assistant erreicht.",
           "port": "Ein eigener Port je Wallbox, z. B. 9000.",
           "charge_point_id": "Wie in der Wallbox eingetragen; auch der Benutzername der Anmeldung.",
-          "password": "Mindestens 16 Zeichen. Beim Bearbeiten leer lassen, um das gespeicherte Passwort zu behalten; für eine Umgebungsvariable stattdessen deren Namen ändern.",
+          "password": "Mindestens 16 Zeichen. Leer lassen, um das gespeicherte oder zuletzt gültig eingegebene Passwort zu behalten; für eine Umgebungsvariable stattdessen deren Namen ändern.",
           "connector": "Meist 1.",
           "max_current": "Was die Wallbox je Phase höchstens liefern darf.",
           "id_tag": "Wird beim Start aus der Ferne an die Wallbox gesendet.",
@@ -2902,11 +2902,11 @@
               "id_tag": "Wird beim Start aus der Ferne an die Wallbox gesendet.",
               "max_current": "Was die Wallbox je Phase höchstens liefern darf.",
               "nominal_voltage": "Spannung je Phase, meist 230 V.",
-              "password": "Mindestens 16 Zeichen. Beim Bearbeiten leer lassen, um das gespeicherte Passwort zu behalten; für eine Umgebungsvariable stattdessen deren Namen ändern.",
+              "password": "Mindestens 16 Zeichen. Leer lassen, um das gespeicherte oder zuletzt gültig eingegebene Passwort zu behalten; für eine Umgebungsvariable stattdessen deren Namen ändern.",
               "password_env": "Name einer Umgebungsvariablen von Home Assistant, die das Passwort enthält.",
               "phase_feedback": "Meldet, mit wie vielen Phasen gerade geladen wird. Nötig bei Phasen-Helfern.",
               "phase_switching": "An, wenn die Wallbox zwischen einer und drei Phasen umschalten kann.",
-              "phases": "Mit wie vielen Phasen geladen wird, oder der Regler aus Home Assistant, der sie einstellt.",
+              "phases": "Mit wie vielen Phasen geladen wird, oder der Regler aus Home Assistant, der sie einstellt. Leer ohne Phasenumschaltung: dreiphasig.",
               "plugged": "Ein/Aus-Sensor, der meldet, ob das Auto angesteckt ist.",
               "port": "Ein eigener Port je Wallbox, z. B. 9000.",
               "power": "Sensor mit der aktuellen Ladeleistung (W oder kW).",
@@ -3194,7 +3194,11 @@
       "address_duplicate": "Ein anderes Gerät ist schon mit dieser Adresse, diesem Port und dieser Modbus-Adresse eingerichtet. Ändere eine der Angaben.",
       "device_configured": "Das gefundene Gerät ist schon eingerichtet. Du findest es auf der Integrationsseite. Willst du ein weiteres hinzufügen, trage seine Adresse ein.",
       "wallbox_shared": "Diese Wallbox ist schon bei „{other}“ eingetragen. Jede Wallbox gehört nur zu einem E-Auto. Ändere die Felder oder wähle unten, wie es weitergehen soll.",
-      "wallbox_shared_advanced": "Ein Wert unter „Erweitert“ gehört schon zur Wallbox von „{other}“. Jede Wallbox gehört nur zu einem E-Auto. Ändere ihn dort oder wähle unten, wie es weitergehen soll."
+      "wallbox_shared_advanced": "Ein Wert unter „Erweitert“ gehört schon zur Wallbox von „{other}“. Jede Wallbox gehört nur zu einem E-Auto. Ändere ihn dort oder wähle unten, wie es weitergehen soll.",
+      "phases_or_no_switching": "Ohne Phasen-Entität bitte „Phasenumschaltung nutzen“ ausschalten. Die Wallbox lädt dann dreiphasig, bei einem einphasigen Fahrzeug einphasig.",
+      "limit_unit_missing": "Diese Entität hat keine Einheit W oder kW. In Home Assistant bei der Entität oder dem Helfer die Einheit (unit_of_measurement) eintragen.",
+      "limit_range_unsuitable": "Diese Entität passt nicht als Grenze: Der kleinste Wert darf höchstens 100 W sein, der größte muss darüber liegen.",
+      "mode_needed": "Ohne diesen Eintrag kann EOS den Speicher nicht steuern. Kennt dein Speicher dafür nur eine Auswahl, bei „Normal“ und „EOS gibt Grenzen vor“ dieselbe wählen. Soll EOS nicht steuern, bei der Steuerung „Nur anzeigen“ wählen."
     },
     "abort": {
       "already_configured": "Bereits eingerichtet",
@@ -3341,7 +3345,7 @@
           "direction": "Bei einem Ost-West-Dach trägst du jede Seite als eigene Fläche ein.",
           "tilt": "Flachdach etwa 10°, normales Schrägdach 30–45°. Weißt du es nicht: 30.",
           "more": "Dann fragt die nächste Seite nach dieser Fläche.",
-          "inverter_kw": "Eine feste Zahl vom Typenschild oder aus dem Datenblatt, z. B. 8 – kein Messwert. Weißt du sie nicht, lass das Feld leer: Dann gilt die Größe der Solaranlage."
+          "inverter_kw": "Eine feste Zahl vom Typenschild oder aus dem Datenblatt, z. B. 8 – kein Messwert. Weißt du sie nicht, lass das Feld leer: Dann bleibt die Leistung, die EOS schon vor der Einrichtung hatte, sonst gilt die Größe der Solaranlage."
         }
       },
       "tariff": {
@@ -3583,6 +3587,7 @@
     },
     "error": {
       "cannot_connect": "EOS antwortet nicht. Läuft EOS? Stimmt die Adresse mit :8503 am Ende?",
+      "influx_password_choice": "Passwort und Umgebungsvariable zusammen geht nicht. Leere dieses Feld, dann gilt das eingegebene Passwort; sonst gilt die Variable.",
       "invalid_config": "Adressen, Grenzen und Treiberparameter prüfen",
       "victron_host": "GX-Hostname / IP: einen gültigen Hostnamen oder eine IP-Adresse ohne http://, Pfad oder Port eingeben.",
       "victron_port": "GX-Modbus-TCP-Port: eine ganze Zahl von 1 bis 65535 eingeben (Standard: 502).",
@@ -4385,6 +4390,7 @@
         "feedin_market_smard": "Direktvermarktung zum Börsenpreis (SMARD)",
         "feedin_marketer_fee": "{sold}, abzüglich {fee} ct/kWh Gebühr",
         "token_stored": "EOS hat schon einen Token. Lass das Feld leer, um ihn zu behalten.",
+        "token_typed": "Dein zuletzt gültig eingegebener Token ist gemerkt. Lass das Feld leer, um ihn zu verwenden.",
         "token_missing": "Trag deinen Token ein.",
         "grid_fee_none": "Nein",
         "grid_fee_modul1": "Modul 1 (pauschale Gutschrift, Preis pro kWh unverändert)",
@@ -6678,7 +6684,7 @@
         },
         "mode_map": {
           "title": "Speicher: Was heißt was?",
-          "description": "Dein Speicher hat die Auswahl {entity}. Welcher Eintrag bedeutet was? Was du leer lässt, nutzt EOS nicht.",
+          "description": "Dein Speicher hat die Auswahl {entity}. Welcher Eintrag bedeutet was? „Normal“ und „EOS gibt Grenzen vor“ sind nötig; was du sonst leer lässt, nutzt EOS nicht.",
           "data": {
             "auto": "Normal (Speicher regelt selbst)",
             "limits": "EOS gibt Grenzen vor",
@@ -6687,7 +6693,7 @@
             "grid_discharge": "Ins Netz entladen"
           },
           "data_description": {
-            "auto": "Ohne „Normal“ und „Grenzen“ kann EOS den Speicher nicht steuern und zeigt ihn nur an."
+            "auto": "„Normal“ und „EOS gibt Grenzen vor“ sind zum Steuern nötig; beide dürfen derselbe Eintrag sein, wenn die Grenzen auch im Normalbetrieb gelten. EOS setzt sie dann beim Abschalten auf den größten Wert der Regler."
           }
         },
         "topology": {
@@ -7088,6 +7094,7 @@
         "pick_binary_sensor": "Bitte einen Ein/Aus-Sensor wählen.",
         "pick_select_sensor": "Bitte einen Sensor oder eine Auswahlliste wählen.",
         "status_or_plug": "Bitte den Status der Wallbox oder darunter „Stecker verbunden“ wählen. Eins von beiden ist nötig, damit EOS weiß, wann ein Auto angesteckt ist.",
+        "phases_or_no_switching": "Ohne Phasen-Entität bitte „Phasenumschaltung nutzen“ ausschalten. Die Wallbox lädt dann dreiphasig, bei einem einphasigen Fahrzeug einphasig.",
         "pick_number_select_sensor": "Bitte einen Sensor, einen Regler mit einer Zahl oder eine Auswahlliste wählen.",
         "pick_entity": "Bitte einen passenden Messwert oder Schalter aus Home Assistant wählen.",
         "enter_number": "Bitte eine Zahl eingeben.",
@@ -7101,7 +7108,10 @@
         "device_unreachable": "Unter dieser Adresse antwortet das Gerät nicht. Stimmt die Adresse, und ist Modbus TCP am Gerät eingeschaltet? Ist es nur gerade aus, sende die Seite noch einmal ab.",
         "address_in_use": "Dieses Gerät ist schon eingerichtet. Sind es wirklich zwei Geräte unter dieser Adresse, sende die Seite noch einmal ab und gib ihnen später verschiedene Ports oder Modbus-Adressen.",
         "address_duplicate": "Ein anderes Gerät ist schon mit dieser Adresse, diesem Port und dieser Modbus-Adresse eingerichtet. Ändere eine der Angaben.",
-        "device_configured": "Das gefundene Gerät ist schon eingerichtet. Du findest es auf der Integrationsseite. Willst du ein weiteres hinzufügen, trage seine Adresse ein."
+        "device_configured": "Das gefundene Gerät ist schon eingerichtet. Du findest es auf der Integrationsseite. Willst du ein weiteres hinzufügen, trage seine Adresse ein.",
+        "limit_unit_missing": "Diese Entität hat keine Einheit W oder kW. In Home Assistant bei der Entität oder dem Helfer die Einheit (unit_of_measurement) eintragen.",
+        "limit_range_unsuitable": "Diese Entität passt nicht als Grenze: Der kleinste Wert darf höchstens 100 W sein, der größte muss darüber liegen.",
+        "mode_needed": "Ohne diesen Eintrag kann EOS den Speicher nicht steuern. Kennt dein Speicher dafür nur eine Auswahl, bei „Normal“ und „EOS gibt Grenzen vor“ dieselbe wählen. Soll EOS nicht steuern, bei der Steuerung „Nur anzeigen“ wählen."
       },
       "abort": {
         "invalid_plugin": "Dieses Plugin gibt es nicht.",
@@ -7251,7 +7261,8 @@
         "capacity_missing": "Bitte die Größe in kWh eintragen. Sie steht im Datenblatt oder in der App des Herstellers.",
         "inverter_has_storage": "Dieser Wechselrichter hat einen Akku. Lege ihn stattdessen über „Speicher hinzufügen“ an, sonst plant EOS den Akku nicht ein. Willst du nur die PV-Werte, sende die Seite noch einmal ab.",
         "device_unreachable": "Unter dieser Adresse antwortet das Gerät nicht. Stimmt die Adresse, und ist Modbus TCP am Gerät eingeschaltet? Ist es nur gerade aus, sende die Seite noch einmal ab.",
-        "address_duplicate": "Ein anderes Gerät ist schon mit dieser Adresse, diesem Port und dieser Modbus-Adresse eingerichtet. Ändere eine der Angaben."
+        "address_duplicate": "Ein anderes Gerät ist schon mit dieser Adresse, diesem Port und dieser Modbus-Adresse eingerichtet. Ändere eine der Angaben.",
+        "phases_or_no_switching": "Ohne Phasen-Entität bitte „Phasenumschaltung nutzen“ ausschalten. Die Wallbox lädt dann dreiphasig, bei einem einphasigen Fahrzeug einphasig."
       },
       "abort": {
         "invalid_plugin": "Dieses Plugin gibt es nicht.",
@@ -7353,7 +7364,7 @@
             "plugged": "Ein/Aus-Sensor, der meldet, ob das Auto angesteckt ist.",
             "enable": "Schalter aus Home Assistant, der das Laden an- und ausschaltet. Leer = EOS zeigt die Wallbox nur an.",
             "current": "Bei einer Wallbox über Home Assistant der Regler, der den Strom einstellt (nur zum Steuern); bei einer Steckdose der fest eingestellte Strom.",
-            "phases": "Mit wie vielen Phasen geladen wird, oder der Regler aus Home Assistant, der sie einstellt.",
+            "phases": "Mit wie vielen Phasen geladen wird, oder der Regler aus Home Assistant, der sie einstellt. Leer ohne Phasenumschaltung: dreiphasig.",
             "phase_feedback": "Meldet, mit wie vielen Phasen gerade geladen wird. Nötig bei Phasen-Helfern.",
             "phase_switching": "An, wenn die Wallbox zwischen einer und drei Phasen umschalten kann.",
             "soc": "Sensor der Wallbox mit dem Ladestand in %.",
@@ -7365,7 +7376,7 @@
             "bind_address": "IP-Adresse, unter der die Wallbox Home Assistant erreicht.",
             "port": "Ein eigener Port je Wallbox, z. B. 9000.",
             "charge_point_id": "Wie in der Wallbox eingetragen; auch der Benutzername der Anmeldung.",
-            "password": "Mindestens 16 Zeichen. Beim Bearbeiten leer lassen, um das gespeicherte Passwort zu behalten; für eine Umgebungsvariable stattdessen deren Namen ändern.",
+            "password": "Mindestens 16 Zeichen. Leer lassen, um das gespeicherte oder zuletzt gültig eingegebene Passwort zu behalten; für eine Umgebungsvariable stattdessen deren Namen ändern.",
             "connector": "Meist 1.",
             "max_current": "Was die Wallbox je Phase höchstens liefern darf.",
             "id_tag": "Wird beim Start aus der Ferne an die Wallbox gesendet.",
@@ -7419,11 +7430,11 @@
                 "id_tag": "Wird beim Start aus der Ferne an die Wallbox gesendet.",
                 "max_current": "Was die Wallbox je Phase höchstens liefern darf.",
                 "nominal_voltage": "Spannung je Phase, meist 230 V.",
-                "password": "Mindestens 16 Zeichen. Beim Bearbeiten leer lassen, um das gespeicherte Passwort zu behalten; für eine Umgebungsvariable stattdessen deren Namen ändern.",
+                "password": "Mindestens 16 Zeichen. Leer lassen, um das gespeicherte oder zuletzt gültig eingegebene Passwort zu behalten; für eine Umgebungsvariable stattdessen deren Namen ändern.",
                 "password_env": "Name einer Umgebungsvariablen von Home Assistant, die das Passwort enthält.",
                 "phase_feedback": "Meldet, mit wie vielen Phasen gerade geladen wird. Nötig bei Phasen-Helfern.",
                 "phase_switching": "An, wenn die Wallbox zwischen einer und drei Phasen umschalten kann.",
-                "phases": "Mit wie vielen Phasen geladen wird, oder der Regler aus Home Assistant, der sie einstellt.",
+                "phases": "Mit wie vielen Phasen geladen wird, oder der Regler aus Home Assistant, der sie einstellt. Leer ohne Phasenumschaltung: dreiphasig.",
                 "plugged": "Ein/Aus-Sensor, der meldet, ob das Auto angesteckt ist.",
                 "port": "Ein eigener Port je Wallbox, z. B. 9000.",
                 "power": "Sensor mit der aktuellen Ladeleistung (W oder kW).",
@@ -7537,7 +7548,8 @@
         "capacity_missing": "Bitte die Größe in kWh eintragen. Sie steht im Datenblatt oder in der App des Herstellers.",
         "device_unreachable": "Unter dieser Adresse antwortet das Gerät nicht. Stimmt die Adresse, und ist Modbus TCP am Gerät eingeschaltet? Ist es nur gerade aus, sende die Seite noch einmal ab.",
         "wallbox_shared": "Diese Wallbox ist schon bei „{other}“ eingetragen. Jede Wallbox gehört nur zu einem E-Auto. Ändere die Felder oder wähle unten, wie es weitergehen soll.",
-        "wallbox_shared_advanced": "Ein Wert unter „Erweitert“ gehört schon zur Wallbox von „{other}“. Jede Wallbox gehört nur zu einem E-Auto. Ändere ihn dort oder wähle unten, wie es weitergehen soll."
+        "wallbox_shared_advanced": "Ein Wert unter „Erweitert“ gehört schon zur Wallbox von „{other}“. Jede Wallbox gehört nur zu einem E-Auto. Ändere ihn dort oder wähle unten, wie es weitergehen soll.",
+        "phases_or_no_switching": "Ohne Phasen-Entität bitte „Phasenumschaltung nutzen“ ausschalten. Die Wallbox lädt dann dreiphasig, bei einem einphasigen Fahrzeug einphasig."
       },
       "abort": {
         "invalid_plugin": "Dieses Plugin gibt es nicht.",
