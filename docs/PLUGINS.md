@@ -613,7 +613,7 @@ Laden aus dem Netz); Grenzen für Laden und Entladen hat dort noch niemand damit
 **Die beiden Leistungen müssen stimmen:** Das Gerät nimmt nur Prozentwerte an, und das Plugin rechnet sie aus diesen
 Angaben aus. Sind sie zu klein eingetragen, lädt oder entlädt der Akku stärker als gewollt. Ab 20 % Abweichung
 (mindestens 300 W) schaltet sich die Steuerung nach rund 10 Minuten ab (`readback_mismatch`), bei einem Regeltakt von
-60 s nach etwa 16.
+60 s nach etwa 16. Solange die Leistung sinkt (um je 500 W), wartet das Plugin weiter.
 
 Die Einrichtung fragt zuerst die Adresse und dann das Gerät, ob es den Netzanschluss misst. Fließt gerade Strom über
 den Zähler, passt er zum Hausverbrauch und hat das Haus noch keine Netzquelle, übernimmt sie ihn. Bei genau 0 W oder

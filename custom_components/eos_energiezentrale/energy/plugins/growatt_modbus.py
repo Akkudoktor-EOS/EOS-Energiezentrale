@@ -24,6 +24,7 @@ from time import monotonic
 from typing import NamedTuple
 from zlib import crc32
 
+from ._transport.falling import Falling
 from ._transport.modbus_device import ModbusDevice, ModbusReadError, connection_fields, refused, supply_alone
 from ._transport.modbus_tcp import ModbusError
 from ..sdk import (
@@ -369,6 +370,7 @@ class GrowattModbus(BatteryDriver):
         self.before=None
         # Since when the need has been within the limits, and since when the battery has not followed.
         self.free_since=self.deviation=self.watched_at=None
+        self.falling=Falling()
         # When the device did not keep a command; the greatest power in W it has taken in each direction.
         self.lost=[]
         self.taken={1:0,-1:0}
@@ -775,7 +777,11 @@ class GrowattModbus(BatteryDriver):
                 if flow.battery>=min(IDLE_W,target/2): self.failures=0
                 # A nearly full battery takes little power; that is no failure.
                 elif flow.soc is None or flow.soc<FULL_SOC: kind='idle'
-        if self.deviation is None or self.deviation[0]!=kind: self.deviation=(kind,now)
+        if self.deviation is None or self.deviation[0]!=kind:
+            self.deviation=(kind,now)
+            self.falling.start(flow.battery)
+        # Some inverters take minutes to come down.
+        elif kind=='excess' and self.falling.goes_on(flow.battery): self.deviation=(kind,now)
 
     def _deviates(self,kind,seconds):
         """True when the battery power has not followed for this long."""

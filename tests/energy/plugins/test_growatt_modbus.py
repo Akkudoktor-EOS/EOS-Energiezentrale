@@ -2789,6 +2789,35 @@ def test_a_command_without_effect_is_reported(command, power):
         cycle(driver, server, command)
 
 
+@pytest.mark.parametrize('command', [
+    HOLD, BatteryCommand('limits', 1000, 0), BatteryCommand('grid_charge', 1000)])
+@pytest.mark.parametrize('power', [5000, -5000])
+def test_a_battery_that_comes_down_slowly_follows_the_command(command, power):
+    with controlled(0, 500) as (driver, server):
+        cycle(driver, server, CHARGE)
+        server.forced, begin = power, server.clock
+        while server.forced:
+            cycle(driver, server, command, 10)
+            left = max(0, 5000 - 8 * (server.clock - begin))
+            server.forced = left if power > 0 else -left
+        assert not driver.failures and not driver.lost
+
+
+@pytest.mark.parametrize('command', [HOLD, BatteryCommand('grid_charge', 1000)])
+@pytest.mark.parametrize('step,swing', [(-2, 200), (0, 200), (0, 0), (1, 100)])
+def test_a_battery_that_hardly_comes_down_ignores_the_command(command, step, swing):
+    with controlled(0, 500) as (driver, server):
+        cycle(driver, server, CHARGE)
+        begin, charge = server.clock, command.mode == 'grid_charge'
+        with pytest.raises(GridChargeUnavailable if charge else ModbusError) as failure:
+            while server.clock < begin + 900:
+                change = swing if (server.clock - begin) % 20 < 10 else -swing
+                server.forced = 5000 - step * (server.clock - begin) + change
+                cycle(driver, server, command, 10)
+        assert charge or failure.value.reason == 'readback_mismatch'
+        assert server.clock - begin <= (1 if charge else plugin.ATTEMPTS) * (plugin.EFFECT_S + 40)
+
+
 @pytest.mark.parametrize('level,power', [(97, -900), (97, -400), (101, 0)],
                          ids=['nearly full', 'nearly full, a little', 'level not known'])
 def test_a_charge_from_the_grid_that_does_not_happen_is_noticed_at_any_level(level, power):
