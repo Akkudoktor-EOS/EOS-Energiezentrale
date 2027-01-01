@@ -1704,6 +1704,28 @@ class FoundHub(SubentryCase):
             'battery_power_sign': 'charging_positive', 'soc_scale': 'percent'})
         validate_options(self.options())
 
+    async def test_a_hybrid_inverter_gets_its_own_values_and_the_sign_its_history_shows(self):
+        self.device('sungrow_local', 'SH10RT', ('sensor', 'sh10rt_battery_level', 'battery', '%', '55'),
+                    ('sensor', 'sh10rt_battery_power', 'power', 'W', '2400'),
+                    ('sensor', 'sh10rt_bdc_rated_power', 'power', 'W', '10000'),
+                    ('sensor', 'sh10rt_meter_active_power', 'power', 'W', '0'),
+                    ('sensor', 'sh10rt_total_active_power', 'power', 'W', '2400'),
+                    ('sensor', 'sh10rt_total_dc_power', 'power', 'W', '0'), maker='Sungrow', model='SH10RT-20')
+        for direction, sign in ((-1, 'discharging_positive'), (1, 'charging_positive'), (None, 'charging_positive')):
+            with self.subTest(direction=direction), patch(
+                    'custom_components.eos_energiezentrale.flow.subentry_flows.async_battery_direction',
+                    AsyncMock(return_value=direction)) as asked:
+                flow, form = await self.found_storage()
+                await flow.async_step_found({'device': f"storage:{self.device_ids['SH10RT']}"})
+                await flow.async_step_topology_hybrid()
+                form = await flow.async_step_basics({'name': 'SH10RT', 'capacity_kwh': 10, 'charge_kw': 5, 'discharge_kw': 5})
+                shown = self.shown(form)
+                self.assertEqual({key: shown[key] for key in ('soc', 'battery_power', 'solar', 'inverter_ac')}, {
+                    'soc': 'sensor.sh10rt_battery_level', 'battery_power': 'sensor.sh10rt_battery_power',
+                    'solar': 'sensor.sh10rt_total_dc_power', 'inverter_ac': 'sensor.sh10rt_total_active_power'})
+                self.assertEqual(form_fields(form)['battery_power_sign'][0].default(), sign)
+                asked.assert_awaited_once_with(self.hass, 'sensor.sh10rt_battery_level', 'sensor.sh10rt_battery_power')
+
     async def test_battery_packs_are_one_storage_with_the_state_of_charge_alone(self):
         for index in (1, 2):
             self.device('bms_ble', f'Pack {index}', ('sensor', f'pack_{index}_batterie', 'battery', '%', '60'),
