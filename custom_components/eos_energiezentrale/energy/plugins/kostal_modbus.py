@@ -27,12 +27,13 @@ import struct
 from time import monotonic, sleep
 from zlib import crc32
 
+from ._transport.falling import Falling
 from ._transport.modbus_device import ModbusDevice, ModbusReadError, connection_fields, refused, supply_alone
 from ._transport.modbus_tcp import ModbusError
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, GridChargeUnavailable, InverterDriver,
-    InverterReading, Measurement, PluginField, PluginInfo, PluginParameterError, PowerSupplyReading, bounded,
-    house_consumption, parameters, plugin_operation,
+    InverterReading, Measurement, PluginField, PluginInfo, PluginParameterError, PowerSupplyReading, WriteDurability,
+    bounded, house_consumption, parameters, plugin_operation,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -530,6 +531,8 @@ class KostalModbus(BatteryDriver):
         if not TIMEOUT_RANGE_S[0]<=self.timeout_s<=TIMEOUT_RANGE_S[1]:
             raise PluginParameterError('Time limit out of range','command_timeout_s')
         self.renew_s=min(RENEW_S,self.timeout_s/2-CYCLE_S)
+        # Kostal does not say how these values are stored; they end with the time limit and have to be repeated.
+        self.write_durability=WriteDurability(renewed=dict.fromkeys(SETTINGS.values(),self.renew_s))
         self.connection=KostalConnection(values,STORAGE_PRODUCTS)
         self.connection.owner=self
         self.read_diagnostics=self.connection.diagnostics
@@ -563,8 +566,7 @@ class KostalModbus(BatteryDriver):
         # Since when the battery takes nothing although it should, and since when it does something else than
         # ordered; attempts to charge without effect.
         self.idle_since=self.excess_since=None
-        # The lowest power seen since then.
-        self.excess_w=0
+        self.falling=Falling()
         self.failures=0
         self.retry_at=None
         # A charge was without effect: its end did not arrive yet; only the battery itself shows what the inverter does.
@@ -650,8 +652,10 @@ class KostalModbus(BatteryDriver):
             self.idle_since=(self.idle_since or now) if idle else None
         # Some inverters take minutes to come down from a charge: as long as the power falls, it follows.
         if not excess: self.excess_since=None
-        elif self.excess_since is None or abs(watts)<=self.excess_w-EFFECT_MARGIN_W:
-            self.excess_since,self.excess_w=now,abs(watts)
+        elif self.excess_since is None:
+            self.excess_since=now
+            self.falling.start(watts)
+        elif self.falling.goes_on(watts): self.excess_since=now
 
     def _beyond(self,watts):
         """Whether the battery takes or gives more than ordered."""

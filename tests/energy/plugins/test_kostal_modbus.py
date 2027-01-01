@@ -105,6 +105,13 @@ def restarted(driver, **options):
     return again
 
 
+@pytest.mark.parametrize('timeout,seconds', [(60, 15), (180, 15), (40, 9)])
+def test_the_write_monitor_knows_how_often_the_commands_are_repeated(timeout, seconds):
+    with kostal(command_timeout_s=timeout) as (driver, _):
+        assert driver.write_durability.renewed == dict.fromkeys(
+            ('power_setpoint', 'max_charge_power', 'max_discharge_power'), seconds)
+
+
 # Reading
 
 @pytest.mark.parametrize('order', [0, 1], ids=['low word first', 'high word first'])
@@ -2808,7 +2815,8 @@ def test_after_a_grid_charge_a_car_that_needs_the_battery_starts_at_the_second_a
                grid_charge_supported=True) as house:
         house.run(60)
         house.plan = 'SELF_CONSUMPTION'
-        house.run(600)
+        # Control waits 15 minutes before it starts the same car again.
+        house.run(1000)
         assert (house.starts, house.stops) == (2, 1) and house.car_w
 
 

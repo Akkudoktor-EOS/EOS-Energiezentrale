@@ -16,7 +16,7 @@ wird die Tabelle angepasst.
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
-| Sungrow hybrid inverter / Modbus TCP | `sungrow_modbus` | Emulator | Hardwaretest steht aus |
+| Sungrow hybrid inverter / Modbus TCP | `sungrow_modbus` | Kurzer Hardwaretest | SH10RT-20 am LAN-Anschluss mit Pylontech-Akku: Messwerte, Einrichtung, Netzladen nach Plan, Entladesperre, Freigabe, Neustart während des Netzladens ([#281](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/281)). Offen: Ende des Netzladens ohne Lebenszeichen, Dauerbetrieb, WiNet-S und andere Bauarten |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
 | Kostal PLENTICORE storage / Modbus TCP | `kostal_modbus` | Kurzer Hardwaretest | PLENTICORE M G3 mit BYD-Akku (HVM) und KOSTAL Smart Energy Meter: Messwerte, Ladegrenze, Netzladen, Freigabe, direkt mit dem Plugin ohne Home Assistant ([#362](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/pull/362)). Offen: Entladesperre, Betrieb mit Home Assistant und EOS, andere Generationen |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
@@ -448,7 +448,10 @@ Sollwert, nicht das Erreichen der gewünschten Leistung. Geräteschutz und Prior
 können die tatsächliche Leistung begrenzen. Eine fehlerhafte oder ausbleibende
 Rückbestätigung wird als Steuerfehler behandelt.
 
-Jeder Steueraufruf erneuert `InOutWRte_RvrtTms` auf 300 Sekunden. Ohne weitere
+Eine geänderte Vorgabe schreibt das Plugin sofort, eine unveränderte erneuert es alle 240 Sekunden
+(`RENEW_S`) und setzt dabei `InOutWRte_RvrtTms` wieder auf 300 Sekunden. Vor jedem Steueraufruf liest
+es die Register: Weichen sie von der Vorgabe ab, etwa nach einem Neustart des Wechselrichters,
+schreibt es sofort. Die Netzladefreigabe `ChaGriSet` schreibt es nur bei einer Änderung. Ohne weitere
 Aufrufe laufen die externen Leistungsgrenzen am Wechselrichter aus. Firmware, die
 diesen Wert nicht schreiben und zurückbestätigen kann, wird nicht ohne Zeitbegrenzung
 weitergesteuert. Bei normaler Rückgabe wird `StorCtl_Mod=0` bestätigt und die zuvor
@@ -525,8 +528,10 @@ Ein Gerät mit Protokoll V104 (Register 2 = `0x0104`) lässt MPPT-/Phasenzahl
 Wert außerhalb des dokumentierten Bereichs (#198). Bei V104 wird Register 24
 deshalb nicht ausgewertet, und Register 22 muss `0x0203` oder unbelegt (`0xFFFF`)
 sein; Gerätetyp und Nennleistung werden immer geprüft. Ältere Protokolle als V104
-werden abgelehnt: Ihnen fehlen laut Tabelle die oberen 16 Bit der AC-Leistungen
-(Register 687–709), Einspeisung erschiene sonst als rund 64 kW Netzbezug.
+werden immer abgelehnt, auch wenn Register 22 und 24 passen: Ihnen fehlen laut
+Tabelle die oberen 16 Bit der AC-Leistungen (Register 687–709), Einspeisung
+erschiene sonst als rund 64 kW Netzbezug. Protokoll und Panel nennen den Grund
+(`protocol_unsupported`, bei einem anderen Gerätetyp `device_identity`).
 
 **Remote-Steuerung:** Die Firmware muss Register 1100/1101 sowie 1104/1105/1109
 gemäß dem verlinkten V105-Protokoll unterstützen. Ob der Block vorhanden ist,
@@ -929,7 +934,7 @@ vergleichen, der kleinere gilt. Lässt sich der Zähler gerade sicher dem Netzan
   lange steht der Akku, auch ohne Laden aus PV. Danach regelt der Wechselrichter einige Sekunden selbst und
   **kann dabei entladen, auch wenn EOS das Entladen sperrt**. Erst dann gelten die neuen Grenzen. Das ist kein
   Fehler und wird nicht gemeldet. Braucht ein Auto zum Laden aus PV in dieser Zeit den Akku, bricht es einmal ab
-  und startet danach neu.
+  und startet nach 15 Minuten neu.
 - **Manche Geräte ändern die Ladeleistung nur langsam.** Ein PLENTICORE M G3 braucht beim Netzladen rund
   10 W/s: knapp 3 Minuten bis 1500 W und 9 Minuten bis 5000 W. Zurück geht es mit rund 8 W/s. Nach dem Ende
   oder einer kleineren Vorgabe lädt der Akku also noch minutenlang stärker als verlangt, auch aus dem Netz,
@@ -1031,9 +1036,11 @@ Das Plugin `sungrow_modbus` liest Sungrow-Hybridwechselrichter mit Akku (Baureih
 direkt vom Gerät. Auf Wunsch begrenzt es Laden und Entladen des Akkus und lädt ihn, getrennt
 erlaubt, aus dem Netz. Ab Werk ist beides aus, dann schreibt es keine Register.
 
-**Stand:** Bisher nur mit einem Geräteemulator geprüft, noch an keinem echten Gerät. Die
-Steuerung erst einschalten, wenn die Leistungen mit der Anzeige der Sungrow-App
-übereinstimmen; der Ladestand kann abweichen (siehe Messwerte).
+**Stand:** An einem SH10RT-20 am LAN-Anschluss geprüft: Lesen, Netzladen, Entladesperre, Freigabe und
+ein Neustart von Home Assistant während des Netzladens. Der WiNet-S-Stick, andere Modelle (etwa SH-T)
+und das Ende eines Netzladens ohne Lebenszeichen sind nur mit einem Geräteemulator geprüft. Die Steuerung erst einschalten, wenn die
+Leistungen mit der Anzeige der Sungrow-App übereinstimmen; der Ladestand kann abweichen (siehe
+Messwerte).
 
 **Voraussetzungen**
 
@@ -1044,6 +1051,10 @@ Steuerung erst einschalten, wenn die Leistungen mit der Anzeige der Sungrow-App
   geänderte Werte verspätet. Fragen mehrere Programme denselben Stick ab, lehnt er Anfragen ab und
   zu mit Fehler 4 ab. Das Plugin wiederholt sie bis zu zweimal. Hält das länger als 30 Sekunden an,
   pausiert die Steuerung wie bei einem nicht erreichbaren Gerät.
+- Greift ein weiteres Programm auf den Wechselrichter zu, etwa die Modbus-Vorlage von mkaiser oder
+  evcc, kann auch am LAN-Anschluss ein Modbus-Proxy nötig sein. An einem SH10RT-20 brachen die
+  Verbindungen beider Programme sonst häufig ab. Dann bei allen Programmen die Adresse des Proxys
+  eintragen, in der Energiezentrale als `host` und unter **Erweitert** der Port.
 - Feste IP-Adresse im lokalen Netz.
 - Mehrere Wechselrichter im Verbund (Master/Slave) sind nicht berücksichtigt.
 
@@ -1097,7 +1108,17 @@ Grenzen:
 - Geschrieben wird nur bei Änderungen ab 100 W, beim Wechsel auf und von 10 W oder dem vorher
   eingestellten Wert und einmal nach einem Neustart. Lässt der Akku gerade weniger zu als
   gewünscht, etwa weil er kalt ist, löst das keinen Schreibzugriff aus. Ob das Gerät die Grenzen
-  im Flash speichert, sagt Sungrow nicht; der Schreibmonitor zählt sie mit.
+  und die Werte für das Netzladen dauerhaft speichert und wie viele Schreibzugriffe es verträgt,
+  sagt Sungrow im Protokoll (V1.1.17) nicht. Einziger Hinweis dort ist ein Alarm „FRAM Read
+  Alarm“: FRAM verträgt sehr viele Schreibzugriffe, ob diese Werte darin liegen, ist aber offen.
+  Der Schreibmonitor zählt sie deshalb mit.
+  Prüfen lässt es sich so: Steuerung ausschalten, einen Wert setzen, den Wechselrichter ganz
+  stromlos machen (Netz, PV und Akku) und den Wert nach dem Start lesen. Steht er noch da, ist er
+  dauerhaft gespeichert, sonst flüchtig. An einem SH10RT-20 stand danach die Ladeleistung fürs Netzladen
+  (13052) auf 0 statt 8000 W, ist also sehr wahrscheinlich flüchtig; die Grenzen (33047, 33048) blieben
+  erhalten.
+- Springt die Ladeleistung beim Netzladen zwischen zwei Werten, steht in EOS oft eine andere größte
+  Ladeleistung des Speichers (`max_charge_power_w`) als in der Energiezentrale. Beide angleichen.
 - **Bei einem Ausfall bleiben die Grenzen stehen.** Fällt Home Assistant aus, während das
   Entladen gesperrt ist, entlädt der Akku nicht, bis die Steuerung zurückkommt oder der Wert in
   der App geändert wird. Die ursprünglichen Werte merkt sich das Plugin über einen Neustart
@@ -1145,7 +1166,7 @@ Grenzen:
   Wird Home Assistant in dieser Lage beendet, bleibt die kleinere Grenze bis zum nächsten Start stehen.
 - Ob eine Grenze wirkt, prüft das Plugin an der Akkuleistung: Liegt sie länger mehr als 300 W
   darüber, sendet es die Grenze nach 75 s noch einmal. Hilft auch das nicht, schaltet sich die Steuerung
-  nach rund drei Minuten mit `readback_mismatch` ab.
+  nach rund drei Minuten mit `readback_mismatch` ab. Solange die Leistung sinkt (um je 500 W), wartet es weiter.
 - **Nur ein Regler:** Ist am Gerät schon ein erzwungenes Laden oder Entladen, ein externer
   Energiemanager oder ein virtuelles Kraftwerk aktiv (13050 = 2, 3 oder 4), schreibt das Plugin
   nicht, und die Steuerung schaltet sich mit `forcible_foreign` ab. Das gilt auch, wenn eine andere
@@ -1994,6 +2015,11 @@ Netzbezugsgrenze muss die volle Leistung zulassen. Ist der Maximalstrom der Einr
 kleiner als der feste Ladestrom, bleibt die Steckdose aus, weil das Ladegerät die Grenze
 nicht einhalten kann.
 
+Meldet der Schalter „aus“ und fehlt ein aktueller Leistungswert (`unknown` oder älter als
+120 Sekunden), zählt die Steckdose für Hausverbrauch, Anzeige und Historie mit 0 W. Die
+Regelung nimmt diesen Wert nicht: Ohne aktuellen Messwert schaltet sie die Steckdose nicht
+ein, weil sie das Laden danach nicht überwachen könnte.
+
 Ohne Stecker-Sensor kann eine ausgeschaltete Steckdose nicht erkennen, ob ein Fahrzeug
 angeschlossen ist; das Plugin meldet das Fahrzeug dann als verbunden. Fließt nach dem
 Einschalten keine Leistung (Fahrzeug voll oder nicht angeschlossen), erkennt das die
@@ -2016,7 +2042,7 @@ Energiezentrale diese Grenzen nicht laufend.
 | `battery_power` / `battery_power_sign` | Optional. Ein Sensor mit Vorzeichen in W/kW für beide Richtungen; `charging_positive` (Vorgabe) oder `discharging_positive`. Die Akkuleistung des Energie-Dashboards ist beim Entladen positiv. |
 | `charge_power` / `discharge_power` | Optional, statt `battery_power`. Separate, nichtnegative Sensorwerte in W/kW; beide oder keiner. |
 | `mode` | Optional. `select`/`input_select` für den normalisierten Betriebsmodus. |
-| `charge_limit` / `discharge_limit` | Optional. `number`/`input_number` in W/kW; `min<=0`, `max>0`, `step>0`. |
+| `charge_limit` / `discharge_limit` | Optional. `number`/`input_number` mit Einheit W oder kW; `min` höchstens 100 W, `max` darüber, `step>0`. |
 | `grid_charge_supported` | Fähigkeit zum erzwungenen Laden aus dem Netz. |
 | `grid_discharge_supported` | Fähigkeit zum erzwungenen Einspeisen aus dem Akku; standardmäßig aus. Die globale Exportfreigabe bleibt zusätzlich erforderlich. |
 | `mode_map` | Normalisierter Modus → Option der eigenen HA-Entität. Ein nicht zugeordneter Modus wird nicht genutzt. |
@@ -2029,7 +2055,19 @@ mit Ladestand und Größe.
 Standardmodi sind `auto`, `limits`, `block_discharge`, `grid_charge`, `grid_discharge`.
 Die Limits werden vor dem Modus gesetzt. Bei `block_discharge` und `grid_charge` wird
 das Entladelimit auf 0 gesetzt. Bei `grid_discharge` wird das Ladelimit auf 0 gesetzt.
-`release()` gibt den Modus an `auto` zurück. Die Helfer aus
+`release()` gibt den Modus an `auto` zurück.
+
+Zum Steuern müssen `auto` und `limits` zugeordnet sein; die Einrichtung verlangt beide. Beide
+dürfen dieselbe Option sein, wenn die Grenzen auch im Normalbetrieb gelten (Sungrow:
+`Self-consumption`). Dann setzt die Rückgabe nach dem Modus auch `charge_limit` und
+`discharge_limit` auf das `max` der Entität, sonst bliebe der Speicher auf den letzten Grenzen
+stehen. Eine eigene, niedrigere Dauergrenze deshalb als `max` der Entität eintragen. Mit
+getrennten Optionen bleiben die Grenzen bei der Rückgabe unverändert.
+
+Nimmt das Gerät 0 W nicht an (Sungrow: mindestens 10 W), `min` der Entität auf den kleinsten
+erlaubten Wert setzen, höchstens 100 W. „Gesperrt“ heißt dann dieser Wert; der Speicher kann
+bis dahin weiter laden oder entladen. Fehlt die Einheit (`unit_of_measurement`), wird die
+Entität abgelehnt, weil W und kW nicht zu unterscheiden sind. Die Helfer aus
 `examples/generic_hardware_helpers.yaml` können für eigene Automationen verwendet werden.
 Es werden keine beliebigen HA-Dienste aus Konfigurationstext ausgeführt.
 
@@ -2078,10 +2116,12 @@ der Einstellung ohne Adressen oder Kennungen; seinen Text führen die Sprachdate
 `writes.setting.<name>`. `written` wirft nie. Schreibt ein Treiber auf mehrere Geräte, liefert
 `write_sources()` sie als `(name, treiber)`. Nennt der Hersteller eine Haltbarkeit oder hält er
 Einstellungen im Arbeitsspeicher, steht das mit Quelle in `write_durability`
-(`WriteDurability(cycles=…, maker=…, source_url=…, volatile=…)`); ohne belegte Angabe bleibt der
+(`WriteDurability(cycles=…, maker=…, source_url=…, volatile=…, renewed=…)`); ohne belegte Angabe bleibt der
 Vorgabewert, eigene Grenzen werden nicht erfunden. Bei Speichern warnt der Schreibmonitor im Log,
 wenn eine Einstellung an einem Tag öfter als 48 Mal befohlen wird (außer den Einstellungen in
-`volatile`); ein Plugin braucht dafür keinen eigenen Zähler.
+`volatile`). Einstellungen, die am Gerät ablaufen und deshalb wiederholt werden müssen, nennt
+`renewed` mit dem Abstand der Wiederholungen in Sekunden. Für sie gelten 48 geänderte Werte am Tag
+und insgesamt 48 Befehle mehr, als die Wiederholungen brauchen; ein Plugin braucht dafür keinen eigenen Zähler.
 
 **Gesetzte Grenzen merken.** Kann ein Speicher-Plugin mit eigenem Transport eine Rückgabe unter
 Umständen nicht abschließen, ruft es vor dem ersten Schreibzugriff `self.hold_limits(True)` und nach
@@ -2307,6 +2347,12 @@ Entladeleistung entspricht (`net_demand_w × discharge_w / Summe aller discharge
 Die Summe der Anteile ergibt wieder den gemeinsamen Bedarf, sodass mehrere Speicher, die
 jeweils auf ihren Wert regeln, den Bedarf nicht mehrfach decken. Speicher ohne Entladeanteil
 sowie ein Ladeüberschuss (`net_demand_w` ≤ 0) erhalten den Wert unverändert.
+`grid_target_w` (Standard `None`, Bezug positiv) nennt einem Speicher, der selbst am Netzanschluss
+regelt, einen festen Sollwert, der nicht von der Hauslast abhängt. Die Lade- und Entladegrenzen des
+Befehls gelten weiter. Bisher trägt nur `grid_charge` einen Wert: den Netzbezug, den alle Verbraucher
+zusammen nutzen dürfen (`grid_limit_w` oder die niedrigere Lastspitzenschwelle von EOS, abzüglich der
+Reserve für startende Haushaltsgeräte). `None` heißt: Das Plugin rechnet selbst; in einer Speichergruppe
+ist das immer so. Bisher nutzt ihn nur `victron_modbus`.
 Einzelgeräte können
 diese Angaben weiterhin ignorieren. Ein Plugin mit
 `requires_dispatch_context = True` erhält sie vom Controller; fehlender oder
@@ -2327,6 +2373,9 @@ Nur für SoC darf ein Treiber mit `soc_max_age` ein begründetes Meldeintervall 
 höchstens 360 Sekunden angeben (Victron: 360 s). Standard und Leistungsfrist
 bleiben 120 Sekunden; auch ein Speicherpool validiert jedes Gerät zuerst einzeln.
 Wallbox-Leistungsmessungen ohne aktuelle Zeitmarke werden nicht zur Regelung verwendet.
+Kann eine Wallbox nachweislich keine Leistung aufnehmen (Versorgung bestätigt aus), darf das
+Plugin optional `switched_off=True` setzen und `watts` bei fehlendem Messwert `None` lassen:
+Hausverbrauch, Anzeige und Historie rechnen dann mit 0 W, die Regelung nicht.
 Nicht unterstützte Befehle und ungültige Strom-/Leistungsvorgaben werden vor dem
 Hardwareaufruf abgewiesen.
 

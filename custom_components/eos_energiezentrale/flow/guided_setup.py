@@ -26,6 +26,7 @@ from ..bridge.configuration import APPLIANCE, ENTRY_VERSION, GUIDED_TARIFF, STOR
 from ..energy.control.appliances import validate as validate_appliance
 from ..energy.eos import guided
 from ..energy.sdk.failures import BackendError
+from ..energy.views.localization import load_language
 from .plugin_forms import FoldedSchema, needed
 from .subentry_flows import ApplianceFlow, StorageFlow, VehicleFlow, number, option_texts
 from .translations import _translations, flow_language
@@ -230,6 +231,8 @@ class GuidedSetupMixin:
     outcome = None
     # What the tries of this setup wrote for each inverter, and its power before (``guided.power_before_setup``).
     own_inverters = None
+    #: {field: (before, after)} of the planning times of EOS the setup limited.
+    limited_times = {}
 
     def location(self):
         return {'latitude': self.hass.config.latitude, 'longitude': self.hass.config.longitude,
@@ -668,6 +671,8 @@ class GuidedSetupMixin:
             self.outcome = self.apply_task.result()
         except (BackendError, OSError, ValueError, asyncio.CancelledError) as error:
             self.outcome = guided.failure(error)
+        # A second try finds the limited values in EOS already: the first ones are told.
+        self.limited_times = {**self.outcome.get('limited', {}), **self.limited_times}
         return self.async_show_progress_done(next_step_id='result')
 
     def planned_devices(self, outcome):
@@ -693,6 +698,9 @@ class GuidedSetupMixin:
             lines += [texts[reason].format(name=name) for name, reason in others]
             # The forecast of the residual-load price learns first on a fresh EOS: said, so nobody waits for it.
             note = '\n\n' + texts['price_forecast'] if self.exchange_provider() == guided.RESIDUAL_LOAD else ''
+            if self.limited_times:
+                note += '\n\n' + await self.hass.async_add_executor_job(
+                    limited_text, language, texts, self.limited_times)
             return self.async_show_form(step_id='result', last_step=True, data_schema=FoldedSchema({}),
                                         description_placeholders={'devices': '\n'.join('- ' + line for line in lines)
                                                                   or '- ' + texts['no_devices'], 'price_note': note})
@@ -806,6 +814,20 @@ def selector_label(language, key, option):
     return texts.get(option) or english.get(option) or option
 
 
+def field_names(language, fields):
+    """The names the setup wizard of the panel shows for these settings (file access: executor)."""
+    labels = load_language(language)['messages']
+    return [labels.get('wizard.field_' + field) or field for field in fields]
+
+
+def limited_text(language, texts, limited):
+    """One sentence on the planning times of EOS the setup changed (file access: executor)."""
+    names = field_names(language, limited)
+    return texts['planning_limited'].format(changes=', '.join(
+        texts['planning_change'].format(name=name, before=f'{before:g}', after=f'{after:g}')
+        for name, (before, after) in zip(names, limited.values())))
+
+
 def reason_text(language, outcome, names=None):
     """The reasons of a failed check as plain lines (file access: executor).
 
@@ -820,6 +842,9 @@ def reason_text(language, outcome, names=None):
             line = line.replace('{devices}', ', '.join(dict.fromkeys(
                 (names or {}).get(name) or name for name in outcome.get('missing') or ())))
         lines.append('- ' + line)
+    if outcome.get('fields'):
+        line = texts.get('reason_fields') or english['reason_fields']
+        lines.append('- ' + line.replace('{fields}', ', '.join(field_names(language, outcome['fields']))))
     if outcome.get('detail'):
         lines.append('- EOS: ' + str(outcome['detail'])[:300])
     return '\n'.join(lines)

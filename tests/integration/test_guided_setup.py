@@ -15,7 +15,10 @@ from custom_components.eos_energiezentrale.bridge.discovery import async_announc
 from custom_components.eos_energiezentrale.config_flow import ConfigFlow, URL_CANDIDATES
 from custom_components.eos_energiezentrale.const import DOMAIN
 from custom_components.eos_energiezentrale.energy.eos import guided
+from custom_components.eos_energiezentrale.energy.sdk.failures import BackendError
+from custom_components.eos_energiezentrale.flow.guided_setup import field_names, limited_text, reason_text
 from custom_components.eos_energiezentrale.flow.device_pages import MODES
+from custom_components.eos_energiezentrale.flow.subentry_flows import option_texts
 from custom_components.eos_energiezentrale.flow.energy_prefs import suggestions
 from helpers.common import ROOT as PROJECT
 from helpers.eos_setup import Backend
@@ -766,6 +769,68 @@ class Plan(GuidedSetup):
         await self.hass.async_block_till_done()
         result = await self.step(result)
         self.assertEqual(result['step_id'], 'result')
+
+    async def test_a_horizon_of_eos_above_the_limit_does_not_stop_the_setup(self):
+        result = await self.failed(lambda: self.backend.current.update(
+            optimization={'algorithm': 'GENETIC', 'genetic': {'horizon_hours': 72}}))
+        self.assertEqual(result['step_id'], 'result')
+        self.assertEqual(self.backend.current['optimization']['genetic']['horizon_hours'], 48)
+        # The value of the user was shortened: the result page says so.
+        self.assertIn('Die Einrichtung hat sie dort geändert: Planungshorizont (Stunden) von 72 auf 48.',
+                      result['description_placeholders']['price_note'])
+
+    async def test_limited_planning_times_are_still_told_after_a_second_try(self):
+        def prepare():
+            self.backend.current.update(optimization={'algorithm': 'GENETIC', 'genetic': {'horizon_hours': 72}})
+            self.backend.current.setdefault('ems', {})['interval'] = 7200
+            self.backend.run_failure = 'skip:battery1'
+        result = await self.failed(prepare)
+        self.assertEqual(result['step_id'], 'result_failed')
+        self.backend.run_failure = None
+        await self.step(result, {'next_step_id': 'retry'})
+        await self.hass.async_block_till_done()
+        result = await self.step(result)
+        self.assertEqual(result['step_id'], 'result')
+        note = result['description_placeholders']['price_note']
+        self.assertIn('Planungshorizont (Stunden) von 72 auf 48', note)
+        self.assertIn('Neuberechnung alle (Sekunden) von 7200 auf 3000', note)
+
+    async def test_an_extended_forecast_is_no_limited_planning_time(self):
+        result = await self.failed(lambda: self.backend.current.update(prediction={'hours': 48}))
+        self.assertEqual(result['step_id'], 'result')
+        self.assertEqual(self.backend.current['prediction']['hours'], 72)
+        self.assertEqual(result['description_placeholders']['price_note'], '')
+
+    async def test_a_refused_setting_is_named_in_the_dialog_and_in_the_log(self):
+        with self.assertLogs(guided.__name__, 'WARNING') as logs:
+            result = await self.failed(lambda: self.backend.current.update(
+                optimization={'algorithm': 'GENETIC', 'genetic': {'horizon_hours': 24, 'tail_horizon_hours': 168}}))
+        self.assertIn('reason=out_of_range fields=prediction_hours', logs.output[0])
+        self.assertEqual((result['type'], result['step_id']), ('menu', 'result_failed'))
+        reasons = result['description_placeholders']['reasons']
+        self.assertIn('Die Planungszeiten in EOS passen nicht', reasons)
+        self.assertIn('Betroffene Einstellungen: Prognosezeitraum (Stunden)', reasons)
+
+    def test_refused_fields_are_named_in_every_language(self):
+        outcome = guided.failure(BackendError('x', reason='out_of_range', fields=('horizon_hours', 'fee_zones')))
+        for language, label in (('de', 'Planungshorizont'), ('en', 'Planning horizon'), ('es', 'Horizonte de planificación')):
+            line = reason_text(language, outcome).splitlines()[-1]
+            self.assertIn(label, line)
+            self.assertNotIn('fee_zones', line)
+            self.assertNotIn('{fields}', line)
+
+    def test_every_setting_of_the_guided_setup_has_a_name_in_every_language(self):
+        fields = [*guided.FIELD_TOPICS, 'charge_rates', 'resource', 'battery_min_soc', 'max_discharge_power_w']
+        for language in ('de', 'en', 'es'):
+            self.assertEqual([field for field, name in zip(fields, field_names(language, fields)) if name == field], [])
+        self.assertEqual(field_names('de', ['brand_new_setting']), ['brand_new_setting'])
+
+    def test_limited_planning_times_are_named_in_every_language(self):
+        for language, expected in (('de', 'Planungshorizont (Stunden) von 72 auf 48.'),
+                                   ('en', 'Planning horizon (hours) from 72 to 48.'),
+                                   ('es', 'Horizonte de planificación (horas) de 72 a 48.')):
+            text = limited_text(language, option_texts(language, 'result_text'), {'horizon_hours': (72, 48.0)})
+            self.assertTrue(text.endswith(expected), text)
 
     async def test_a_device_without_instructions_is_named_as_the_user_named_it_and_can_be_removed(self):
         result = await self.failed(lambda: setattr(self.backend, 'run_failure', 'skip:battery1'))
