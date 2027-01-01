@@ -249,7 +249,14 @@ Geräteklasse oder Einheit passen und der Name ihn nennt. Der Ladestand muss ein
 nennen (Akku, Batterie, Speicher, SoC …); der Ladestand eines Autos, eines Telefons oder die
 Batterie eines Funksensors (Diagnosewert) ist keiner. Leistung der Solaranlage, einer Wallbox,
 eines Autos oder einer Heizung wird nie als Leistung des Speichers vorgeschlagen, eine Grenze,
-ein Ziel- oder Sollwert nie als Messwert.
+ein Ziel- oder Sollwert und eine Nennleistung nie als Messwert. Für die PV- und die
+Wechselrichterleistung eines Hybridgeräts zählen weder Netzzähler, Hausverbrauch und Notstromausgang
+noch einzelne Phasen oder die Gleichstromleistung des Akkus; gibt es eine Summe („Total“, „Gesamt“),
+wird sie vorgeschlagen. Was im Namen des Geräts selbst steht („PV-Wechselrichter“), zählt dafür nicht.
+
+Das **Vorzeichen der Leistung** ist vorgewählt: beim Sensor des Energie-Dashboards nach dessen
+Regel, sonst danach, ob der Ladestand in den letzten 7 Tagen bei positiver Leistung gestiegen oder
+gefallen ist. Ist das nicht eindeutig, steht „Positiv = der Speicher lädt“; dann bitte prüfen.
 
 In der Ersteinrichtung steht ein Gerät auf **einer** Seite (siehe
 [Geführte Ersteinrichtung](#geführte-ersteinrichtung)); die Tabelle zeigt die Seiten auf der

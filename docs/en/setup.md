@@ -229,7 +229,14 @@ For a battery the rule is "better empty than wrong": a measurement is only sugge
 unit fit and the name mentions it. The state of charge must mention a battery (battery, storage, SoC …);
 the charge of a car, a phone or the battery of a wireless sensor (a diagnostic value) does not count. The
 power of the solar system, a wallbox, a car or a heating system is never suggested as battery power, and a
-limit, target or setpoint never as a measurement.
+limit, target, setpoint or rated power never as a measurement. For the PV and inverter power of a hybrid
+device, the grid meter, the house consumption, the backup output, single phases and the DC power of the
+battery do not count; if there is a sum ("Total"), it is suggested. What the name of the device itself says
+("PV inverter") does not count for this.
+
+The **Sign of the power** is preselected: for the sensor of the energy dashboard by the rule of the
+dashboard, otherwise by whether the state of charge rose or fell with positive power in the last 7 days.
+If that is not clear, "Positive = the storage is charging" is selected; please check it then.
 
 In the first setup a device is on **one** page (see [Guided first setup](#guided-first-setup)); the table
 shows the pages on the page of the integration and under **Reconfigure**.

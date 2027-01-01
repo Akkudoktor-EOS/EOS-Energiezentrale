@@ -20,6 +20,7 @@ import asyncio
 import json
 import logging
 import re
+from types import MappingProxyType
 import unicodedata
 
 import probatio as vol
@@ -31,6 +32,7 @@ from ..bridge.configuration import (
     APPLIANCE, INVERTER, STORAGE, VEHICLE, global_options, legacy_storage, options_from, subentry_rows,
     unique_id,
 )
+from ..bridge.measurement_check import async_battery_direction
 from ..bridge.speedwire import async_search as search_sma
 from ..energy.control.appliances import (
     FIELDS as APPLIANCE_FIELDS, KINDS as APPLIANCE_KINDS, MAX_DURATION_MIN, REPEATS, STEP_MIN,
@@ -407,7 +409,6 @@ class _Candidate:
 
 
 def _new_subentry(kind, row):
-    from types import MappingProxyType
     from homeassistant.config_entries import ConfigSubentry
     return ConfigSubentry(data=MappingProxyType(row), subentry_type=kind, title=row.get('name') or row['id'],
                           unique_id=unique_id(kind, row['id']))
@@ -427,6 +428,8 @@ class StorageFlow(DeviceFlow):
     hidden = ()
     # Plugins of the chosen maker when Home Assistant cannot tell which one fits.
     fitting = ()
+    # What the recorder said about the sign of a power sensor: {(state of charge, power): 1, -1 or None}.
+    directions = MappingProxyType({})
     # Address that did not answer; sent again it is taken as it is.
     unreachable = None
     # Address of an inverter with a battery; sent again it is taken as it is.
@@ -1089,11 +1092,20 @@ class StorageFlow(DeviceFlow):
     async def with_sign(self, values, suggestions):
         """``values`` with the sign of the signed power sensor where it is known.
 
-        The energy dashboard counts discharging as positive (its ``stat_rate``); any other sensor keeps the
-        default of the plugin, which the help text asks to check."""
+        The energy dashboard counts discharging as positive (its ``stat_rate``). For any other sensor the last
+        days tell it, when the state of charge clearly rose or fell with it; without that the default of the
+        plugin stays, which the help text asks to check."""
         power = values.get('battery_power') or suggestions.get('battery_power')
-        if 'battery_power_sign' in values or not power or power != (await self.dashboard()).get('battery_power'):
+        if 'battery_power_sign' in values or not power:
             return values
+        if power != (await self.dashboard()).get('battery_power'):
+            soc = values.get('soc') or suggestions.get('soc')
+            if not soc or all(field.key != 'battery_power_sign' for field in self.factory.configuration):
+                return values
+            if (soc, power) not in self.directions:
+                self.directions = {(soc, power): await async_battery_direction(self.hass, soc, power)}
+            if self.directions[soc, power] != -1:
+                return values
         return {**values, 'battery_power_sign': 'discharging_positive'}
 
 
