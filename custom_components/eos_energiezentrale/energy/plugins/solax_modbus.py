@@ -84,7 +84,7 @@ STEP_W, LESS_W = 100, 10
 COLD_W = 2000
 # The battery follows a command within about 15 s, but the measurements may be late, too. Not following it for longer
 # ends the control: with more power than was asked for or in the other direction, or idle in a charge from the grid.
-PATIENCE_S = {'excess': 90, 'idle': 180}
+PATIENCE_S = {'excess': 150, 'idle': 180}
 EFFECT_MARGIN_W, EFFECT_SHARE = 300, .1
 # A charge is idle below half of its power, at most below this.
 IDLE_W = 100

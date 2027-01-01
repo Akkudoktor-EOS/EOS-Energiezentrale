@@ -1215,8 +1215,8 @@ def test_a_battery_that_does_not_follow_ends_the_control(command, forced, lag):
         advance(5)
         # Limited powers follow the grid power, which is the same whatever the battery does.
         run(driver, advance, command, plugin.PATIENCE_S['excess'])
-        # For the start, repeated once, and renewed.
-        assert len(server.writes) <= 3 + (lag // modbus_late.REPEAT_S)
+        # For the start, repeated once, and renewed twice.
+        assert len(server.writes) <= 4 + (lag // modbus_late.REPEAT_S)
         server.writes.clear()
         assert refusal(driver, command) == 'battery_not_following'
         assert modes(server) == [(0, 0)] and server.mode == 0 and given_back(driver, advance)
@@ -1236,6 +1236,30 @@ def test_a_battery_that_comes_down_slowly_follows_the_command(command, power, st
             server.forced = left if power > 0 else -left
             run(driver, advance, command, step, step)
         assert driver.order is not None and not driver.failures
+
+
+def test_a_battery_that_comes_down_after_a_delay_follows_the_command():
+    with controlled(solar=0, house=2000) as (driver, server, advance):
+        driver.apply(CHARGE, {})
+        server.forced = 5000
+        advance(5)
+        for seconds in range(30, 690, 30):
+            server.forced = max(0, 5000 - 8 * max(0, seconds - 30))
+            run(driver, advance, REST, 30, 30)
+        assert driver.order is not None
+
+
+@pytest.mark.parametrize('command', [REST, BatteryCommand('grid_charge', 1000)])
+@pytest.mark.parametrize('step', [5, 30])
+def test_a_battery_that_does_not_come_down_ends_the_control_after_150_s(command, step):
+    with controlled(solar=0, house=2000) as (driver, server, advance):
+        driver.apply(CHARGE, {})
+        server.forced = 4000
+        advance(5)
+        driver.apply(command, {})
+        advance(step)
+        run(driver, advance, command, 150, step)
+        assert refusal(driver, command) == 'battery_not_following'
 
 
 @pytest.mark.parametrize('command', [REST, BatteryCommand('grid_charge', 1000)])
