@@ -11,7 +11,7 @@ Without a house sensor the consumption follows from the balance (``consumption.p
 looks at whether that result stays plausible. Which checks had enough data is part of the report.
 """
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from math import sqrt
 from statistics import mean
 
@@ -153,9 +153,18 @@ def _negative_hours(hours, frame, solar=1., grid=1., battery=1.):
     return negative, total
 
 
-def _trend(hours):
+def _charges_from_grid(hour, frame):
+    """Whether the battery charges with more than the PV delivers, by day: the grid then rises with a correct sign too.
+
+    The night stays: with a reversed battery sign its discharge looks like such a charge."""
+    split = _split(hour, frame)
+    return not hour.night and hour.solar >= NIGHT_PV_W and split is not None and split[1] > hour.solar
+
+
+def _trend(hours, frame):
     """The grid with much PV against the grid at night, and the correlation of PV and grid; None without data."""
-    pairs = [(hour.solar, hour.grid, hour.night) for hour in hours if hour.solar is not None and hour.grid is not None]
+    pairs = [(hour.solar, hour.grid, hour.night) for hour in hours
+             if hour.solar is not None and hour.grid is not None and not _charges_from_grid(hour, frame)]
     peak = max((solar for solar, _, _ in pairs), default=0.)
     limit = max(HIGH_PV_W, HIGH_PV_SHARE * peak)
     high = [grid for solar, grid, night in pairs if solar >= limit and not night]
@@ -252,13 +261,13 @@ def check(hours, frame):
                     _add(findings, Finding('house_negative', (), numbers))
 
     # The direction of the grid: a clear sign mistake that the balance alone cannot place, or no balance at all.
-    trend = _trend(hours) if balance_failed is not None or not has_house else None
+    trend = _trend(hours, frame) if balance_failed is not None or not has_house else None
     if trend is not None:
         checks.append('grid_direction')
         if trend['wrong'] and not any(finding.code in ('grid_sign', 'battery_sign', 'unit_scale', 'swapped')
                                       for finding in findings):
             inverted = [replace(hour, grid=-hour.grid if hour.grid is not None else None) for hour in hours]
-            fixed = _trend(inverted)
+            fixed = _trend(inverted, frame)
             fits = fixed is not None and not fixed['wrong']
             numbers = _rounded(rise_w=trend['rise_w'], correlation=trend['correlation'])
             if fits and has_house:
@@ -309,3 +318,29 @@ def _magnitude(hours, frame, solar, findings, checks):
                 _add(findings, Finding('unit_scale', ('house',), numbers, {'kind': 'scale', 'field': 'house', 'factor': factor}))
             else:
                 _add(findings, Finding('house_annual', ('house',), numbers))
+
+
+# The direction of a battery power sensor, read from what the state of charge did meanwhile.
+DIRECTION_SOC_PERCENT = 2.
+DIRECTION_POWER_W = 100.
+DIRECTION_HOURS = 5
+DIRECTION_SHARE = .9
+
+
+def battery_direction(soc, power):
+    """1 when positive values of ``power`` charge the battery, -1 when they discharge it, None when unclear.
+
+    Both are hourly means ``{hour start: value}`` in % and W. Between the means of two hours the state of charge
+    moves with the power of both; only clear steps count, and nearly all of them have to agree."""
+    votes = []
+    for start, level in soc.items():
+        later = start + timedelta(hours=1)
+        if later not in soc or start not in power or later not in power:
+            continue
+        step, mean = soc[later] - level, (power[start] + power[later]) / 2
+        if abs(step) >= DIRECTION_SOC_PERCENT and abs(mean) >= DIRECTION_POWER_W:
+            votes.append(step * mean > 0)
+    if len(votes) < DIRECTION_HOURS:
+        return None
+    share = sum(votes) / len(votes)
+    return 1 if share >= DIRECTION_SHARE else -1 if share <= 1 - DIRECTION_SHARE else None

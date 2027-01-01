@@ -5,14 +5,21 @@ and https://manuals.fronius.com/html/4204102649/en-US.html .
 """
 from math import floor, isfinite
 import struct
+from time import monotonic
 
 from ._transport.modbus_tcp import ModbusTCP, ModbusError, checked_host, register_value
 from ..sdk import (
-    BatteryDriver, BatteryFeatures, BatteryReading, Measurement, PluginField, PluginInfo, parameters,
+    BatteryDriver, BatteryFeatures, BatteryReading, Measurement, PluginField, PluginInfo, WriteDurability, parameters,
 )
 
 # Offsets in the SunSpec storage model (124) the plugin writes.
 SETTINGS = {3: "storage_control_mode", 10: "charge_discharge_rate", 13: "rate_timeout", 15: "grid_charging"}
+# The inverter drops the limits this long after the last write, if Home Assistant fails. Measured on a
+# GEN24: it then sets StorCtl_Mod to 0 itself, so the next cycle sees an expired command.
+LEASE_S = 300
+# Unchanged limits are written again after this time. A failed renewal is repeated in every cycle, which
+# leaves several attempts within the lease.
+RENEW_S = 240
 
 
 def signed(value):
@@ -31,6 +38,8 @@ def measurement_scale(factor):
 
 class FroniusModbus(BatteryDriver):
     measurement_keys = BatteryDriver.measurement_keys + ("solar", "grid", "house_total", "inverter_ac")
+    # Fronius does not say how these values are stored; the limits expire and have to be renewed.
+    write_durability = WriteDurability(renewed={SETTINGS[offset]: RENEW_S for offset in (3, 10, 13)})
     info = PluginInfo("fronius_modbus", "Fronius GEN24 direct Modbus TCP", "battery")
     configuration = (
         PluginField("host", "Modbus host / IP", "text"),
@@ -77,6 +86,8 @@ class FroniusModbus(BatteryDriver):
         self.mppt = None
         self.inverter_model = None
         self.original_grid = None
+        # Monotonic time of the last confirmed write of all limits, None: write the next command.
+        self.renewed_at = None
         self.discovered = False
         self.site = None
         from ._transport.fronius_site import FroniusSite, capacity
@@ -391,13 +402,23 @@ class FroniusModbus(BatteryDriver):
             charge = -discharge
         if self.original_grid is None:
             self.original_grid = data[15]
-        # Refresh on every command, including unchanged setpoints. The inverter
-        # must drop external power limits if HA stops renewing this 300s lease.
-        self._write(13, [300])
-        self._write(15, [int(command.mode == "grid_charge")])
+        rates, grid = [discharge & 0xFFFF, charge & 0xFFFF], int(command.mode == "grid_charge")
+        # ``data`` was read just now: a difference is a new command, or the inverter lost the last one.
+        # The time limit may read back as written or as the time left. 0 would keep the limits forever.
+        unchanged = (data[3] == 3 and data[10:12] == rates and 0 < data[13] <= LEASE_S
+                     and data[15] == grid)
+        if unchanged and self.renewed_at is not None and monotonic() - self.renewed_at < RENEW_S:
+            return
+        self.renewed_at = None
+        # The inverter must drop external power limits if HA stops renewing this lease.
+        self._write(13, [LEASE_S])
+        if data[15] != grid:
+            # Not part of the lease: it stays until it is written again.
+            self._write(15, [grid])
         # Both signed rates in one FC16 prevent an invalid intermediate window.
-        self._write(10, [discharge & 0xFFFF, charge & 0xFFFF])
+        self._write(10, rates)
         self._write(3, [3])
+        self.renewed_at = monotonic()
 
     def _release(self, states):
         if self.site:
@@ -405,6 +426,7 @@ class FroniusModbus(BatteryDriver):
         return self._release_single(states)
 
     def _release_single(self, states):
+        self.renewed_at = None
         data = self._storage()
         if data[3] != 0:
             self._write(3, [0])

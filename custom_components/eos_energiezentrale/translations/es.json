@@ -362,12 +362,26 @@
       },
       "storage_address": {
         "title": "Batería: dirección",
-        "description": "¿Dónde está la batería en tu red doméstica? Si la búsqueda ha encontrado un equipo adecuado, la dirección ya está rellenada. Después EOS pregunta al equipo su capacidad y su potencia.\n\nSi el campo está vacío y no hay ningún otro aviso, no se ha encontrado nada. Lo más habitual es que «Modbus TCP» siga desactivado en el equipo.",
+        "description": "¿Dónde está la batería en tu red doméstica? Si se ha encontrado un equipo adecuado, la dirección ya está rellenada; si no, escríbela aquí. Después EOS pregunta al equipo su capacidad y su potencia.\n\nSi no se encuentra el equipo o no responde, lo más habitual es que «Modbus TCP» siga desactivado en él.",
         "data": {
           "host": "Dirección del equipo en tu red doméstica"
         },
         "data_description": {
           "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante."
+        },
+        "sections": {
+          "advanced": {
+            "name": "Avanzado",
+            "description": "Cámbialo solo si tu equipo usa otros valores. El valor por defecto suele servir.",
+            "data": {
+              "port": "Puerto",
+              "unit_id": "Dirección Modbus"
+            },
+            "data_description": {
+              "port": "Ya está puesto el puerto habitual del fabricante. Cámbialo solo si el equipo usa otro.",
+              "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor."
+            }
+          }
         }
       },
       "storage_basics": {
@@ -473,8 +487,8 @@
         "data_description": {
           "grid_source": "Actívalo solo si este equipo lee el contador de la acometida.",
           "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante.",
-          "port": "Normalmente 502 para Modbus TCP. Cámbialo solo si el equipo usa otro.",
-          "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
+          "port": "Ya está puesto el puerto habitual del fabricante. Cámbialo solo si el equipo usa otro.",
+          "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor.",
           "grid_meter_enabled": "Activado si el contador de red está conectado al equipo y no hay sensor de red propio.",
           "grid_meter_invert": "Actívalo solo si consumo e inyección aparecen al revés.",
           "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter.",
@@ -678,7 +692,7 @@
               "minimum_soc": "La batería no se descarga por debajo.",
               "mode": "Lista de selección de Home Assistant con la que se ajusta el modo de la batería. Vacío = EOS solo muestra la batería.",
               "phases": "Conectada en monofásico o trifásico.",
-              "port": "Normalmente 502 para Modbus TCP. Cámbialo solo si el equipo usa otro.",
+              "port": "Ya está puesto el puerto habitual del fabricante. Cámbialo solo si el equipo usa otro.",
               "pv_limit": "Regulador de Home Assistant (número) que limita la carga desde la instalación solar.",
               "read_consumption": "Lee el consumo total en la salida de la instalación.",
               "release_charge_current": "Necesaria con control; -1 = sin límite.",
@@ -690,7 +704,7 @@
               "soc": "Medición de Home Assistant que indica lo llena que está la batería.",
               "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
               "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
-              "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
+              "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor.",
               "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
               "charge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora (10 kWh → 5 kW).",
               "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora.",
@@ -876,7 +890,7 @@
           "minimum_soc": "La batería no se descarga por debajo.",
           "mode": "Lista de selección de Home Assistant con la que se ajusta el modo de la batería. Vacío = EOS solo muestra la batería.",
           "phases": "Conectada en monofásico o trifásico.",
-          "port": "Normalmente 502 para Modbus TCP. Cámbialo solo si el equipo usa otro.",
+          "port": "Ya está puesto el puerto habitual del fabricante. Cámbialo solo si el equipo usa otro.",
           "pv_limit": "Regulador de Home Assistant (número) que limita la carga desde la instalación solar.",
           "read_consumption": "Lee el consumo total en la salida de la instalación.",
           "release_charge_current": "Necesaria con control; -1 = sin límite.",
@@ -888,7 +902,7 @@
           "soc": "Medición de Home Assistant que indica lo llena que está la batería.",
           "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
           "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
-          "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
+          "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor.",
           "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
           "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
           "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
@@ -1043,7 +1057,7 @@
               "minimum_soc": "La batería no se descarga por debajo.",
               "mode": "Lista de selección de Home Assistant con la que se ajusta el modo de la batería. Vacío = EOS solo muestra la batería.",
               "phases": "Conectada en monofásico o trifásico.",
-              "port": "Normalmente 502 para Modbus TCP. Cámbialo solo si el equipo usa otro.",
+              "port": "Ya está puesto el puerto habitual del fabricante. Cámbialo solo si el equipo usa otro.",
               "pv_limit": "Regulador de Home Assistant (número) que limita la carga desde la instalación solar.",
               "read_consumption": "Lee el consumo total en la salida de la instalación.",
               "release_charge_current": "Necesaria con control; -1 = sin límite.",
@@ -1055,7 +1069,7 @@
               "soc": "Medición de Home Assistant que indica lo llena que está la batería.",
               "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
               "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
-              "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
+              "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor.",
               "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
               "charge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora (10 kWh → 5 kW).",
               "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora.",
@@ -1208,7 +1222,7 @@
           "minimum_soc": "La batería no se descarga por debajo.",
           "mode": "Lista de selección de Home Assistant con la que se ajusta el modo de la batería. Vacío = EOS solo muestra la batería.",
           "phases": "Conectada en monofásico o trifásico.",
-          "port": "Normalmente 502 para Modbus TCP. Cámbialo solo si el equipo usa otro.",
+          "port": "Ya está puesto el puerto habitual del fabricante. Cámbialo solo si el equipo usa otro.",
           "pv_limit": "Regulador de Home Assistant (número) que limita la carga desde la instalación solar.",
           "read_consumption": "Lee el consumo total en la salida de la instalación.",
           "release_charge_current": "Necesaria con control; -1 = sin límite.",
@@ -1220,7 +1234,7 @@
           "soc": "Medición de Home Assistant que indica lo llena que está la batería.",
           "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
           "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
-          "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
+          "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor.",
           "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
           "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
           "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
@@ -1375,7 +1389,7 @@
               "minimum_soc": "La batería no se descarga por debajo.",
               "mode": "Lista de selección de Home Assistant con la que se ajusta el modo de la batería. Vacío = EOS solo muestra la batería.",
               "phases": "Conectada en monofásico o trifásico.",
-              "port": "Normalmente 502 para Modbus TCP. Cámbialo solo si el equipo usa otro.",
+              "port": "Ya está puesto el puerto habitual del fabricante. Cámbialo solo si el equipo usa otro.",
               "pv_limit": "Regulador de Home Assistant (número) que limita la carga desde la instalación solar.",
               "read_consumption": "Lee el consumo total en la salida de la instalación.",
               "release_charge_current": "Necesaria con control; -1 = sin límite.",
@@ -1387,7 +1401,7 @@
               "soc": "Medición de Home Assistant que indica lo llena que está la batería.",
               "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
               "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
-              "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
+              "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor.",
               "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
               "charge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora (10 kWh → 5 kW).",
               "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora.",
@@ -1540,7 +1554,7 @@
           "minimum_soc": "La batería no se descarga por debajo.",
           "mode": "Lista de selección de Home Assistant con la que se ajusta el modo de la batería. Vacío = EOS solo muestra la batería.",
           "phases": "Conectada en monofásico o trifásico.",
-          "port": "Normalmente 502 para Modbus TCP. Cámbialo solo si el equipo usa otro.",
+          "port": "Ya está puesto el puerto habitual del fabricante. Cámbialo solo si el equipo usa otro.",
           "pv_limit": "Regulador de Home Assistant (número) que limita la carga desde la instalación solar.",
           "read_consumption": "Lee el consumo total en la salida de la instalación.",
           "release_charge_current": "Necesaria con control; -1 = sin límite.",
@@ -1552,7 +1566,7 @@
           "soc": "Medición de Home Assistant que indica lo llena que está la batería.",
           "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
           "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
-          "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
+          "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor.",
           "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
           "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
           "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
@@ -1707,7 +1721,7 @@
               "minimum_soc": "La batería no se descarga por debajo.",
               "mode": "Lista de selección de Home Assistant con la que se ajusta el modo de la batería. Vacío = EOS solo muestra la batería.",
               "phases": "Conectada en monofásico o trifásico.",
-              "port": "Normalmente 502 para Modbus TCP. Cámbialo solo si el equipo usa otro.",
+              "port": "Ya está puesto el puerto habitual del fabricante. Cámbialo solo si el equipo usa otro.",
               "pv_limit": "Regulador de Home Assistant (número) que limita la carga desde la instalación solar.",
               "read_consumption": "Lee el consumo total en la salida de la instalación.",
               "release_charge_current": "Necesaria con control; -1 = sin límite.",
@@ -1719,7 +1733,7 @@
               "soc": "Medición de Home Assistant que indica lo llena que está la batería.",
               "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
               "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
-              "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
+              "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor.",
               "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
               "charge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora (10 kWh → 5 kW).",
               "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora.",
@@ -1872,7 +1886,7 @@
           "minimum_soc": "La batería no se descarga por debajo.",
           "mode": "Lista de selección de Home Assistant con la que se ajusta el modo de la batería. Vacío = EOS solo muestra la batería.",
           "phases": "Conectada en monofásico o trifásico.",
-          "port": "Normalmente 502 para Modbus TCP. Cámbialo solo si el equipo usa otro.",
+          "port": "Ya está puesto el puerto habitual del fabricante. Cámbialo solo si el equipo usa otro.",
           "pv_limit": "Regulador de Home Assistant (número) que limita la carga desde la instalación solar.",
           "read_consumption": "Lee el consumo total en la salida de la instalación.",
           "release_charge_current": "Necesaria con control; -1 = sin límite.",
@@ -1884,7 +1898,7 @@
           "soc": "Medición de Home Assistant que indica lo llena que está la batería.",
           "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
           "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
-          "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
+          "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor.",
           "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
           "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
           "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
@@ -2039,7 +2053,7 @@
               "minimum_soc": "La batería no se descarga por debajo.",
               "mode": "Lista de selección de Home Assistant con la que se ajusta el modo de la batería. Vacío = EOS solo muestra la batería.",
               "phases": "Conectada en monofásico o trifásico.",
-              "port": "Normalmente 502 para Modbus TCP. Cámbialo solo si el equipo usa otro.",
+              "port": "Ya está puesto el puerto habitual del fabricante. Cámbialo solo si el equipo usa otro.",
               "pv_limit": "Regulador de Home Assistant (número) que limita la carga desde la instalación solar.",
               "read_consumption": "Lee el consumo total en la salida de la instalación.",
               "release_charge_current": "Necesaria con control; -1 = sin límite.",
@@ -2051,7 +2065,7 @@
               "soc": "Medición de Home Assistant que indica lo llena que está la batería.",
               "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
               "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
-              "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
+              "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor.",
               "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
               "charge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora (10 kWh → 5 kW).",
               "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora.",
@@ -2204,7 +2218,7 @@
           "minimum_soc": "La batería no se descarga por debajo.",
           "mode": "Lista de selección de Home Assistant con la que se ajusta el modo de la batería. Vacío = EOS solo muestra la batería.",
           "phases": "Conectada en monofásico o trifásico.",
-          "port": "Normalmente 502 para Modbus TCP. Cámbialo solo si el equipo usa otro.",
+          "port": "Ya está puesto el puerto habitual del fabricante. Cámbialo solo si el equipo usa otro.",
           "pv_limit": "Regulador de Home Assistant (número) que limita la carga desde la instalación solar.",
           "read_consumption": "Lee el consumo total en la salida de la instalación.",
           "release_charge_current": "Necesaria con control; -1 = sin límite.",
@@ -2216,7 +2230,7 @@
           "soc": "Medición de Home Assistant que indica lo llena que está la batería.",
           "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
           "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
-          "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
+          "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor.",
           "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
           "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
           "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
@@ -2371,7 +2385,7 @@
               "minimum_soc": "La batería no se descarga por debajo.",
               "mode": "Lista de selección de Home Assistant con la que se ajusta el modo de la batería. Vacío = EOS solo muestra la batería.",
               "phases": "Conectada en monofásico o trifásico.",
-              "port": "Normalmente 502 para Modbus TCP. Cámbialo solo si el equipo usa otro.",
+              "port": "Ya está puesto el puerto habitual del fabricante. Cámbialo solo si el equipo usa otro.",
               "pv_limit": "Regulador de Home Assistant (número) que limita la carga desde la instalación solar.",
               "read_consumption": "Lee el consumo total en la salida de la instalación.",
               "release_charge_current": "Necesaria con control; -1 = sin límite.",
@@ -2383,7 +2397,7 @@
               "soc": "Medición de Home Assistant que indica lo llena que está la batería.",
               "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
               "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
-              "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
+              "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor.",
               "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
               "charge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora (10 kWh → 5 kW).",
               "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora.",
@@ -2417,7 +2431,7 @@
       },
       "storage_mode_map": {
         "title": "Batería: ¿qué significa cada cosa?",
-        "description": "Tu batería tiene la selección {entity}. ¿Qué entrada significa qué? Lo que dejes vacío, EOS no lo usa.",
+        "description": "Tu batería tiene la selección {entity}. ¿Qué significa cada entrada? «Normal» y «EOS fija límites» son necesarios; EOS no usa lo demás que dejes vacío.",
         "data": {
           "auto": "Normal (la batería se regula sola)",
           "limits": "EOS fija límites",
@@ -2426,7 +2440,7 @@
           "grid_discharge": "Descargar a la red"
         },
         "data_description": {
-          "auto": "Sin «Normal» y «límites» EOS no puede controlar la batería y solo la muestra."
+          "auto": "«Normal» y «EOS fija límites» son necesarios para el control; ambos pueden ser la misma entrada si los límites también se aplican en funcionamiento normal. Al desconectarse, EOS los pone en el valor más alto de los reguladores."
         }
       },
       "storage_topology": {
@@ -2587,7 +2601,7 @@
           "minimum_soc": "La batería no se descarga por debajo.",
           "mode": "Lista de selección de Home Assistant con la que se ajusta el modo de la batería. Vacío = EOS solo muestra la batería.",
           "phases": "Conectada en monofásico o trifásico.",
-          "port": "Normalmente 502 para Modbus TCP. Cámbialo solo si el equipo usa otro.",
+          "port": "Ya está puesto el puerto habitual del fabricante. Cámbialo solo si el equipo usa otro.",
           "pv_limit": "Regulador de Home Assistant (número) que limita la carga desde la instalación solar.",
           "read_consumption": "Lee el consumo total en la salida de la instalación.",
           "release_charge_current": "Necesaria con control; -1 = sin límite.",
@@ -2599,7 +2613,7 @@
           "soc": "Medición de Home Assistant que indica lo llena que está la batería.",
           "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
           "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
-          "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
+          "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor.",
           "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
           "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
           "export_work_mode": "Opción que se fija cuando EOS descarga a la red a propósito (por ejemplo Selling first). Solo actúa si se permite descargar a la red.",
@@ -2753,7 +2767,7 @@
               "minimum_soc": "La batería no se descarga por debajo.",
               "mode": "Lista de selección de Home Assistant con la que se ajusta el modo de la batería. Vacío = EOS solo muestra la batería.",
               "phases": "Conectada en monofásico o trifásico.",
-              "port": "Normalmente 502 para Modbus TCP. Cámbialo solo si el equipo usa otro.",
+              "port": "Ya está puesto el puerto habitual del fabricante. Cámbialo solo si el equipo usa otro.",
               "pv_limit": "Regulador de Home Assistant (número) que limita la carga desde la instalación solar.",
               "read_consumption": "Lee el consumo total en la salida de la instalación.",
               "release_charge_current": "Necesaria con control; -1 = sin límite.",
@@ -2765,7 +2779,7 @@
               "soc": "Medición de Home Assistant que indica lo llena que está la batería.",
               "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
               "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
-              "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
+              "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor.",
               "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
               "charge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora (10 kWh → 5 kW).",
               "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora.",
@@ -3198,6 +3212,8 @@
       "reason_inverter": "Un equipo no tiene inversor en EOS.",
       "reason_weather": "Falta la previsión meteorológica.",
       "reason_load": "Falta la previsión de consumo. Indica el consumo anual.",
+      "reason_planning": "Los tiempos de planificación de EOS no encajan. Acorta en EOS el horizonte de planificación (horizon_hours) o su prolongación (tail_horizon_hours).",
+      "reason_fields": "Ajustes afectados: {fields}",
       "advanced_invalid": "Un valor en «Avanzado» no encaja. Revísalo allí; los campos vacíos y los valores predefinidos funcionan.",
       "enter_number": "Introduce un número.",
       "enter_text": "Introduce de 1 a 200 caracteres.",
@@ -3247,7 +3263,10 @@
       "wallbox_shared": "Este cargador ya está asignado a «{other}». Cada cargador pertenece a un solo coche eléctrico. Cambia los campos o elige abajo cómo continuar.",
       "wallbox_shared_advanced": "Un valor en «Avanzado» ya pertenece al cargador de «{other}». Cada cargador pertenece a un solo coche eléctrico. Cámbialo allí o elige abajo cómo continuar.",
       "phases_or_no_switching": "Sin una entidad de fases, desactiva «Usar conmutación de fases». La wallbox carga entonces con tres fases, o con una para un vehículo monofásico.",
-      "reason_vehicle_values_missing": "En EOS faltan valores del vehículo (tamaño de la batería, potencia o pasos de carga)."
+      "reason_vehicle_values_missing": "En EOS faltan valores del vehículo (tamaño de la batería, potencia o pasos de carga).",
+      "limit_unit_missing": "Esta entidad no tiene la unidad W o kW. Indica la unidad (unit_of_measurement) en la entidad o el ayudante de Home Assistant.",
+      "limit_range_unsuitable": "Esta entidad no sirve como límite: su valor mínimo puede ser de 100 W como máximo y el valor máximo debe ser mayor.",
+      "mode_needed": "Sin esta entrada EOS no puede controlar la batería. Si tu batería solo tiene una opción para ello, elige la misma para «Normal» y «EOS fija límites». Si EOS no debe controlarla, elige «Solo mostrar» en el control."
     },
     "abort": {
       "already_configured": "Ya configurado",
@@ -3704,6 +3723,8 @@
       "reason_inverter": "Un equipo no tiene inversor en EOS.",
       "reason_weather": "Falta la previsión meteorológica.",
       "reason_load": "Falta la previsión de consumo. Indica el consumo anual.",
+      "reason_planning": "Los tiempos de planificación de EOS no encajan. Acorta en EOS el horizonte de planificación (horizon_hours) o su prolongación (tail_horizon_hours).",
+      "reason_fields": "Ajustes afectados: {fields}",
       "tibber_token_invalid": "Esto no parece un token de Tibber. Cópialo sin espacios.",
       "tibber_token_missing": "Introduce tu token de Tibber.",
       "tibber_home_invalid": "El ID del hogar solo tiene letras, cifras y guiones.",
@@ -4400,7 +4421,8 @@
         "victron_gx": "Victron – mediante la integración «Victron GX»",
         "victron_ha": "Victron – mediante la integración «Victron MQTT» (HACS)",
         "victron_modbus": "Victron – directamente en el equipo GX (Modbus)",
-        "solaredge_ha": "SolarEdge – mediante la integración «SolarEdge Modbus» de Home Assistant"
+        "solaredge_ha": "SolarEdge – mediante la integración «SolarEdge Modbus» de Home Assistant",
+        "sungrow_modbus": "Inversor híbrido Sungrow (Modbus)"
       }
     },
     "plugin_choice_inverter": {
@@ -4600,7 +4622,9 @@
         "no_devices": "Sin dispositivos configurados: EOS planifica la electricidad de tu casa.",
         "price_forecast": "Sobre la previsión de precios: en un EOS recién configurado primero descarga datos meteorológicos y aprende. Puede tardar más de media hora. Hasta entonces EOS usa la extrapolación habitual de los precios. No tienes que hacer nada.",
         "unplanned_kept": "{name}: aún no está en el plan actual de EOS",
-        "appliance_kept": "{name}: arranca según el plan cuando indiques su identificador del plan en el aparato"
+        "appliance_kept": "{name}: arranca según el plan cuando indiques su identificador del plan en el aparato",
+        "planning_limited": "EOS tenía tiempos de planificación fuera del rango permitido. La configuración los ha cambiado allí: {changes}.",
+        "planning_change": "{name} de {before} a {after}"
       }
     },
     "storage_maker": {
@@ -4611,7 +4635,8 @@
         "sma": "SMA",
         "victron": "Victron",
         "other": "Otro fabricante (a través de Home Assistant)",
-        "solaredge": "SolarEdge"
+        "solaredge": "SolarEdge",
+        "sungrow": "Sungrow"
       }
     },
     "storage_control": {
@@ -4731,12 +4756,26 @@
         },
         "address": {
           "title": "Batería: dirección",
-          "description": "¿Dónde está la batería en tu red doméstica? Si la búsqueda ha encontrado un equipo adecuado, la dirección ya está rellenada. Después EOS pregunta al equipo su capacidad y su potencia.\n\nSi el campo está vacío y no hay ningún otro aviso, no se ha encontrado nada. Lo más habitual es que «Modbus TCP» siga desactivado en el equipo.",
+          "description": "¿Dónde está la batería en tu red doméstica? Si se ha encontrado un equipo adecuado, la dirección ya está rellenada; si no, escríbela aquí. Después EOS pregunta al equipo su capacidad y su potencia.\n\nSi no se encuentra el equipo o no responde, lo más habitual es que «Modbus TCP» siga desactivado en él.",
           "data": {
             "host": "Dirección del equipo en tu red doméstica"
           },
           "data_description": {
             "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante."
+          },
+          "sections": {
+            "advanced": {
+              "name": "Avanzado",
+              "description": "Cámbialo solo si tu equipo usa otros valores. El valor por defecto suele servir.",
+              "data": {
+                "port": "Puerto",
+                "unit_id": "Dirección Modbus"
+              },
+              "data_description": {
+                "port": "Ya está puesto el puerto habitual del fabricante. Cámbialo solo si el equipo usa otro.",
+                "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor."
+              }
+            }
           }
         },
         "reconfigure": {
@@ -4851,8 +4890,8 @@
           "data_description": {
             "grid_source": "Actívalo solo si este equipo lee el contador de la acometida.",
             "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante.",
-            "port": "Normalmente 502 para Modbus TCP. Cámbialo solo si el equipo usa otro.",
-            "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
+            "port": "Ya está puesto el puerto habitual del fabricante. Cámbialo solo si el equipo usa otro.",
+            "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor.",
             "grid_meter_enabled": "Activado si el contador de red está conectado al equipo y no hay sensor de red propio.",
             "grid_meter_invert": "Actívalo solo si consumo e inyección aparecen al revés.",
             "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter.",
@@ -5056,7 +5095,7 @@
                 "minimum_soc": "La batería no se descarga por debajo.",
                 "mode": "Lista de selección de Home Assistant con la que se ajusta el modo de la batería. Vacío = EOS solo muestra la batería.",
                 "phases": "Conectada en monofásico o trifásico.",
-                "port": "Normalmente 502 para Modbus TCP. Cámbialo solo si el equipo usa otro.",
+                "port": "Ya está puesto el puerto habitual del fabricante. Cámbialo solo si el equipo usa otro.",
                 "pv_limit": "Regulador de Home Assistant (número) que limita la carga desde la instalación solar.",
                 "read_consumption": "Lee el consumo total en la salida de la instalación.",
                 "release_charge_current": "Necesaria con control; -1 = sin límite.",
@@ -5068,7 +5107,7 @@
                 "soc": "Medición de Home Assistant que indica lo llena que está la batería.",
                 "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
                 "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
-                "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
+                "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor.",
                 "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
                 "charge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora (10 kWh → 5 kW).",
                 "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora.",
@@ -5254,7 +5293,7 @@
             "minimum_soc": "La batería no se descarga por debajo.",
             "mode": "Lista de selección de Home Assistant con la que se ajusta el modo de la batería. Vacío = EOS solo muestra la batería.",
             "phases": "Conectada en monofásico o trifásico.",
-            "port": "Normalmente 502 para Modbus TCP. Cámbialo solo si el equipo usa otro.",
+            "port": "Ya está puesto el puerto habitual del fabricante. Cámbialo solo si el equipo usa otro.",
             "pv_limit": "Regulador de Home Assistant (número) que limita la carga desde la instalación solar.",
             "read_consumption": "Lee el consumo total en la salida de la instalación.",
             "release_charge_current": "Necesaria con control; -1 = sin límite.",
@@ -5266,7 +5305,7 @@
             "soc": "Medición de Home Assistant que indica lo llena que está la batería.",
             "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
             "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
-            "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
+            "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor.",
             "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
             "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
             "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
@@ -5421,7 +5460,7 @@
                 "minimum_soc": "La batería no se descarga por debajo.",
                 "mode": "Lista de selección de Home Assistant con la que se ajusta el modo de la batería. Vacío = EOS solo muestra la batería.",
                 "phases": "Conectada en monofásico o trifásico.",
-                "port": "Normalmente 502 para Modbus TCP. Cámbialo solo si el equipo usa otro.",
+                "port": "Ya está puesto el puerto habitual del fabricante. Cámbialo solo si el equipo usa otro.",
                 "pv_limit": "Regulador de Home Assistant (número) que limita la carga desde la instalación solar.",
                 "read_consumption": "Lee el consumo total en la salida de la instalación.",
                 "release_charge_current": "Necesaria con control; -1 = sin límite.",
@@ -5433,7 +5472,7 @@
                 "soc": "Medición de Home Assistant que indica lo llena que está la batería.",
                 "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
                 "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
-                "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
+                "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor.",
                 "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
                 "charge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora (10 kWh → 5 kW).",
                 "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora.",
@@ -5586,7 +5625,7 @@
             "minimum_soc": "La batería no se descarga por debajo.",
             "mode": "Lista de selección de Home Assistant con la que se ajusta el modo de la batería. Vacío = EOS solo muestra la batería.",
             "phases": "Conectada en monofásico o trifásico.",
-            "port": "Normalmente 502 para Modbus TCP. Cámbialo solo si el equipo usa otro.",
+            "port": "Ya está puesto el puerto habitual del fabricante. Cámbialo solo si el equipo usa otro.",
             "pv_limit": "Regulador de Home Assistant (número) que limita la carga desde la instalación solar.",
             "read_consumption": "Lee el consumo total en la salida de la instalación.",
             "release_charge_current": "Necesaria con control; -1 = sin límite.",
@@ -5598,7 +5637,7 @@
             "soc": "Medición de Home Assistant que indica lo llena que está la batería.",
             "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
             "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
-            "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
+            "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor.",
             "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
             "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
             "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
@@ -5753,7 +5792,7 @@
                 "minimum_soc": "La batería no se descarga por debajo.",
                 "mode": "Lista de selección de Home Assistant con la que se ajusta el modo de la batería. Vacío = EOS solo muestra la batería.",
                 "phases": "Conectada en monofásico o trifásico.",
-                "port": "Normalmente 502 para Modbus TCP. Cámbialo solo si el equipo usa otro.",
+                "port": "Ya está puesto el puerto habitual del fabricante. Cámbialo solo si el equipo usa otro.",
                 "pv_limit": "Regulador de Home Assistant (número) que limita la carga desde la instalación solar.",
                 "read_consumption": "Lee el consumo total en la salida de la instalación.",
                 "release_charge_current": "Necesaria con control; -1 = sin límite.",
@@ -5765,7 +5804,7 @@
                 "soc": "Medición de Home Assistant que indica lo llena que está la batería.",
                 "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
                 "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
-                "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
+                "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor.",
                 "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
                 "charge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora (10 kWh → 5 kW).",
                 "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora.",
@@ -5918,7 +5957,7 @@
             "minimum_soc": "La batería no se descarga por debajo.",
             "mode": "Lista de selección de Home Assistant con la que se ajusta el modo de la batería. Vacío = EOS solo muestra la batería.",
             "phases": "Conectada en monofásico o trifásico.",
-            "port": "Normalmente 502 para Modbus TCP. Cámbialo solo si el equipo usa otro.",
+            "port": "Ya está puesto el puerto habitual del fabricante. Cámbialo solo si el equipo usa otro.",
             "pv_limit": "Regulador de Home Assistant (número) que limita la carga desde la instalación solar.",
             "read_consumption": "Lee el consumo total en la salida de la instalación.",
             "release_charge_current": "Necesaria con control; -1 = sin límite.",
@@ -5930,7 +5969,7 @@
             "soc": "Medición de Home Assistant que indica lo llena que está la batería.",
             "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
             "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
-            "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
+            "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor.",
             "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
             "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
             "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
@@ -6085,7 +6124,7 @@
                 "minimum_soc": "La batería no se descarga por debajo.",
                 "mode": "Lista de selección de Home Assistant con la que se ajusta el modo de la batería. Vacío = EOS solo muestra la batería.",
                 "phases": "Conectada en monofásico o trifásico.",
-                "port": "Normalmente 502 para Modbus TCP. Cámbialo solo si el equipo usa otro.",
+                "port": "Ya está puesto el puerto habitual del fabricante. Cámbialo solo si el equipo usa otro.",
                 "pv_limit": "Regulador de Home Assistant (número) que limita la carga desde la instalación solar.",
                 "read_consumption": "Lee el consumo total en la salida de la instalación.",
                 "release_charge_current": "Necesaria con control; -1 = sin límite.",
@@ -6097,7 +6136,7 @@
                 "soc": "Medición de Home Assistant que indica lo llena que está la batería.",
                 "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
                 "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
-                "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
+                "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor.",
                 "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
                 "charge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora (10 kWh → 5 kW).",
                 "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora.",
@@ -6250,7 +6289,7 @@
             "minimum_soc": "La batería no se descarga por debajo.",
             "mode": "Lista de selección de Home Assistant con la que se ajusta el modo de la batería. Vacío = EOS solo muestra la batería.",
             "phases": "Conectada en monofásico o trifásico.",
-            "port": "Normalmente 502 para Modbus TCP. Cámbialo solo si el equipo usa otro.",
+            "port": "Ya está puesto el puerto habitual del fabricante. Cámbialo solo si el equipo usa otro.",
             "pv_limit": "Regulador de Home Assistant (número) que limita la carga desde la instalación solar.",
             "read_consumption": "Lee el consumo total en la salida de la instalación.",
             "release_charge_current": "Necesaria con control; -1 = sin límite.",
@@ -6262,7 +6301,7 @@
             "soc": "Medición de Home Assistant que indica lo llena que está la batería.",
             "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
             "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
-            "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
+            "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor.",
             "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
             "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
             "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
@@ -6417,7 +6456,7 @@
                 "minimum_soc": "La batería no se descarga por debajo.",
                 "mode": "Lista de selección de Home Assistant con la que se ajusta el modo de la batería. Vacío = EOS solo muestra la batería.",
                 "phases": "Conectada en monofásico o trifásico.",
-                "port": "Normalmente 502 para Modbus TCP. Cámbialo solo si el equipo usa otro.",
+                "port": "Ya está puesto el puerto habitual del fabricante. Cámbialo solo si el equipo usa otro.",
                 "pv_limit": "Regulador de Home Assistant (número) que limita la carga desde la instalación solar.",
                 "read_consumption": "Lee el consumo total en la salida de la instalación.",
                 "release_charge_current": "Necesaria con control; -1 = sin límite.",
@@ -6429,7 +6468,7 @@
                 "soc": "Medición de Home Assistant que indica lo llena que está la batería.",
                 "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
                 "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
-                "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
+                "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor.",
                 "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
                 "charge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora (10 kWh → 5 kW).",
                 "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora.",
@@ -6582,7 +6621,7 @@
             "minimum_soc": "La batería no se descarga por debajo.",
             "mode": "Lista de selección de Home Assistant con la que se ajusta el modo de la batería. Vacío = EOS solo muestra la batería.",
             "phases": "Conectada en monofásico o trifásico.",
-            "port": "Normalmente 502 para Modbus TCP. Cámbialo solo si el equipo usa otro.",
+            "port": "Ya está puesto el puerto habitual del fabricante. Cámbialo solo si el equipo usa otro.",
             "pv_limit": "Regulador de Home Assistant (número) que limita la carga desde la instalación solar.",
             "read_consumption": "Lee el consumo total en la salida de la instalación.",
             "release_charge_current": "Necesaria con control; -1 = sin límite.",
@@ -6594,7 +6633,7 @@
             "soc": "Medición de Home Assistant que indica lo llena que está la batería.",
             "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
             "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
-            "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
+            "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor.",
             "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
             "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
             "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
@@ -6749,7 +6788,7 @@
                 "minimum_soc": "La batería no se descarga por debajo.",
                 "mode": "Lista de selección de Home Assistant con la que se ajusta el modo de la batería. Vacío = EOS solo muestra la batería.",
                 "phases": "Conectada en monofásico o trifásico.",
-                "port": "Normalmente 502 para Modbus TCP. Cámbialo solo si el equipo usa otro.",
+                "port": "Ya está puesto el puerto habitual del fabricante. Cámbialo solo si el equipo usa otro.",
                 "pv_limit": "Regulador de Home Assistant (número) que limita la carga desde la instalación solar.",
                 "read_consumption": "Lee el consumo total en la salida de la instalación.",
                 "release_charge_current": "Necesaria con control; -1 = sin límite.",
@@ -6761,7 +6800,7 @@
                 "soc": "Medición de Home Assistant que indica lo llena que está la batería.",
                 "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
                 "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
-                "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
+                "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor.",
                 "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
                 "charge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora (10 kWh → 5 kW).",
                 "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora.",
@@ -6795,7 +6834,7 @@
         },
         "mode_map": {
           "title": "Batería: ¿qué significa cada cosa?",
-          "description": "Tu batería tiene la selección {entity}. ¿Qué entrada significa qué? Lo que dejes vacío, EOS no lo usa.",
+          "description": "Tu batería tiene la selección {entity}. ¿Qué significa cada entrada? «Normal» y «EOS fija límites» son necesarios; EOS no usa lo demás que dejes vacío.",
           "data": {
             "auto": "Normal (la batería se regula sola)",
             "limits": "EOS fija límites",
@@ -6804,7 +6843,7 @@
             "grid_discharge": "Descargar a la red"
           },
           "data_description": {
-            "auto": "Sin «Normal» y «límites» EOS no puede controlar la batería y solo la muestra."
+            "auto": "«Normal» y «EOS fija límites» son necesarios para el control; ambos pueden ser la misma entrada si los límites también se aplican en funcionamiento normal. Al desconectarse, EOS los pone en el valor más alto de los reguladores."
           }
         },
         "topology": {
@@ -6965,7 +7004,7 @@
             "minimum_soc": "La batería no se descarga por debajo.",
             "mode": "Lista de selección de Home Assistant con la que se ajusta el modo de la batería. Vacío = EOS solo muestra la batería.",
             "phases": "Conectada en monofásico o trifásico.",
-            "port": "Normalmente 502 para Modbus TCP. Cámbialo solo si el equipo usa otro.",
+            "port": "Ya está puesto el puerto habitual del fabricante. Cámbialo solo si el equipo usa otro.",
             "pv_limit": "Regulador de Home Assistant (número) que limita la carga desde la instalación solar.",
             "read_consumption": "Lee el consumo total en la salida de la instalación.",
             "release_charge_current": "Necesaria con control; -1 = sin límite.",
@@ -6977,7 +7016,7 @@
             "soc": "Medición de Home Assistant que indica lo llena que está la batería.",
             "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
             "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
-            "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
+            "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor.",
             "battery_nominal_voltage": "Convierte vatios en amperios mientras no haya una tensión de la batería medida recientemente. Normalmente 48.",
             "charge_target": "Hasta este valor se carga la batería desde la red en la franja activa: voltios o porcentaje, según lo elegido arriba. Vacío = 55,2 V o 100 %.",
             "export_work_mode": "Opción que se fija cuando EOS descarga a la red a propósito (por ejemplo Selling first). Solo actúa si se permite descargar a la red.",
@@ -7131,7 +7170,7 @@
                 "minimum_soc": "La batería no se descarga por debajo.",
                 "mode": "Lista de selección de Home Assistant con la que se ajusta el modo de la batería. Vacío = EOS solo muestra la batería.",
                 "phases": "Conectada en monofásico o trifásico.",
-                "port": "Normalmente 502 para Modbus TCP. Cámbialo solo si el equipo usa otro.",
+                "port": "Ya está puesto el puerto habitual del fabricante. Cámbialo solo si el equipo usa otro.",
                 "pv_limit": "Regulador de Home Assistant (número) que limita la carga desde la instalación solar.",
                 "read_consumption": "Lee el consumo total en la salida de la instalación.",
                 "release_charge_current": "Necesaria con control; -1 = sin límite.",
@@ -7143,7 +7182,7 @@
                 "soc": "Medición de Home Assistant que indica lo llena que está la batería.",
                 "soc_scale": "Porcentaje (0–100) o fracción (0–1), según el sensor.",
                 "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
-                "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
+                "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor.",
                 "battery_power_sign": "Qué significa un valor positivo. Si la medición viene del panel de energía, el signo ya está bien elegido. Si no, comprueba: si la medición muestra un número positivo al cargar, elige «carga».",
                 "charge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora (10 kWh → 5 kW).",
                 "discharge_kw": "Está en la ficha técnica. Déjalo vacío: EOS calcula con la mitad del tamaño por hora.",
@@ -7221,7 +7260,10 @@
         "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y está activado Modbus TCP en el equipo? Si solo está apagado ahora, envía la página otra vez.",
         "address_in_use": "Este equipo ya está configurado. Si de verdad hay dos equipos en esta dirección, envía la página otra vez y dales después puertos o direcciones Modbus distintos.",
         "address_duplicate": "Ya hay otro equipo configurado con esta dirección, este puerto y esta dirección Modbus. Cambia uno de estos datos.",
-        "device_configured": "El equipo encontrado ya está configurado. Lo encuentras en la página de la integración. Para añadir otro, introduce su dirección."
+        "device_configured": "El equipo encontrado ya está configurado. Lo encuentras en la página de la integración. Para añadir otro, introduce su dirección.",
+        "limit_unit_missing": "Esta entidad no tiene la unidad W o kW. Indica la unidad (unit_of_measurement) en la entidad o el ayudante de Home Assistant.",
+        "limit_range_unsuitable": "Esta entidad no sirve como límite: su valor mínimo puede ser de 100 W como máximo y el valor máximo debe ser mayor.",
+        "mode_needed": "Sin esta entrada EOS no puede controlar la batería. Si tu batería solo tiene una opción para ello, elige la misma para «Normal» y «EOS fija límites». Si EOS no debe controlarla, elige «Solo mostrar» en el control."
       },
       "abort": {
         "invalid_plugin": "Este plugin no existe.",
@@ -7283,8 +7325,8 @@
           "data_description": {
             "grid_source": "Actívalo solo si este equipo lee el contador de la acometida.",
             "host": "Dirección IP o nombre en la red, sin http:// ni puerto.",
-            "port": "Normalmente 502 para Modbus TCP. Cámbialo solo si el equipo usa otro.",
-            "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor.",
+            "port": "Ya está puesto el puerto habitual del fabricante. Cámbialo solo si el equipo usa otro.",
+            "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor.",
             "grid_meter_enabled": "Activado si el contador de red está conectado al equipo y no hay sensor de red propio.",
             "grid_meter_invert": "Actívalo solo si consumo e inyección aparecen al revés.",
             "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter.",
@@ -7320,9 +7362,9 @@
                 "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter.",
                 "host": "Dirección IP o nombre en la red, sin http:// ni puerto.",
                 "inverter_ac": "Una medición de Home Assistant que cambia continuamente (W o kW, positiva al entregar), no la potencia nominal de la placa. Si no tienes ninguna, deja el campo vacío.",
-                "port": "Normalmente 502 para Modbus TCP. Cámbialo solo si el equipo usa otro.",
+                "port": "Ya está puesto el puerto habitual del fabricante. Cámbialo solo si el equipo usa otro.",
                 "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
-                "unit_id": "Normalmente 1. Está en los ajustes Modbus del inversor."
+                "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor."
               }
             }
           }

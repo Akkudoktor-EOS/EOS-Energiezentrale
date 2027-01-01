@@ -142,6 +142,17 @@ def test_the_dc_power_of_a_solaredge_inverter_is_never_taken_for_the_battery():
     assert row.values == {'soc': 'sensor.solaredge_se10k_storage_state_of_charge'} and row.confidence == LOW
 
 
+def test_the_rated_power_of_a_battery_is_never_its_measurement():
+    def storage(*powers):
+        entities = [EntityRecord('sensor.akku_soc', 'akku', 'mqtt', 'battery', '%', 'Akku SoC'),
+                    *(EntityRecord('sensor.akku_' + name.lower().replace(' ', '_'), 'akku', 'mqtt', 'power', 'W', 'Akku ' + name)
+                      for name in powers)]
+        return detect([DeviceRecord('akku', 'Akku', 'Beispiel', 'Speicher', 'one')], entities, registries=PLUGINS)[STORAGE][0].values
+    assert storage('Charge Rated Power', 'Discharge Nominal Power', 'Nennleistung Laden') == {'soc': 'sensor.akku_soc'}
+    # "Generated" holds the letters of "rated".
+    assert storage('Charge Rated Power', 'Generated Charge Power')['charge_power'] == 'sensor.akku_generated_charge_power'
+
+
 # Registries rebuilt after a real installation (names, addresses and serial numbers replaced) ------------------
 
 def victron_modbus_tcp():
@@ -545,6 +556,18 @@ def test_an_sma_storage_is_offered_with_its_plugin_but_not_as_a_sure_match():
     # A PV inverter without battery is no storage.
     pv = [EntityRecord('sensor.sma_grid_power', 'sma', 'sma', 'power', 'W', 'Grid Power')]
     assert detect(devices, pv, registries=PLUGINS)[STORAGE] == []
+
+
+@pytest.mark.parametrize('domain', ['sungrow', 'sungrow_modbus'])
+def test_a_sungrow_storage_is_a_sure_match_only_as_the_battery_of_the_energy_dashboard(domain):
+    # The plugin reads hybrid inverters only, and Modbus TCP may be switched off at the device.
+    devices = [DeviceRecord('sh10', 'SH10RT', 'Sungrow', 'SH10RT')]
+    entities = [EntityRecord('sensor.sh10rt_battery_level', 'sh10', domain, 'battery', '%', 'Battery level')]
+    (storage,) = detect(devices, entities, registries=PLUGINS)[STORAGE]
+    assert (storage.plugin, storage.values) == ('sungrow_modbus', {}) and storage.confidence != HIGH
+    # The battery of the energy dashboard is meant for sure.
+    (storage,) = detect(devices, entities, {'battery_soc': entities[0].entity_id}, registries=PLUGINS)[STORAGE]
+    assert storage.confidence == HIGH
 
 
 def test_a_phone_and_a_wallbox_next_to_a_teslamate_car_stay_what_they_are():

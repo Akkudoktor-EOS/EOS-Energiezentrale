@@ -362,12 +362,26 @@
       },
       "storage_address": {
         "title": "Storage: address",
-        "description": "Where is the storage in your home network? If the search found a matching device, its address is already filled in. EOS then asks the device for its size and power.\n\nAn empty field without a further note means that nothing was found. Usually \"Modbus TCP\" is still switched off at the device.",
+        "description": "Where is the storage in your home network? If a matching device was found, its address is already filled in; otherwise enter it here. EOS then asks the device for its size and power.\n\nIf the device is not found or does not answer, \"Modbus TCP\" is usually still switched off there.",
         "data": {
           "host": "Address of the device in your home network"
         },
         "data_description": {
           "host": "Four numbers with dots (like 192.168.x.x) or the name in the network, without http://. You find it in your router among the connected devices. Modbus devices need \"Modbus TCP\" switched on at the device; your installer or the app of the maker does that."
+        },
+        "sections": {
+          "advanced": {
+            "name": "Advanced",
+            "description": "Only change this if your device uses other values. The default usually fits.",
+            "data": {
+              "port": "Port",
+              "unit_id": "Modbus address"
+            },
+            "data_description": {
+              "port": "The maker's usual port is filled in. Change it only if the device uses another one.",
+              "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter."
+            }
+          }
         }
       },
       "storage_basics": {
@@ -473,8 +487,8 @@
         "data_description": {
           "grid_source": "Only turn on if this device reads the meter at the house connection.",
           "host": "Four numbers with dots (like 192.168.x.x) or the name in the network, without http://. You find it in your router among the connected devices. Modbus devices need \"Modbus TCP\" switched on at the device; your installer or the app of the maker does that.",
-          "port": "Usually 502 for Modbus TCP. Change it only if the device uses another one.",
-          "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
+          "port": "The maker's usual port is filled in. Change it only if the device uses another one.",
+          "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter.",
           "grid_meter_enabled": "On if the grid meter is connected to the device and no grid sensor of your own is set.",
           "grid_meter_invert": "Only turn on if import and export are shown the wrong way round.",
           "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter.",
@@ -678,7 +692,7 @@
               "minimum_soc": "The storage is not discharged below this.",
               "mode": "Selection list from Home Assistant that sets the mode of the battery. Empty = EOS only shows the battery.",
               "phases": "Connected single-phase or three-phase.",
-              "port": "Usually 502 for Modbus TCP. Change it only if the device uses another one.",
+              "port": "The maker's usual port is filled in. Change it only if the device uses another one.",
               "pv_limit": "Control from Home Assistant (a number) that limits charging from the solar system.",
               "read_consumption": "Reads the total consumption at the output of the system.",
               "release_charge_current": "Needed with control; -1 = unlimited.",
@@ -690,7 +704,7 @@
               "soc": "Measurement from Home Assistant that shows how full the battery is.",
               "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
               "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
-              "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
+              "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter.",
               "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
               "charge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour (10 kWh → 5 kW).",
               "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour.",
@@ -876,7 +890,7 @@
           "minimum_soc": "The storage is not discharged below this.",
           "mode": "Selection list from Home Assistant that sets the mode of the battery. Empty = EOS only shows the battery.",
           "phases": "Connected single-phase or three-phase.",
-          "port": "Usually 502 for Modbus TCP. Change it only if the device uses another one.",
+          "port": "The maker's usual port is filled in. Change it only if the device uses another one.",
           "pv_limit": "Control from Home Assistant (a number) that limits charging from the solar system.",
           "read_consumption": "Reads the total consumption at the output of the system.",
           "release_charge_current": "Needed with control; -1 = unlimited.",
@@ -888,7 +902,7 @@
           "soc": "Measurement from Home Assistant that shows how full the battery is.",
           "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
           "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
-          "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
+          "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter.",
           "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
           "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
           "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
@@ -1043,7 +1057,7 @@
               "minimum_soc": "The storage is not discharged below this.",
               "mode": "Selection list from Home Assistant that sets the mode of the battery. Empty = EOS only shows the battery.",
               "phases": "Connected single-phase or three-phase.",
-              "port": "Usually 502 for Modbus TCP. Change it only if the device uses another one.",
+              "port": "The maker's usual port is filled in. Change it only if the device uses another one.",
               "pv_limit": "Control from Home Assistant (a number) that limits charging from the solar system.",
               "read_consumption": "Reads the total consumption at the output of the system.",
               "release_charge_current": "Needed with control; -1 = unlimited.",
@@ -1055,7 +1069,7 @@
               "soc": "Measurement from Home Assistant that shows how full the battery is.",
               "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
               "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
-              "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
+              "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter.",
               "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
               "charge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour (10 kWh → 5 kW).",
               "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour.",
@@ -1208,7 +1222,7 @@
           "minimum_soc": "The storage is not discharged below this.",
           "mode": "Selection list from Home Assistant that sets the mode of the battery. Empty = EOS only shows the battery.",
           "phases": "Connected single-phase or three-phase.",
-          "port": "Usually 502 for Modbus TCP. Change it only if the device uses another one.",
+          "port": "The maker's usual port is filled in. Change it only if the device uses another one.",
           "pv_limit": "Control from Home Assistant (a number) that limits charging from the solar system.",
           "read_consumption": "Reads the total consumption at the output of the system.",
           "release_charge_current": "Needed with control; -1 = unlimited.",
@@ -1220,7 +1234,7 @@
           "soc": "Measurement from Home Assistant that shows how full the battery is.",
           "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
           "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
-          "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
+          "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter.",
           "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
           "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
           "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
@@ -1375,7 +1389,7 @@
               "minimum_soc": "The storage is not discharged below this.",
               "mode": "Selection list from Home Assistant that sets the mode of the battery. Empty = EOS only shows the battery.",
               "phases": "Connected single-phase or three-phase.",
-              "port": "Usually 502 for Modbus TCP. Change it only if the device uses another one.",
+              "port": "The maker's usual port is filled in. Change it only if the device uses another one.",
               "pv_limit": "Control from Home Assistant (a number) that limits charging from the solar system.",
               "read_consumption": "Reads the total consumption at the output of the system.",
               "release_charge_current": "Needed with control; -1 = unlimited.",
@@ -1387,7 +1401,7 @@
               "soc": "Measurement from Home Assistant that shows how full the battery is.",
               "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
               "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
-              "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
+              "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter.",
               "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
               "charge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour (10 kWh → 5 kW).",
               "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour.",
@@ -1540,7 +1554,7 @@
           "minimum_soc": "The storage is not discharged below this.",
           "mode": "Selection list from Home Assistant that sets the mode of the battery. Empty = EOS only shows the battery.",
           "phases": "Connected single-phase or three-phase.",
-          "port": "Usually 502 for Modbus TCP. Change it only if the device uses another one.",
+          "port": "The maker's usual port is filled in. Change it only if the device uses another one.",
           "pv_limit": "Control from Home Assistant (a number) that limits charging from the solar system.",
           "read_consumption": "Reads the total consumption at the output of the system.",
           "release_charge_current": "Needed with control; -1 = unlimited.",
@@ -1552,7 +1566,7 @@
           "soc": "Measurement from Home Assistant that shows how full the battery is.",
           "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
           "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
-          "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
+          "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter.",
           "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
           "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
           "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
@@ -1707,7 +1721,7 @@
               "minimum_soc": "The storage is not discharged below this.",
               "mode": "Selection list from Home Assistant that sets the mode of the battery. Empty = EOS only shows the battery.",
               "phases": "Connected single-phase or three-phase.",
-              "port": "Usually 502 for Modbus TCP. Change it only if the device uses another one.",
+              "port": "The maker's usual port is filled in. Change it only if the device uses another one.",
               "pv_limit": "Control from Home Assistant (a number) that limits charging from the solar system.",
               "read_consumption": "Reads the total consumption at the output of the system.",
               "release_charge_current": "Needed with control; -1 = unlimited.",
@@ -1719,7 +1733,7 @@
               "soc": "Measurement from Home Assistant that shows how full the battery is.",
               "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
               "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
-              "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
+              "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter.",
               "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
               "charge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour (10 kWh → 5 kW).",
               "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour.",
@@ -1872,7 +1886,7 @@
           "minimum_soc": "The storage is not discharged below this.",
           "mode": "Selection list from Home Assistant that sets the mode of the battery. Empty = EOS only shows the battery.",
           "phases": "Connected single-phase or three-phase.",
-          "port": "Usually 502 for Modbus TCP. Change it only if the device uses another one.",
+          "port": "The maker's usual port is filled in. Change it only if the device uses another one.",
           "pv_limit": "Control from Home Assistant (a number) that limits charging from the solar system.",
           "read_consumption": "Reads the total consumption at the output of the system.",
           "release_charge_current": "Needed with control; -1 = unlimited.",
@@ -1884,7 +1898,7 @@
           "soc": "Measurement from Home Assistant that shows how full the battery is.",
           "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
           "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
-          "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
+          "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter.",
           "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
           "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
           "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
@@ -2039,7 +2053,7 @@
               "minimum_soc": "The storage is not discharged below this.",
               "mode": "Selection list from Home Assistant that sets the mode of the battery. Empty = EOS only shows the battery.",
               "phases": "Connected single-phase or three-phase.",
-              "port": "Usually 502 for Modbus TCP. Change it only if the device uses another one.",
+              "port": "The maker's usual port is filled in. Change it only if the device uses another one.",
               "pv_limit": "Control from Home Assistant (a number) that limits charging from the solar system.",
               "read_consumption": "Reads the total consumption at the output of the system.",
               "release_charge_current": "Needed with control; -1 = unlimited.",
@@ -2051,7 +2065,7 @@
               "soc": "Measurement from Home Assistant that shows how full the battery is.",
               "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
               "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
-              "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
+              "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter.",
               "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
               "charge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour (10 kWh → 5 kW).",
               "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour.",
@@ -2204,7 +2218,7 @@
           "minimum_soc": "The storage is not discharged below this.",
           "mode": "Selection list from Home Assistant that sets the mode of the battery. Empty = EOS only shows the battery.",
           "phases": "Connected single-phase or three-phase.",
-          "port": "Usually 502 for Modbus TCP. Change it only if the device uses another one.",
+          "port": "The maker's usual port is filled in. Change it only if the device uses another one.",
           "pv_limit": "Control from Home Assistant (a number) that limits charging from the solar system.",
           "read_consumption": "Reads the total consumption at the output of the system.",
           "release_charge_current": "Needed with control; -1 = unlimited.",
@@ -2216,7 +2230,7 @@
           "soc": "Measurement from Home Assistant that shows how full the battery is.",
           "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
           "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
-          "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
+          "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter.",
           "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
           "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
           "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
@@ -2371,7 +2385,7 @@
               "minimum_soc": "The storage is not discharged below this.",
               "mode": "Selection list from Home Assistant that sets the mode of the battery. Empty = EOS only shows the battery.",
               "phases": "Connected single-phase or three-phase.",
-              "port": "Usually 502 for Modbus TCP. Change it only if the device uses another one.",
+              "port": "The maker's usual port is filled in. Change it only if the device uses another one.",
               "pv_limit": "Control from Home Assistant (a number) that limits charging from the solar system.",
               "read_consumption": "Reads the total consumption at the output of the system.",
               "release_charge_current": "Needed with control; -1 = unlimited.",
@@ -2383,7 +2397,7 @@
               "soc": "Measurement from Home Assistant that shows how full the battery is.",
               "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
               "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
-              "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
+              "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter.",
               "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
               "charge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour (10 kWh → 5 kW).",
               "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour.",
@@ -2417,7 +2431,7 @@
       },
       "storage_mode_map": {
         "title": "Battery: what means what?",
-        "description": "Your battery has the selection {entity}. Which entry means what? EOS does not use what you leave empty.",
+        "description": "Your storage has the selection {entity}. Which entry means what? \"Normal\" and \"EOS sets limits\" are needed; EOS does not use what else you leave empty.",
         "data": {
           "auto": "Normal (the battery controls itself)",
           "limits": "EOS sets limits",
@@ -2426,7 +2440,7 @@
           "grid_discharge": "Discharge into the grid"
         },
         "data_description": {
-          "auto": "Without \"Normal\" and \"limits\" EOS cannot control the battery and only shows it."
+          "auto": "\"Normal\" and \"EOS sets limits\" are needed for control; both may be the same entry if the limits also apply in normal operation. EOS then sets them to the highest value of the controls when it is switched off."
         }
       },
       "storage_topology": {
@@ -2587,7 +2601,7 @@
           "minimum_soc": "The storage is not discharged below this.",
           "mode": "Selection list from Home Assistant that sets the mode of the battery. Empty = EOS only shows the battery.",
           "phases": "Connected single-phase or three-phase.",
-          "port": "Usually 502 for Modbus TCP. Change it only if the device uses another one.",
+          "port": "The maker's usual port is filled in. Change it only if the device uses another one.",
           "pv_limit": "Control from Home Assistant (a number) that limits charging from the solar system.",
           "read_consumption": "Reads the total consumption at the output of the system.",
           "release_charge_current": "Needed with control; -1 = unlimited.",
@@ -2599,7 +2613,7 @@
           "soc": "Measurement from Home Assistant that shows how full the battery is.",
           "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
           "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
-          "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
+          "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter.",
           "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
           "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
           "export_work_mode": "Option that is set when EOS discharges to the grid on purpose (for example Selling first). Only used if discharging to the grid is allowed.",
@@ -2753,7 +2767,7 @@
               "minimum_soc": "The storage is not discharged below this.",
               "mode": "Selection list from Home Assistant that sets the mode of the battery. Empty = EOS only shows the battery.",
               "phases": "Connected single-phase or three-phase.",
-              "port": "Usually 502 for Modbus TCP. Change it only if the device uses another one.",
+              "port": "The maker's usual port is filled in. Change it only if the device uses another one.",
               "pv_limit": "Control from Home Assistant (a number) that limits charging from the solar system.",
               "read_consumption": "Reads the total consumption at the output of the system.",
               "release_charge_current": "Needed with control; -1 = unlimited.",
@@ -2765,7 +2779,7 @@
               "soc": "Measurement from Home Assistant that shows how full the battery is.",
               "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
               "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
-              "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
+              "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter.",
               "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
               "charge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour (10 kWh → 5 kW).",
               "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour.",
@@ -3198,6 +3212,8 @@
       "reason_inverter": "A device has no inverter in EOS.",
       "reason_weather": "The weather forecast is missing.",
       "reason_load": "The consumption forecast is missing. Please enter the yearly consumption.",
+      "reason_planning": "The planning times in EOS do not fit. Please shorten the planning horizon (horizon_hours) or its tail (tail_horizon_hours) in EOS.",
+      "reason_fields": "Settings concerned: {fields}",
       "advanced_invalid": "A value under \"Advanced\" does not fit. Please check it there; empty fields and the defaults work.",
       "enter_number": "Please enter a number.",
       "enter_text": "Please enter 1 to 200 characters.",
@@ -3247,7 +3263,10 @@
       "wallbox_shared": "This wallbox is already set up for “{other}”. A wallbox belongs to one electric car only. Change the fields or choose below how to continue.",
       "wallbox_shared_advanced": "A value under \"Advanced\" already belongs to the wallbox of “{other}”. A wallbox belongs to one electric car only. Change it there or choose below how to continue.",
       "phases_or_no_switching": "Without a phase entity, please turn off \"Use phase switching\". The wallbox then charges on three phases, or on one for a single-phase vehicle.",
-      "reason_vehicle_values_missing": "EOS lacks values of the vehicle (battery size, charging power or charging steps)."
+      "reason_vehicle_values_missing": "EOS lacks values of the vehicle (battery size, charging power or charging steps).",
+      "limit_unit_missing": "This entity has no unit W or kW. Enter the unit (unit_of_measurement) at the entity or helper in Home Assistant.",
+      "limit_range_unsuitable": "This entity does not fit as a limit: its lowest value may be at most 100 W and its highest must be above that.",
+      "mode_needed": "EOS cannot control the storage without this entry. If your storage has only one option for it, pick the same one for \"Normal\" and \"EOS sets limits\". If EOS should not control it, choose \"Show only\" for the control."
     },
     "abort": {
       "already_configured": "Already configured",
@@ -3704,6 +3723,8 @@
       "reason_inverter": "A device has no inverter in EOS.",
       "reason_weather": "The weather forecast is missing.",
       "reason_load": "The consumption forecast is missing. Please enter the yearly consumption.",
+      "reason_planning": "The planning times in EOS do not fit. Please shorten the planning horizon (horizon_hours) or its tail (tail_horizon_hours) in EOS.",
+      "reason_fields": "Settings concerned: {fields}",
       "tibber_token_invalid": "This does not look like a Tibber token. Copy it without spaces.",
       "tibber_token_missing": "Please enter your Tibber token.",
       "tibber_home_invalid": "The home ID consists of letters, digits and hyphens only.",
@@ -4400,7 +4421,8 @@
         "victron_gx": "Victron – through the \"Victron GX\" integration",
         "victron_ha": "Victron – through the \"Victron MQTT\" integration (HACS)",
         "victron_modbus": "Victron – directly at the GX device (Modbus)",
-        "solaredge_ha": "SolarEdge – through the \"SolarEdge Modbus\" integration in Home Assistant"
+        "solaredge_ha": "SolarEdge – through the \"SolarEdge Modbus\" integration in Home Assistant",
+        "sungrow_modbus": "Sungrow hybrid inverter (Modbus)"
       }
     },
     "plugin_choice_inverter": {
@@ -4600,7 +4622,9 @@
         "no_devices": "No devices set up: EOS plans the electricity for your home.",
         "price_forecast": "About the price forecast: on a freshly set up EOS it first loads weather data and learns. This can take more than half an hour. Until then EOS uses the usual extrapolation of the prices. You do not need to do anything.",
         "unplanned_kept": "{name}: not in the current plan of EOS yet",
-        "appliance_kept": "{name}: starts by the plan once you enter its plan ID at the appliance"
+        "appliance_kept": "{name}: starts by the plan once you enter its plan ID at the appliance",
+        "planning_limited": "EOS had planning times outside the permitted range. The setup changed them there: {changes}.",
+        "planning_change": "{name} from {before} to {after}"
       }
     },
     "storage_maker": {
@@ -4611,7 +4635,8 @@
         "sma": "SMA",
         "victron": "Victron",
         "other": "Another maker (through Home Assistant)",
-        "solaredge": "SolarEdge"
+        "solaredge": "SolarEdge",
+        "sungrow": "Sungrow"
       }
     },
     "storage_control": {
@@ -4731,12 +4756,26 @@
         },
         "address": {
           "title": "Storage: address",
-          "description": "Where is the storage in your home network? If the search found a matching device, its address is already filled in. EOS then asks the device for its size and power.\n\nAn empty field without a further note means that nothing was found. Usually \"Modbus TCP\" is still switched off at the device.",
+          "description": "Where is the storage in your home network? If a matching device was found, its address is already filled in; otherwise enter it here. EOS then asks the device for its size and power.\n\nIf the device is not found or does not answer, \"Modbus TCP\" is usually still switched off there.",
           "data": {
             "host": "Address of the device in your home network"
           },
           "data_description": {
             "host": "Four numbers with dots (like 192.168.x.x) or the name in the network, without http://. You find it in your router among the connected devices. Modbus devices need \"Modbus TCP\" switched on at the device; your installer or the app of the maker does that."
+          },
+          "sections": {
+            "advanced": {
+              "name": "Advanced",
+              "description": "Only change this if your device uses other values. The default usually fits.",
+              "data": {
+                "port": "Port",
+                "unit_id": "Modbus address"
+              },
+              "data_description": {
+                "port": "The maker's usual port is filled in. Change it only if the device uses another one.",
+                "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter."
+              }
+            }
           }
         },
         "reconfigure": {
@@ -4851,8 +4890,8 @@
           "data_description": {
             "grid_source": "Only turn on if this device reads the meter at the house connection.",
             "host": "Four numbers with dots (like 192.168.x.x) or the name in the network, without http://. You find it in your router among the connected devices. Modbus devices need \"Modbus TCP\" switched on at the device; your installer or the app of the maker does that.",
-            "port": "Usually 502 for Modbus TCP. Change it only if the device uses another one.",
-            "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
+            "port": "The maker's usual port is filled in. Change it only if the device uses another one.",
+            "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter.",
             "grid_meter_enabled": "On if the grid meter is connected to the device and no grid sensor of your own is set.",
             "grid_meter_invert": "Only turn on if import and export are shown the wrong way round.",
             "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter.",
@@ -5056,7 +5095,7 @@
                 "minimum_soc": "The storage is not discharged below this.",
                 "mode": "Selection list from Home Assistant that sets the mode of the battery. Empty = EOS only shows the battery.",
                 "phases": "Connected single-phase or three-phase.",
-                "port": "Usually 502 for Modbus TCP. Change it only if the device uses another one.",
+                "port": "The maker's usual port is filled in. Change it only if the device uses another one.",
                 "pv_limit": "Control from Home Assistant (a number) that limits charging from the solar system.",
                 "read_consumption": "Reads the total consumption at the output of the system.",
                 "release_charge_current": "Needed with control; -1 = unlimited.",
@@ -5068,7 +5107,7 @@
                 "soc": "Measurement from Home Assistant that shows how full the battery is.",
                 "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
                 "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
-                "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
+                "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter.",
                 "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
                 "charge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour (10 kWh → 5 kW).",
                 "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour.",
@@ -5254,7 +5293,7 @@
             "minimum_soc": "The storage is not discharged below this.",
             "mode": "Selection list from Home Assistant that sets the mode of the battery. Empty = EOS only shows the battery.",
             "phases": "Connected single-phase or three-phase.",
-            "port": "Usually 502 for Modbus TCP. Change it only if the device uses another one.",
+            "port": "The maker's usual port is filled in. Change it only if the device uses another one.",
             "pv_limit": "Control from Home Assistant (a number) that limits charging from the solar system.",
             "read_consumption": "Reads the total consumption at the output of the system.",
             "release_charge_current": "Needed with control; -1 = unlimited.",
@@ -5266,7 +5305,7 @@
             "soc": "Measurement from Home Assistant that shows how full the battery is.",
             "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
             "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
-            "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
+            "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter.",
             "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
             "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
             "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
@@ -5421,7 +5460,7 @@
                 "minimum_soc": "The storage is not discharged below this.",
                 "mode": "Selection list from Home Assistant that sets the mode of the battery. Empty = EOS only shows the battery.",
                 "phases": "Connected single-phase or three-phase.",
-                "port": "Usually 502 for Modbus TCP. Change it only if the device uses another one.",
+                "port": "The maker's usual port is filled in. Change it only if the device uses another one.",
                 "pv_limit": "Control from Home Assistant (a number) that limits charging from the solar system.",
                 "read_consumption": "Reads the total consumption at the output of the system.",
                 "release_charge_current": "Needed with control; -1 = unlimited.",
@@ -5433,7 +5472,7 @@
                 "soc": "Measurement from Home Assistant that shows how full the battery is.",
                 "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
                 "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
-                "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
+                "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter.",
                 "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
                 "charge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour (10 kWh → 5 kW).",
                 "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour.",
@@ -5586,7 +5625,7 @@
             "minimum_soc": "The storage is not discharged below this.",
             "mode": "Selection list from Home Assistant that sets the mode of the battery. Empty = EOS only shows the battery.",
             "phases": "Connected single-phase or three-phase.",
-            "port": "Usually 502 for Modbus TCP. Change it only if the device uses another one.",
+            "port": "The maker's usual port is filled in. Change it only if the device uses another one.",
             "pv_limit": "Control from Home Assistant (a number) that limits charging from the solar system.",
             "read_consumption": "Reads the total consumption at the output of the system.",
             "release_charge_current": "Needed with control; -1 = unlimited.",
@@ -5598,7 +5637,7 @@
             "soc": "Measurement from Home Assistant that shows how full the battery is.",
             "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
             "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
-            "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
+            "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter.",
             "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
             "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
             "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
@@ -5753,7 +5792,7 @@
                 "minimum_soc": "The storage is not discharged below this.",
                 "mode": "Selection list from Home Assistant that sets the mode of the battery. Empty = EOS only shows the battery.",
                 "phases": "Connected single-phase or three-phase.",
-                "port": "Usually 502 for Modbus TCP. Change it only if the device uses another one.",
+                "port": "The maker's usual port is filled in. Change it only if the device uses another one.",
                 "pv_limit": "Control from Home Assistant (a number) that limits charging from the solar system.",
                 "read_consumption": "Reads the total consumption at the output of the system.",
                 "release_charge_current": "Needed with control; -1 = unlimited.",
@@ -5765,7 +5804,7 @@
                 "soc": "Measurement from Home Assistant that shows how full the battery is.",
                 "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
                 "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
-                "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
+                "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter.",
                 "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
                 "charge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour (10 kWh → 5 kW).",
                 "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour.",
@@ -5918,7 +5957,7 @@
             "minimum_soc": "The storage is not discharged below this.",
             "mode": "Selection list from Home Assistant that sets the mode of the battery. Empty = EOS only shows the battery.",
             "phases": "Connected single-phase or three-phase.",
-            "port": "Usually 502 for Modbus TCP. Change it only if the device uses another one.",
+            "port": "The maker's usual port is filled in. Change it only if the device uses another one.",
             "pv_limit": "Control from Home Assistant (a number) that limits charging from the solar system.",
             "read_consumption": "Reads the total consumption at the output of the system.",
             "release_charge_current": "Needed with control; -1 = unlimited.",
@@ -5930,7 +5969,7 @@
             "soc": "Measurement from Home Assistant that shows how full the battery is.",
             "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
             "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
-            "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
+            "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter.",
             "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
             "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
             "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
@@ -6085,7 +6124,7 @@
                 "minimum_soc": "The storage is not discharged below this.",
                 "mode": "Selection list from Home Assistant that sets the mode of the battery. Empty = EOS only shows the battery.",
                 "phases": "Connected single-phase or three-phase.",
-                "port": "Usually 502 for Modbus TCP. Change it only if the device uses another one.",
+                "port": "The maker's usual port is filled in. Change it only if the device uses another one.",
                 "pv_limit": "Control from Home Assistant (a number) that limits charging from the solar system.",
                 "read_consumption": "Reads the total consumption at the output of the system.",
                 "release_charge_current": "Needed with control; -1 = unlimited.",
@@ -6097,7 +6136,7 @@
                 "soc": "Measurement from Home Assistant that shows how full the battery is.",
                 "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
                 "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
-                "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
+                "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter.",
                 "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
                 "charge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour (10 kWh → 5 kW).",
                 "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour.",
@@ -6250,7 +6289,7 @@
             "minimum_soc": "The storage is not discharged below this.",
             "mode": "Selection list from Home Assistant that sets the mode of the battery. Empty = EOS only shows the battery.",
             "phases": "Connected single-phase or three-phase.",
-            "port": "Usually 502 for Modbus TCP. Change it only if the device uses another one.",
+            "port": "The maker's usual port is filled in. Change it only if the device uses another one.",
             "pv_limit": "Control from Home Assistant (a number) that limits charging from the solar system.",
             "read_consumption": "Reads the total consumption at the output of the system.",
             "release_charge_current": "Needed with control; -1 = unlimited.",
@@ -6262,7 +6301,7 @@
             "soc": "Measurement from Home Assistant that shows how full the battery is.",
             "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
             "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
-            "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
+            "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter.",
             "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
             "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
             "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
@@ -6417,7 +6456,7 @@
                 "minimum_soc": "The storage is not discharged below this.",
                 "mode": "Selection list from Home Assistant that sets the mode of the battery. Empty = EOS only shows the battery.",
                 "phases": "Connected single-phase or three-phase.",
-                "port": "Usually 502 for Modbus TCP. Change it only if the device uses another one.",
+                "port": "The maker's usual port is filled in. Change it only if the device uses another one.",
                 "pv_limit": "Control from Home Assistant (a number) that limits charging from the solar system.",
                 "read_consumption": "Reads the total consumption at the output of the system.",
                 "release_charge_current": "Needed with control; -1 = unlimited.",
@@ -6429,7 +6468,7 @@
                 "soc": "Measurement from Home Assistant that shows how full the battery is.",
                 "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
                 "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
-                "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
+                "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter.",
                 "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
                 "charge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour (10 kWh → 5 kW).",
                 "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour.",
@@ -6582,7 +6621,7 @@
             "minimum_soc": "The storage is not discharged below this.",
             "mode": "Selection list from Home Assistant that sets the mode of the battery. Empty = EOS only shows the battery.",
             "phases": "Connected single-phase or three-phase.",
-            "port": "Usually 502 for Modbus TCP. Change it only if the device uses another one.",
+            "port": "The maker's usual port is filled in. Change it only if the device uses another one.",
             "pv_limit": "Control from Home Assistant (a number) that limits charging from the solar system.",
             "read_consumption": "Reads the total consumption at the output of the system.",
             "release_charge_current": "Needed with control; -1 = unlimited.",
@@ -6594,7 +6633,7 @@
             "soc": "Measurement from Home Assistant that shows how full the battery is.",
             "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
             "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
-            "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
+            "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter.",
             "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
             "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
             "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
@@ -6749,7 +6788,7 @@
                 "minimum_soc": "The storage is not discharged below this.",
                 "mode": "Selection list from Home Assistant that sets the mode of the battery. Empty = EOS only shows the battery.",
                 "phases": "Connected single-phase or three-phase.",
-                "port": "Usually 502 for Modbus TCP. Change it only if the device uses another one.",
+                "port": "The maker's usual port is filled in. Change it only if the device uses another one.",
                 "pv_limit": "Control from Home Assistant (a number) that limits charging from the solar system.",
                 "read_consumption": "Reads the total consumption at the output of the system.",
                 "release_charge_current": "Needed with control; -1 = unlimited.",
@@ -6761,7 +6800,7 @@
                 "soc": "Measurement from Home Assistant that shows how full the battery is.",
                 "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
                 "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
-                "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
+                "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter.",
                 "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
                 "charge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour (10 kWh → 5 kW).",
                 "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour.",
@@ -6795,7 +6834,7 @@
         },
         "mode_map": {
           "title": "Battery: what means what?",
-          "description": "Your battery has the selection {entity}. Which entry means what? EOS does not use what you leave empty.",
+          "description": "Your storage has the selection {entity}. Which entry means what? \"Normal\" and \"EOS sets limits\" are needed; EOS does not use what else you leave empty.",
           "data": {
             "auto": "Normal (the battery controls itself)",
             "limits": "EOS sets limits",
@@ -6804,7 +6843,7 @@
             "grid_discharge": "Discharge into the grid"
           },
           "data_description": {
-            "auto": "Without \"Normal\" and \"limits\" EOS cannot control the battery and only shows it."
+            "auto": "\"Normal\" and \"EOS sets limits\" are needed for control; both may be the same entry if the limits also apply in normal operation. EOS then sets them to the highest value of the controls when it is switched off."
           }
         },
         "topology": {
@@ -6965,7 +7004,7 @@
             "minimum_soc": "The storage is not discharged below this.",
             "mode": "Selection list from Home Assistant that sets the mode of the battery. Empty = EOS only shows the battery.",
             "phases": "Connected single-phase or three-phase.",
-            "port": "Usually 502 for Modbus TCP. Change it only if the device uses another one.",
+            "port": "The maker's usual port is filled in. Change it only if the device uses another one.",
             "pv_limit": "Control from Home Assistant (a number) that limits charging from the solar system.",
             "read_consumption": "Reads the total consumption at the output of the system.",
             "release_charge_current": "Needed with control; -1 = unlimited.",
@@ -6977,7 +7016,7 @@
             "soc": "Measurement from Home Assistant that shows how full the battery is.",
             "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
             "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
-            "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
+            "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter.",
             "battery_nominal_voltage": "Converts watts to amperes as long as there is no fresh measured battery voltage. Usually 48.",
             "charge_target": "Up to this value the battery is charged from the grid in the active window: volts or percent, as chosen above. Empty = 55.2 V or 100 %.",
             "export_work_mode": "Option that is set when EOS discharges to the grid on purpose (for example Selling first). Only used if discharging to the grid is allowed.",
@@ -7131,7 +7170,7 @@
                 "minimum_soc": "The storage is not discharged below this.",
                 "mode": "Selection list from Home Assistant that sets the mode of the battery. Empty = EOS only shows the battery.",
                 "phases": "Connected single-phase or three-phase.",
-                "port": "Usually 502 for Modbus TCP. Change it only if the device uses another one.",
+                "port": "The maker's usual port is filled in. Change it only if the device uses another one.",
                 "pv_limit": "Control from Home Assistant (a number) that limits charging from the solar system.",
                 "read_consumption": "Reads the total consumption at the output of the system.",
                 "release_charge_current": "Needed with control; -1 = unlimited.",
@@ -7143,7 +7182,7 @@
                 "soc": "Measurement from Home Assistant that shows how full the battery is.",
                 "soc_scale": "Percent (0–100) or fraction (0–1), as the sensor reports it.",
                 "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
-                "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
+                "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter.",
                 "battery_power_sign": "What a positive value means. If the measurement comes from the energy dashboard, the sign is already chosen correctly. Otherwise check: if the measurement shows a positive number while charging, take \"charging\".",
                 "charge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour (10 kWh → 5 kW).",
                 "discharge_kw": "It is on the data sheet. Leave empty: EOS works with half the size per hour.",
@@ -7221,7 +7260,10 @@
         "device_unreachable": "The device does not answer at this address. Is the address right, and is Modbus TCP switched on at the device? If it is just off right now, submit the page again.",
         "address_in_use": "This device is already set up. If there really are two devices at this address, submit the page again and give them different ports or Modbus addresses later.",
         "address_duplicate": "Another device is already set up with this address, port and Modbus address. Change one of them.",
-        "device_configured": "The device found is already set up. You find it on the integration page. To add another one, enter its address."
+        "device_configured": "The device found is already set up. You find it on the integration page. To add another one, enter its address.",
+        "limit_unit_missing": "This entity has no unit W or kW. Enter the unit (unit_of_measurement) at the entity or helper in Home Assistant.",
+        "limit_range_unsuitable": "This entity does not fit as a limit: its lowest value may be at most 100 W and its highest must be above that.",
+        "mode_needed": "EOS cannot control the storage without this entry. If your storage has only one option for it, pick the same one for \"Normal\" and \"EOS sets limits\". If EOS should not control it, choose \"Show only\" for the control."
       },
       "abort": {
         "invalid_plugin": "This plugin does not exist.",
@@ -7283,8 +7325,8 @@
           "data_description": {
             "grid_source": "Only turn on if this device reads the meter at the house connection.",
             "host": "IP address or network name, without http:// and without port.",
-            "port": "Usually 502 for Modbus TCP. Change it only if the device uses another one.",
-            "unit_id": "Usually 1. You find it in the Modbus settings of the inverter.",
+            "port": "The maker's usual port is filled in. Change it only if the device uses another one.",
+            "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter.",
             "grid_meter_enabled": "On if the grid meter is connected to the device and no grid sensor of your own is set.",
             "grid_meter_invert": "Only turn on if import and export are shown the wrong way round.",
             "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter.",
@@ -7320,9 +7362,9 @@
                 "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter.",
                 "host": "IP address or network name, without http:// and without port.",
                 "inverter_ac": "A reading from Home Assistant that changes all the time (W or kW, positive when supplying) – not the rated power on the type plate. If you have none, leave the field empty.",
-                "port": "Usually 502 for Modbus TCP. Change it only if the device uses another one.",
+                "port": "The maker's usual port is filled in. Change it only if the device uses another one.",
                 "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
-                "unit_id": "Usually 1. You find it in the Modbus settings of the inverter."
+                "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter."
               }
             }
           }

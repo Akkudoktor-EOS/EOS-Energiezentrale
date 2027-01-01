@@ -146,10 +146,10 @@ class EOSSync:
             except Exception as error:
                 results.append((app, sync, None, error))
         async with coordinator.work_lock:
-            for app, sync, done, error in results:
+            for app, sync, done, failure in results:
                 # A new EOS configuration starts over with a new record of what was sent.
                 if app.eos_measurements is sync:
-                    app.measurements_exchanged(done, error)
+                    app.measurements_exchanged(done, failure)
 
     # Vehicle charging limits -----------------------------------------------------------------
     def schedule_vehicles(self):

@@ -297,6 +297,28 @@ class EOS:
         self._timezone = (zone, monotonic())
         return zone
 
+    def pv_planes(self):
+        """``[(name, peak power in kWp, power of the inverter in kW or None, tilt, azimuth)]`` of the parts of the PV
+        system entered in EOS. Tilt and azimuth (0 = north, 180 = south) in degrees, both None when EOS lacks one of them
+        or the surface follows the sun."""
+        configuration = request(self.url + "/v1/config")
+        pv = configuration.get("pvforecast") if isinstance(configuration, dict) else None
+        rows = pv.get("planes") if isinstance(pv, dict) else None
+        planes = []
+        for row in rows if isinstance(rows, list) else ():
+            power = number(row.get("peakpower")) if isinstance(row, dict) else None
+            if power is not None and power > 0:
+                name, limit = row.get("name"), number(row.get("inverter_paco"))
+                tilt, azimuth = number(row.get("surface_tilt")), number(row.get("surface_azimuth"))
+                # A surface that follows the sun, or whose angles EOS works out, has no direction of its own.
+                moving = number(row.get("trackingtype")) not in (None, 0) \
+                    or row.get("optimalangles") is True or row.get("optimal_surface_tilt") is True
+                if moving or tilt is None or azimuth is None:
+                    tilt = azimuth = None
+                planes.append((name if isinstance(name, str) else "", power,
+                               limit / 1000 if limit is not None and limit > 0 else None, tilt, azimuth))
+        return planes
+
     def electricity_prices(self, now, until=None):
         """Raw prediction slots, with EOS fees applied; independent of optimization readiness.
 
@@ -351,6 +373,20 @@ class EOS:
         if not gap and not any(instant(row["time"])<=now<instant(row["end"]) for row in rows):
             raise ValueError("No current feed-in tariff")
         return {"series":rows}
+
+    def sells_at_market_price(self, now):
+        """Whether the exchange pays the feed-in: EOS reports direct marketing, or a feed-in price of a market source
+        that changes over the day."""
+        configuration = request(self.url + "/v1/config")
+        tariff = configuration.get("feedintariff") if isinstance(configuration, dict) else None
+        if not isinstance(tariff, dict):
+            return False
+        if tariff.get("direct_marketing_enabled") is True:
+            return True
+        if tariff.get("provider") in (None, "FeedInTariffFixed"):
+            return False
+        prices = [row["price_ct"] for row in self.feedin_accounting(now).get("series", ())]
+        return bool(prices) and max(prices) - min(prices) > .1
 
     def battery_accounting(self, resource):
         configuration = request(self.url + "/v1/config")
