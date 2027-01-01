@@ -153,6 +153,13 @@ def test_ci_runs_only_checks_and_never_publishes():
     assert "'stable' || 'dev'" in jobs['release_metadata']['steps'][-1]['env']['CHANNEL']
 
 
+def test_lint_and_types_are_checked():
+    _, _, jobs = workflow('ci.yml')
+    commands = [step.get('run', '') for step in jobs['lint']['steps']]
+    assert 'python -m mypy' in commands
+    assert any(command.startswith('python -m ruff check') for command in commands)
+
+
 def test_the_required_check_needs_every_other_job_to_succeed():
     _, _, jobs = workflow('ci.yml')
     required = jobs['required']
@@ -169,7 +176,7 @@ def test_every_merge_on_main_is_checked_completely():
     assert concurrency['cancel-in-progress'] == "${{ github.ref != 'refs/heads/main' }}"
 
 
-@pytest.mark.parametrize('name', ['ci.yml', 'codeql.yml', 'release.yml'])
+@pytest.mark.parametrize('name', ['ai-self-review.yml', 'ci.yml', 'codeql.yml', 'release.yml'])
 def test_workflow_scripts_receive_expressions_only_through_the_environment(name):
     # An expression in run: is pasted into the shell script before it runs (template injection).
     jobs = yaml.safe_load((ROOT/'.github/workflows'/name).read_text(encoding='utf-8'))['jobs']

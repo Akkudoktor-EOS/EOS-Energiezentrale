@@ -1,0 +1,1 @@
+Beiträge, Pull Requests: Neue PRs verwenden die Vorlage aus EOS (Zusammenfassung, Nachweis, Risiko, Checkliste). Hat ein KI-Agent mitgeschrieben, prüft ein Workflow, ob der PR eine Selbstprüfung des aktuellen Commits nennt. Agents lassen Codeänderungen vorher unabhängig prüfen und führen lokal nur die betroffenen Tests aus; die vollständige Testsuite läuft in der CI.

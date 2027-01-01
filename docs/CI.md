@@ -7,6 +7,9 @@ Verpflichtender Sammelstatus: **Required checks**. Er hängt ab von:
 
 - Job „Tests Home Assistant 2026.12“: fachliche Tests und HA-Schnittstellentests mit
   Python 3.14 / HA 2026.12.3, parallel über pytest-xdist (`-n auto`), mit pip-Cache.
+- Job „Lint and types“: Ruff (`ruff.toml`) für `custom_components` und `tools` sucht nach Fehlern,
+  blockierenden Aufrufen in async-Funktionen und Zeitangaben ohne Zeitzone; mypy (`mypy.ini`)
+  prüft die Typen der Integration. Formatierung und Importreihenfolge werden nicht geprüft.
 - Job „Panel and frontend“, parallel zu den Python-Tests: JavaScript-Syntax, Tests der
   authentifizierten Panel-Kommunikation und das Frontend unter `frontend/`. Panel- und
   Komponententests nutzen den echten Python-Backend-Vertrag (`tests/js/backend.cjs`); der
@@ -22,6 +25,36 @@ Verpflichtender Sammelstatus: **Required checks**. Er hängt ab von:
 
 Containerbau, Container-Vulnerability-Scan und GHCR-Publish entfallen, weil kein
 eigenes Laufzeit-Image mehr ausgeliefert wird.
+
+## Selbstprüfung von Pull Requests mit KI
+
+Der Workflow `ai-self-review` (`tools/check_pr_self_review.py`, übernommen aus EOS) prüft PRs nach
+`main`, an denen ein Agent mitgeschrieben hat. Das erkennt er an einem `Assisted-by:` im Commit
+oder PR-Text, an `Co-Authored-By: … <noreply@anthropic.com>`, am Text
+`Generated with [Claude Code]` oder am angekreuzten Feld „AI-assisted“. Der PR-Text braucht dann:
+
+```markdown
+## Self-review
+
+Reviewed: <vollständige SHA des geprüften Kopf-Commits>
+Base: main
+Standards: <n> hard, <m> judgement
+Spec: <k> open (source: <#Issue | task | none>)
+Bug review: <r> rounds, <f> fixed, <u> unproven
+```
+
+`Standards` zählt Verstöße gegen Projektregeln und Ermessensfragen, `Spec` offene Punkte
+gegenüber dem Auftrag, `Bug review` die Runden des unabhängigen Prüfers, behobene und nicht
+belegte Fehler. Die Prüfung schlägt nur fehl, wenn der Abschnitt fehlt oder `Reviewed:`
+nicht der aktuelle Kopf-Commit ist. Offene Punkte und fehlerhafte weitere Zeilen erscheinen nur
+als Hinweis. Codeblöcke zählen nicht. Ausgenommen sind Dependabot-PRs und Titel
+der Form `Release <Version>`.
+
+Jeder Push ändert den Kopf-Commit, auch **Update branch**: Der Agent wiederholt die Prüfung und
+ersetzt den PR-Text direkt nach dem Push. Bei einem Fehler kommentiert der Workflow im PR, was zu
+tun ist; bei Forks steht das wegen des schreibgeschützten Tokens nur in der Zusammenfassung des
+Laufs. Die Prüfung erkennt nicht, ob wirklich geprüft wurde, und ersetzt kein Review. Sie gehört
+nicht zu **Required checks**.
 
 ## Automatische Versionierung, Release Candidates und Entwicklungsstände
 

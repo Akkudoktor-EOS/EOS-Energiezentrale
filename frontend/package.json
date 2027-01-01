@@ -18,7 +18,7 @@
     "vue": "3.5.47"
   },
   "devDependencies": {
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "@typescript/native": "npm:typescript@7.0.2",
     "@vitejs/plugin-vue": "6.1.1",
     "jsdom": "31.3.0",
