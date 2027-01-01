@@ -1399,7 +1399,8 @@ Der Speicher regelt weiter selbst auf Eigenverbrauch, das Plugin setzt nur Grenz
   Änderten sich beide Grenzen in jedem Regelzyklus um 100 W und mehr, wären es zusammen rund 32000.
   Ob der Speicher sie dauerhaft speichert, sagt VARTA nicht. Die Seite **Schreibbefehle** zählt mit.
 - **Wirkung:** Liegt die Akkuleistung gut 3 Minuten lang mehr als 300 W über einer Grenze, schaltet das
-  Plugin die Steuerung ab (`battery_not_following`).
+  Plugin die Steuerung ab (`battery_not_following`). Solange die Leistung sinkt (um je 500 W), wartet
+  das Plugin weiter.
 - **Fremde Steuerung:** Zeigt der Speicher mehrmals eine Grenze, die nicht von diesem Plugin stammt,
   schaltet es die Steuerung ab (`forcible_foreign`). Diese Grenze überschreibt es auch bei der Freigabe
   nicht. In den ersten gut 3 Minuten nach einem Neustart prüft es das noch nicht, weil dann eigene

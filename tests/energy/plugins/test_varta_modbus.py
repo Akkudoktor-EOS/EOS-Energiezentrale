@@ -868,6 +868,34 @@ def test_a_limit_without_effect_ends_control_and_an_effect_forgives(command, for
         site.refused(command, 'battery_not_following')
 
 
+@pytest.mark.parametrize('command,power', [
+    (REST, 4000), (REST, -4000), (HOLD, -4000), (BatteryCommand('limits', 1000, 1000), 4000),
+    (BatteryCommand('limits', 1000, 1000), -4000)])
+@pytest.mark.parametrize('every', [5, 30])
+def test_a_battery_that_comes_down_slowly_follows_the_limit(command, power, every):
+    with controlled(SUNNY) as site:
+        site.set(forced=power)
+        site.run(FREE, 30)
+        for seconds in range(every, 4000 // 8 + 2 * every, every):
+            left = max(0, 4000 - 8 * seconds)
+            site.set(forced=left if power > 0 else -left)
+            site.cycle(command, every)
+        site.run(command, 2 * plugin.EFFECT_S, every)
+
+
+@pytest.mark.parametrize('command', [REST, BatteryCommand('limits', 1000, 1000)])
+@pytest.mark.parametrize('drop,swing', [(-2, 200), (0, 200), (0, 0), (1, 100)])
+def test_a_battery_that_hardly_comes_down_ends_control(command, drop, swing):
+    with controlled(SUNNY) as site:
+        with pytest.raises(ModbusError) as failure:
+            for seconds in range(0, 900, 5):
+                site.set(forced=3500 - drop * seconds + (swing if seconds % 20 < 10 else -swing))
+                site.cycle(command)
+        assert failure.value.reason == 'battery_not_following'
+        # A limit counts from the moment at which a late storage shows it, too.
+        assert seconds <= plugin.CONFIRM_S + plugin.EFFECT_S + 10
+
+
 def test_the_write_monitor_gets_watts_of_both_limits():
     with controlled(SUNNY) as site:
         reported = []
@@ -876,6 +904,16 @@ def test_the_write_monitor_gets_watts_of_both_limits():
         site.driver.release({})
         assert reported == [('max_charge_power', 0), ('max_discharge_power', 1000),
                             ('max_charge_power', 4000), ('max_discharge_power', 4000)]
+
+
+def test_the_write_monitor_knows_how_often_a_limit_is_renewed():
+    with controlled(SUNNY) as site:
+        reported, renewed = [], site.driver.write_durability.renewed
+        site.driver.write_listener = lambda name, watts: reported.append(name)
+        site.run(REST, 3600)
+        # An unchanged limit is not repeated more often than that.
+        assert {name: reported.count(name) <= 3600 // seconds + 1 for name, seconds in renewed.items()} == {
+            'max_charge_power': True, 'max_discharge_power': True}
 
 
 # What is in effect, what is proven, and since when

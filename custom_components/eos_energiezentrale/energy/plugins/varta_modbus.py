@@ -21,12 +21,13 @@ from math import inf
 from time import monotonic
 from typing import NamedTuple
 
+from ._transport.falling import Falling
 from ._transport.modbus_device import ILLEGAL_ADDRESS, ModbusDevice, ModbusReadError, connection_fields, refused
 from ._transport.modbus_tcp import ModbusError, register_value
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, DeviceReadError, GridChargeUnavailable,
-    HardwareAPIError, Measurement, PluginField, PluginInfo, PluginParameterError, PowerSupplyReading, bounded,
-    parameters, plugin_operation, report_plugin_read,
+    HardwareAPIError, Measurement, PluginField, PluginInfo, PluginParameterError, PowerSupplyReading, WriteDurability,
+    bounded, parameters, plugin_operation, report_plugin_read,
 )
 
 PAUSE_S = 1.5
@@ -176,6 +177,8 @@ class VartaModbus(BatteryDriver):
     ids=dict.fromkeys(('soc','charge_power','discharge_power','mode'),'')
     # A command names the power a vehicle needs from the battery.
     uses_dispatch_context=True
+    # VARTA does not say how the limits are stored; they expire and have to be renewed.
+    write_durability=WriteDurability(renewed=dict.fromkeys(SETTINGS.values(),RENEW_S))
 
     def __init__(self,ha,params):
         values=parameters(self.configuration,params)
@@ -226,6 +229,7 @@ class VartaModbus(BatteryDriver):
         self.foreign=[]
         # Since when something has been seen without a break (kind -> time).
         self.since={}
+        self.falling=Falling()
 
     def _written_register(self,address,words):
         self.written(SETTINGS[address],abs(signed(register_value(words))) if address==DISCHARGE else words[0])
@@ -367,7 +371,11 @@ class VartaModbus(BatteryDriver):
         # Without a battery power there is nothing to judge; what was seen before still counts.
         if look.power is None: return
         charge,discharge=(self._allowed(register,now) for register in (CHARGE,DISCHARGE))
-        self._lasts('beyond',not -discharge-EFFECT_MARGIN_W<=look.power<=charge+EFFECT_MARGIN_W,now)
+        beyond=not -discharge-EFFECT_MARGIN_W<=look.power<=charge+EFFECT_MARGIN_W
+        if beyond and 'beyond' not in self.since: self.falling.start(look.power)
+        self._lasts('beyond',beyond,now)
+        # Some storages take minutes to come down.
+        if beyond and self.falling.goes_on(look.power): self.since['beyond']=now
 
     def _ended(self,register,look):
         """True when a limit is certainly not in effect any more: a late storage shows that too, or its time is over."""
