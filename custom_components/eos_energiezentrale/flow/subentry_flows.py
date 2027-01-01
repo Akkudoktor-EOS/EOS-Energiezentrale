@@ -17,6 +17,7 @@ would check it, before anything is saved. Device ids derive from the name once a
 so devices and entities keep their identity; the stored data keeps its format.
 """
 import asyncio
+from collections.abc import Mapping
 import json
 import logging
 import re
@@ -253,14 +254,14 @@ class Detected:
     ``seed`` is the candidate the pages are filled with; False when the list was shown (or the first
     setup asked already) and the device is added by hand.
     """
-    detected_kind = None
+    detected_kind: str | None = None
     seed = None
     found = None
     suggestions = None
     # The texts found devices are named with, in the language of the user (``selector.detected``).
     found_texts = None
     # HA devices added in this setup already (the first setup keeps them until it is finished).
-    added_devices = frozenset()
+    added_devices: frozenset[str] = frozenset()
 
     def seed_name(self):
         """The name the pages suggest for the found device."""
@@ -322,7 +323,7 @@ class DeviceFlow(Detected, ConfigSubentryFlow):
     ``sequence`` is set while the pages are gone through in order (adding a device, or after
     another plugin was chosen); otherwise each page saves on its own.
     """
-    kind = None
+    kind: str | None = None
     # Suggestions of the energy dashboard (``flow/energy_prefs.py``); read when first needed if None.
     suggestions = None
 
@@ -421,7 +422,7 @@ def _new_subentry(kind, row):
 class StorageFlow(DeviceFlow):
     """A storage (battery) of the device list; ``InverterFlow`` the same for a PV inverter."""
     kind = 'battery'
-    detected_kind = 'storage'
+    detected_kind: str | None = 'storage'
     STEPS = ('user', 'found', 'connection', 'address', 'topology', *(f'topology_{answer}' for answer in TOPOLOGY_ANSWERS), 'quick',
              'basics', 'measurements', 'control', *(f'control_{key}' for key in STYLE_KEYS), 'mode_map')
     # Answer of "Hängen PV und Speicher an einem Gerät?"; the first setup may know it before the storage pages.
@@ -435,7 +436,7 @@ class StorageFlow(DeviceFlow):
     # A password typed on a page that was rejected for another field: the form never shows it again.
     typed = None
     # What the recorder said about the sign of a power sensor: {(state of charge, power): 1, -1 or None}.
-    directions = MappingProxyType({})
+    directions: Mapping[tuple[str, str], int | None] = MappingProxyType({})
     # Address that did not answer; sent again it is taken as it is.
     unreachable = None
     # Address of an inverter with a battery; sent again it is taken as it is.

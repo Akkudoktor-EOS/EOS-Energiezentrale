@@ -46,6 +46,31 @@ jobs:
       - name: Behavioral and native Home Assistant tests
         run: python -m pytest -q -n auto --cov=custom_components.eos_energiezentrale --cov-branch --cov-report=term-missing
 
+  lint:
+    name: Lint and types
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: |
+            requirements-dev.txt
+            requirements-test.txt
+      # mypy reads the types of Home Assistant.
+      - name: Install linters and Home Assistant
+        run: python -m pip install -r requirements-dev.txt -r requirements-test.txt
+      - name: Ruff
+        run: python -m ruff check --output-format github custom_components tools
+      - name: Mypy
+        if: ${{ !cancelled() }}
+        run: python -m mypy
+
   frontend:
     name: Panel and frontend
     if: github.event_name != 'schedule'
@@ -261,7 +286,7 @@ jobs:
 
   required:
     name: Required checks
-    needs: [tests, frontend, security, integration, release_metadata]
+    needs: [tests, lint, frontend, security, integration, release_metadata]
     # The scheduled scan only refreshes Code scanning; its result is the security job's.
     if: always() && github.event_name != 'schedule'
     runs-on: ubuntu-24.04
@@ -270,12 +295,14 @@ jobs:
       - name: Require successful tests and validation
         env:
           TESTS: ${{ needs.tests.result }}
+          LINT: ${{ needs.lint.result }}
           FRONTEND: ${{ needs.frontend.result }}
           SECURITY: ${{ needs.security.result }}
           INTEGRATION: ${{ needs.integration.result }}
           RELEASE: ${{ needs.release_metadata.result }}
         run: |
           test "$TESTS" = success
+          test "$LINT" = success
           test "$FRONTEND" = success
           test "$SECURITY" = success
           test "$INTEGRATION" = success
