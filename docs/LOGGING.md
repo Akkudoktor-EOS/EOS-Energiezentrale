@@ -534,6 +534,10 @@ Ursache. Die Wartezeit gilt für alle Fahrzeuge; geänderte Einstellungen der Un
 sie sofort. Ist der Speicher nicht erreichbar, pausiert die Steuerung wie sonst auch. Lässt sich
 die Wallbox dabei nicht pausieren, schaltet sich die Steuerung mit `runtime` ab.
 
+Stoppt das Fahrzeug bei eingeschalteter Speicherunterstützung früher als 15 Minuten nach seinem
+letzten Start, nennt INFO `The vehicle stopped, its next start with storage support follows after
+<n> s at the earliest` die restliche Wartezeit. Reicht der PV-Überschuss allein, startet es früher.
+
 Fehlt beim Fronius-Plugin `fronius_modbus` eine MPPT-Leistung, nennt
 `plugin_measurements_incomplete` die Ursache je Messwert: `not_implemented` (Register
 meldet „nicht verfügbar“), `scale_invalid` (Skalierungsfaktor außerhalb −10 bis +10)
@@ -923,6 +927,10 @@ running. The warning `Storage support for the vehicle ended, its command failed:
 reason=<cause>, next attempt after 15 min` names the cause. The wait applies to all vehicles; changed
 settings of the support end it at once. An unreachable storage pauses control as before. If the
 wallbox cannot be paused, control switches off with `runtime`.
+
+If the vehicle stops less than 15 minutes after its last start while the storage support is on, INFO
+`The vehicle stopped, its next start with storage support follows after <n> s at the earliest` gives
+the remaining wait. It starts earlier if the PV surplus alone is sufficient.
 
 If the `fronius_modbus` plugin lacks an MPPT power, `plugin_measurements_incomplete`
 names the cause per measurement: `not_implemented` (register reports "not
