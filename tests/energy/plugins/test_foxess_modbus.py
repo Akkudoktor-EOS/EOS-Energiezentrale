@@ -938,6 +938,60 @@ def test_a_limit_without_effect_is_reported_after_a_while(name, layout, command,
         assert len(plant.run(plugin.EFFECT_S + 5, *command)) == 2
 
 
+@pytest.mark.parametrize('name,layout', CONTROLLED, ids=IDS[3:])
+@pytest.mark.parametrize('solar,house,command,start,low', [
+    (0, 6000, HOLD, -6000, 0), (0, 6000, ('limits', 10000, 1000), -6000, -1000),
+    (6000, 500, ('limits', 0, 10000), 5500, 0), (6000, 500, ('limits', 2000, 10000), 5500, 2000)])
+def test_a_battery_that_comes_down_slowly_follows_the_limits(name, layout, solar, house, command, start, low):
+    with controlled(name, layout, solar=solar, house=house) as plant:
+        plant.run(60, *FREE)
+        assert plant.server.battery == start
+        written = []
+        for second in range(0, 900, 5):
+            # As fast as a real hybrid inverter of another maker.
+            change = min(abs(low - start), 8 * second)
+            plant.server.forced = start + (change if low > start else -change)
+            plant.advance(5)
+            written += plant.send(*command)
+        # Nor are the limits sent once more.
+        assert plant.server.battery == low and len(written) == 1
+
+
+@pytest.mark.parametrize('command,low', [
+    (('grid_charge', 1000), 1000), (('limits', 1000, 0), 1000), (('limits', 0, 10000), -2000), (HOLD, 0),
+    (FREE, -2000)])
+def test_a_charge_that_comes_down_slowly_follows_the_next_command(command, low):
+    with controlled(solar=0, house=2000) as plant:
+        plant.run(60, 'grid_charge', 5000)
+        assert plant.server.battery == 5000
+        for second in range(0, 1000, 5):
+            plant.server.forced = max(low, 5000 - 8 * second)
+            plant.advance(5)
+            plant.send(*command)
+        assert plant.server.battery == low
+
+
+@pytest.mark.parametrize('command', [('grid_charge', 1000), ('limits', 1000, 0)])
+@pytest.mark.parametrize('fallen', [200, 1600])
+def test_a_charge_that_no_longer_comes_down_does_not_follow(command, fallen):
+    with controlled(solar=0) as plant:
+        plant.run(60, 'grid_charge', 5000)
+        for second in range(0, fallen // 8, 5):
+            plant.server.forced = 5000 - 8 * second
+            plant.advance(5)
+            plant.send(*command)
+        charging = command[0] == 'grid_charge'
+        allowed = plugin.EFFECT_S * (1 if charging else 2)
+        with pytest.raises(GridChargeUnavailable if charging else ModbusError) as failure:
+            for second in range(0, 2 * allowed, 5):
+                # Up and down around the same power.
+                plant.server.forced = 5000 - fallen + (200 if second % 10 else -200)
+                plant.advance(5)
+                plant.send(*command)
+        assert charging or failure.value.reason == 'readback_mismatch'
+        assert allowed - 30 <= second <= allowed + 10
+
+
 # Devices that answer late, with zeros, or not as asked
 
 LATE = [8, 60, 300, 10**6]
@@ -2880,6 +2934,16 @@ def test_every_write_is_reported_with_its_unit():
         assert reported == [
             ('remote_timeout', 60), ('max_discharge_current', 0), ('remote_power', -3000), ('remote_mode', 1),
             ('remote_power', -3000), ('remote_mode', 0), ('max_discharge_current', 50), ('remote_timeout', 3660)]
+
+
+def test_the_write_monitor_knows_how_often_the_power_of_a_charge_is_repeated():
+    with controlled(solar=0) as plant:
+        plant.run(120, 'grid_charge', 3000)
+        reported = []
+        plant.driver.write_listener = lambda *item: reported.append(item)
+        plant.run(300, 'grid_charge', 3000)
+        renewed = plant.driver.write_durability.renewed
+        assert reported == [('remote_power', -3000)] * (300 // renewed['remote_power'])
 
 
 def test_the_device_gets_the_pauses_it_needs():

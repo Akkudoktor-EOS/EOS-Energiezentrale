@@ -17,12 +17,13 @@ import re
 from time import monotonic
 from zlib import crc32
 
+from ._transport.falling import Falling
 from ._transport.modbus_device import ILLEGAL_ADDRESS, ModbusDevice, connection_fields, refused, supply_alone
 from ._transport.modbus_tcp import ModbusError, register_value
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, GridChargeUnavailable, HardwareAPIError,
-    Measurement, PluginField, PluginInfo, PowerSupplyReading, bounded, house_consumption, parameters, plugin_operation,
-    report_plugin_read,
+    Measurement, PluginField, PluginInfo, PowerSupplyReading, WriteDurability, bounded, house_consumption, parameters,
+    plugin_operation, report_plugin_read,
 )
 
 MODEL, MODEL_COUNT, SERIAL = 30000, 16, 30016
@@ -394,6 +395,8 @@ class FoxessModbus(BatteryDriver):
         PluginField('grid_charge_supported','Allow charging from the grid','boolean',default=False),
     )
     ids=dict.fromkeys(('soc','charge_power','discharge_power','mode'),'')
+    # FoxESS does not say how the device keeps its settings; the power of a charge expires and is sent again.
+    write_durability=WriteDurability(renewed={SETTINGS[REMOTE_POWER]:RENEW_S})
 
     def __init__(self,ha,params):
         values=parameters(self.configuration,params)
@@ -448,6 +451,7 @@ class FoxessModbus(BatteryDriver):
         self._forget_charge()
         # How and since when the battery power does not follow the command, and whether it was sent once more for that.
         self.repeated=False
+        self.falling=Falling()
 
     def _forget_charge(self):
         """No charge from the grid (any more)."""
@@ -625,7 +629,11 @@ class FoxessModbus(BatteryDriver):
             charge,discharge=(limit/10*self.volts if (limit:=self.sent.get(address,own))<own else LARGEST_POWER_W
                               for address,own in self.own.items() if address!=TIMEOUT)
             if not -discharge-EFFECT_MARGIN_W<=watts<=charge+EFFECT_MARGIN_W: kind='excess'
-        if self.deviation[0]!=kind: self.deviation,self.repeated=(kind,monotonic()),False
+        if self.deviation[0]!=kind:
+            self.deviation,self.repeated=(kind,monotonic()),False
+            if kind=='excess': self.falling.start(watts)
+        # Some inverters take minutes to come down.
+        elif kind=='excess' and self.falling.goes_on(watts): self.deviation,self.repeated=(kind,monotonic()),False
         # Only a battery that charges as told proves that this works again, not one that is full.
         elif (kind is None and self.charging is not None and watts>=IDLE_W
               and monotonic()-self.deviation[1]>=EFFECT_S): self.failures=0

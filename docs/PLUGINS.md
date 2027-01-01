@@ -703,7 +703,8 @@ Lade- und Entladestrom (H3, AC3: 41007 und 41008; H3 Pro, H3 Smart: 46607 und 46
 - Ob eine Grenze wirkt, prüft das Plugin an der Akkuleistung. Die eingestellten Ströme zeigen manche Geräte
   erst verspätet; dafür genügt ihm die Quittung. Liegt die Leistung 90 s ohne Unterbrechung mehr als 300 W
   darüber, sendet es die Grenzen einmal neu. Bleibt es weitere 90 s dabei, schaltet sich die Steuerung kurz darauf
-  ab (`readback_mismatch`).
+  ab (`readback_mismatch`). Solange die Leistung sinkt (um je 500 W), wartet das Plugin weiter, auch beim Netzladen:
+  Manche Wechselrichter brauchen nach einem Netzladen oder einer kleineren Vorgabe Minuten.
 - **Nur ein Regler:** evcc, Zeitpläne der FoxESS-App und andere Steuerungen ausschalten. Ändert etwas
   anderes die Ströme oder läuft am H3 Pro und H3 Smart schon eine Fernsteuerung, schaltet sich die Steuerung ab
   (`forcible_foreign`), und der fremde Wert bleibt stehen. Das prüft das Plugin vor jedem Befehl. Auch ein Wert, den das
@@ -718,7 +719,8 @@ Lade- und Entladestrom (H3, AC3: 41007 und 41008; H3 Pro, H3 Smart: 46607 und 46
 
 - Das Plugin sperrt das Entladen und nutzt dann die Fernsteuerung des Geräts: Laufzeit 60 s (46002),
   Leistung (46003) und Einschalten (46001). Die Leistung erneuert es alle 15 s. Weniger gibt es
-  sofort weiter, mehr erst ab 100 W.
+  sofort weiter, mehr erst ab 100 W. Der [Schreibmonitor](DOCS.md#schreibbefehle-zählen) erwartet die
+  Wiederholungen; er warnt erst, wenn sich die Leistung mehr als 48 Mal am Tag ändert.
 - Vorgegeben ist die Aufnahme des Wechselrichters, nicht die Ladeleistung des Akkus. Das Plugin zieht
   die PV-Leistung ab. Reicht PV für die geplante Leistung, schaltet es die Fernsteuerung aus.
 - **PV-Ertrag kann verloren gehen:** Nach Nutzerberichten regelt das Gerät unter Fernsteuerung die
