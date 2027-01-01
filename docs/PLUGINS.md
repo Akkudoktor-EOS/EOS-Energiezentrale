@@ -18,7 +18,7 @@ wird die Tabelle angepasst.
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
 | Sungrow hybrid inverter / Modbus TCP | `sungrow_modbus` | Emulator | Hardwaretest steht aus |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
-| Kostal PLENTICORE storage / Modbus TCP | `kostal_modbus` | Emulator | Hardwaretest steht aus |
+| Kostal PLENTICORE storage / Modbus TCP | `kostal_modbus` | Kurzer Hardwaretest | PLENTICORE M G3 mit BYD-Akku (HVM) und KOSTAL Smart Energy Meter: Messwerte, Ladegrenze, Netzladen, Freigabe, direkt mit dem Plugin ohne Home Assistant ([#362](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/pull/362)). Offen: Entladesperre, Betrieb mit Home Assistant und EOS, andere Generationen |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
 | OCPP 1.6J – direct connection | `ocpp` | Emulator | Kein Hardwaretest dokumentiert |
 | Victron GX (Home Assistant official) | `victron_gx` | Simulierte Entitäten | Hardwaretest steht aus |
@@ -839,8 +839,10 @@ Das Plugin `kostal_modbus` liest Kostal-Wechselrichter direkt vom Gerät. Auf Wu
 Laden und Entladen des Akkus und lädt ihn, getrennt erlaubt, aus dem Netz. Ab Werk ist beides aus,
 dann schreibt es keine Register.
 
-**Stand:** Bisher nur mit einem Geräteemulator geprüft, noch an keinem echten Gerät. Die Steuerung
-erst einschalten, wenn Ladestand und Leistungen mit der Anzeige des Wechselrichters übereinstimmen.
+**Stand:** Messwerte, Ladegrenze, Netzladen und Freigabe an einem PLENTICORE M G3 mit BYD-Akku geprüft,
+direkt mit dem Plugin, ohne Home Assistant und EOS. Die Entladesperre, andere Generationen und der
+Regelbetrieb sind nur mit einem Geräteemulator geprüft. Die Steuerung erst einschalten, wenn Ladestand und
+Leistungen mit der Anzeige des Wechselrichters übereinstimmen.
 
 - **Speicher / Hybrid-Wechselrichter → Kostal PLENTICORE:** Hybridwechselrichter mit Akku. Beim
   Batteriewechselrichter PLENTICORE BI gibt es Messwerte und Grenzen, aber kein Netzladen.
@@ -895,8 +897,10 @@ vergleichen, der kleinere gilt. Lässt sich der Zähler gerade sicher dem Netzan
 - Passt die Richtung der AC-Leistung nicht zu PV- und Akkuleistung, fehlt der Wert
   (`sign_conflict`).
 - Wo der Zähler sitzt, ist nicht lesbar. Zeigt er bei mindestens 300 W AC-Leistung genau den
-  Hausverbrauch, misst er im Hauszweig: Dann fehlen Netz- und Hausleistung (`meter_position`), bis sich
-  das Gegenteil zeigt, und das Haus braucht eine andere Netzquelle. Die Einrichtung schlägt den Zähler nur
+  Hausverbrauch, fehlen Netz- und Hausleistung für diese Messung. Hält das 30 s lang an, misst er im
+  Hauszweig (`meter_position`): Dann fehlen sie, bis sich das Gegenteil zeigt, und das Haus braucht eine
+  andere Netzquelle. Kürzer kommt es nach schnellen Änderungen vor, weil der Zähler der AC-Leistung
+  vorauseilt. Die Einrichtung schlägt den Zähler nur
   vor, wenn sich sein Platz am Netzanschluss gezeigt hat.
 - Besteht eine Antwort nur aus Nullen und passt das nicht zu den übrigen Werten, gilt sie als Lesefehler.
   Eine Leistung von 0 W muss dafür um mindestens 300 W abweichen.
@@ -926,7 +930,13 @@ vergleichen, der kleinere gilt. Lässt sich der Zähler gerade sicher dem Netzan
   **kann dabei entladen, auch wenn EOS das Entladen sperrt**. Erst dann gelten die neuen Grenzen. Das ist kein
   Fehler und wird nicht gemeldet. Braucht ein Auto zum Laden aus PV in dieser Zeit den Akku, bricht es einmal ab
   und startet danach neu.
-- Ein Netzladen beginnt dagegen sofort. Die bisherigen Grenzen laufen dabei weiter; eine Ladegrenze, die es
+- **Manche Geräte ändern die Ladeleistung nur langsam.** Ein PLENTICORE M G3 braucht beim Netzladen rund
+  10 W/s: knapp 3 Minuten bis 1500 W und 9 Minuten bis 5000 W. Zurück geht es mit rund 8 W/s. Nach dem Ende
+  oder einer kleineren Vorgabe lädt der Akku also noch minutenlang stärker als verlangt, auch aus dem Netz,
+  längstens bis zum Zeitlimit, wenn das Laden endet. Das Plugin wartet, solange die Leistung fällt. Ladegrenzen
+  wirken an diesem Gerät nach etwa 10 s. Bei kurzen günstigen Preisfenstern und einer knappen Netzbezugsgrenze
+  die größte Ladeleistung entsprechend kleiner wählen.
+- Vor einem Netzladen gibt es dagegen keine Pause. Die bisherigen Grenzen laufen dabei weiter; eine Ladegrenze, die es
   bremsen würde, hebt das Plugin dabei an. Kostal beschreibt Sollwert und Grenzen als getrennte Register;
   dass der Wechselrichter beide zugleich befolgt, ist **an keinem Gerät geprüft**.
 - Ein neuer Befehl gilt erst als ausgeführt, wenn der Wechselrichter ihn zeigt oder der Akku nicht mehr tut als
@@ -939,7 +949,7 @@ vergleichen, der kleinere gilt. Lässt sich der Zähler gerade sicher dem Netzan
   mit der Hälfte davon lädt.
 - Ob ein Befehl weiter wirkt, prüft das Plugin zweifach: Zeigt der Wechselrichter 90 s nach dem Senden noch einen
   früheren Befehl oder keine Grenze, oder liegt die Akkuleistung 120 s lang mehr als 300 W über der Grenze,
-  sendet es den Befehl weiter. Ändert das in 30 s nichts, schaltet sich die Steuerung ab (`readback_mismatch`).
+  ohne zu fallen, sendet es den Befehl weiter. Ändert das in 30 s nichts, schaltet sich die Steuerung ab (`readback_mismatch`).
   Nutzer berichten, dass ein PLENTICORE G3 trotz Sperre mit 130 bis 260 W weiter entlädt; das bleibt darunter.
   Ebenso berichten sie, dass die Entladesperre an einem G2 zeitweise auch das Laden aus PV verhinderte.
 - Lädt der Akku beim Netzladen 180 s lang nicht (unter 95 % Ladestand), entlädt er stattdessen 120 s lang mit

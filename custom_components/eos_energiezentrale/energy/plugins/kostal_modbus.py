@@ -105,6 +105,8 @@ FULL_SOC = 95
 SIGN_W, SIGN_A = 300, .5
 # The grid meter reads the consumption of the house itself if both are closer than this.
 SAME_W = 100
+# Only if it does so this often in a row and for this long: after a fast change the meter is ahead of the AC power.
+HOUSE_READINGS, HOUSE_S = 3, 30
 CONFLICTS = 3
 
 
@@ -286,6 +288,8 @@ class KostalConnection(ModbusDevice):
         self.supply=None
         # Whether the meter sits at the grid connection, None as long as nothing has shown it.
         self.meter_fits=None
+        # How often in a row it seemed to measure the house, and since when.
+        self.house_side,self.house_since=0,None
         # Registers this inverter has answered for.
         self.answered=set()
 
@@ -432,13 +436,22 @@ class KostalConnection(ModbusDevice):
             # Exactly 0 W although the house needs something else: an empty answer.
             if not grid and abs(used-ac)>=SIGN_W: return None
             if abs(ac)>=SIGN_W:
-                if abs(grid-used)<=SAME_W: self.meter_fits=False
-                elif abs(grid+ac-used)<=SAME_W: self.meter_fits=True
+                if abs(grid-used)<=SAME_W: return self._on_the_house_side()
+                if abs(grid+ac-used)<=SAME_W: self.meter_fits=True
+            self.house_side,self.house_since=0,None
         # Once found in the wrong place it stays there until it shows the opposite.
-        if self.meter_fits is False:
-            self.problem('grid',GRID_POWER,2,45,'meter_position')
-            return None
-        return grid
+        return grid if self.meter_fits is not False else self._misplaced()
+
+    def _on_the_house_side(self):
+        """The meter reads what the house uses: no grid power, and for sure the wrong place if that lasts."""
+        now=monotonic()
+        if self.house_since is None: self.house_since=now
+        self.house_side+=1
+        if self.house_side>=HOUSE_READINGS and now-self.house_since>=HOUSE_S: self.meter_fits=False
+        return self._misplaced() if self.meter_fits is False else None
+
+    def _misplaced(self):
+        self.problem('grid',GRID_POWER,2,45,'meter_position')
 
     def read(self,now,storage=True):
         self.diagnostics['failure']=None
@@ -550,6 +563,8 @@ class KostalModbus(BatteryDriver):
         # Since when the battery takes nothing although it should, and since when it does something else than
         # ordered; attempts to charge without effect.
         self.idle_since=self.excess_since=None
+        # The lowest power seen since then.
+        self.excess_w=0
         self.failures=0
         self.retry_at=None
         # A charge was without effect: its end did not arrive yet; only the battery itself shows what the inverter does.
@@ -633,7 +648,10 @@ class KostalModbus(BatteryDriver):
         # A command that stayed without an answer says nothing about the charge.
         if setpoint is not None or not self.orders.may_be(SETPOINT):
             self.idle_since=(self.idle_since or now) if idle else None
-        self.excess_since=(self.excess_since or now) if excess else None
+        # Some inverters take minutes to come down from a charge: as long as the power falls, it follows.
+        if not excess: self.excess_since=None
+        elif self.excess_since is None or abs(watts)<=self.excess_w-EFFECT_MARGIN_W:
+            self.excess_since,self.excess_w=now,abs(watts)
 
     def _beyond(self,watts):
         """Whether the battery takes or gives more than ordered."""

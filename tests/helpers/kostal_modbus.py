@@ -47,8 +47,14 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         # The device shows its commands ``lag`` seconds late. Register -> number of answers for it with nothing but 0.
         self.lag, self.empty = 0, {}
         self.time, self.shown = 0, [(float('-inf'), {})]
+        # A PLENTICORE M G3 moves to a setpoint by this much (W/s), starting at 0 W; None: at once.
+        self.ramp, self.level = None, 0
 
     def tick(self, seconds):
+        if self.ramp is not None:
+            target = -self.commands.get(SETPOINT, 0)
+            step = self.ramp * seconds
+            self.level = self.level + max(-step, min(step, target - self.level)) if SETPOINT in self.commands else 0
         self.time += seconds
         self.age += seconds
         if self.age >= self.timeout:
@@ -73,7 +79,9 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
         commands = self.commands if self.mode == 2 else {}
         charge, discharge = (min(commands.get(key, most), most)
                              for key, most in zip((MAX_CHARGE, MAX_DISCHARGE), self.allowed))
-        wanted = -commands[SETPOINT] if SETPOINT in commands and self.follows else self.solar - self.house
+        wanted = self.solar - self.house
+        if SETPOINT in commands and self.follows:
+            wanted = -commands[SETPOINT] if self.ramp is None else self.level
         return max(-discharge, min(charge, wanted))
 
     def float_words(self, value):

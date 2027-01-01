@@ -522,8 +522,8 @@ meldet „nicht verfügbar“), `scale_invalid` (Skalierungsfaktor außerhalb �
 oder `out_of_range` (unplausibler skalierter Wert), dazu Stufe `mppt`, Unit-ID und
 Registeradresse.
 
-Beim Kostal-Plugin `kostal_modbus` heißt `meter_position`, dass der Energiezähler im Hauszweig
-statt am Netzanschluss misst, und `sign_conflict`, dass die Richtung der AC-Leistung nicht zu PV-
+Beim Kostal-Plugin `kostal_modbus` heißt `meter_position`, dass der Energiezähler mindestens 30 s lang
+den Hauszweig statt des Netzanschlusses gemessen hat, und `sign_conflict`, dass die Richtung der AC-Leistung nicht zu PV-
 und Akkuleistung passt. Die Warnung `kostal_modbus battery_power_sign` erscheint einmal bis
 zum Neuladen der Integration, wenn Leistung und Strom des Akkus dreimal nacheinander
 entgegengesetzte Vorzeichen haben; das Plugin rechnet dann mit Strom mal Spannung. Die Warnung
@@ -909,8 +909,8 @@ names the cause per measurement: `not_implemented` (register reports "not
 available"), `scale_invalid` (scale factor outside -10 to +10) or `out_of_range`
 (implausible scaled value), with stage `mppt`, unit ID and register address.
 
-For the Kostal plugin `kostal_modbus`, `meter_position` means that the energy meter measures
-the house branch instead of the grid connection, and `sign_conflict` that the direction of the
+For the Kostal plugin `kostal_modbus`, `meter_position` means that the energy meter has measured
+the house branch instead of the grid connection for at least 30 s, and `sign_conflict` that the direction of the
 AC power does not match PV and battery power. The warning `kostal_modbus battery_power_sign`
 appears once until the integration is reloaded if power and current of the battery have opposite
 signs three times in a row; the plugin then calculates with current times voltage. The warning

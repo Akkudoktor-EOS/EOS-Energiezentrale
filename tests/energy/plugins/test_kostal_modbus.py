@@ -163,12 +163,43 @@ def test_an_ac_power_against_the_direction_of_the_dc_side_is_no_reading():
 
 @pytest.mark.parametrize('solar,battery,grid', [(9000, 6000, None), (0, 0, 500)])
 def test_a_meter_on_the_house_side_is_not_taken_for_the_grid_connection(solar, battery, grid):
-    with kostal(solar=solar, house=500) as (driver, server):
+    with clocked(solar=solar, house=500) as (driver, server, advance):
         server.house_side, server.forced = True, battery
-        value = driver.read({}, NOW)
+        for _ in range(4):
+            # Not even before it is certain: the value would be wrong.
+            assert watts(driver.read({}, NOW))['grid'] == grid
+            advance(10)
         # Without AC power the house draws all it uses from the grid: both positions read the same.
-        assert watts(value)['grid'] == grid
         assert (driver._source_problems.get('grid') or {}).get('reason') == (None if grid else 'meter_position')
+
+
+@pytest.mark.parametrize('readings,seconds,known', [(1, 4, True), (1, 4, False), (2, 12, True), (6, 4, True)])
+def test_a_meter_ahead_of_the_ac_power_for_a_moment_stays_at_the_grid_connection(readings, seconds, known):
+    """As seen on a PLENTICORE M G3: the battery charges again, the meter shows it, the AC power not yet."""
+    with clocked(solar=3577, house=37) as (driver, server, advance):
+        server.forced = 999 if known else 3555
+        assert watts(driver.read({}, NOW))['grid'] == (-2541 if known else 15)
+        server.forced, server.numbers = 3555, {172: 2442}
+        for _ in range(readings):
+            assert watts(driver.read({}, NOW))['grid'] is None
+            assert driver._source_problems['grid']['reason'] == 'not_reported'
+            advance(seconds)
+        # Nothing may be left of it: with the battery taking all there is no AC power that would show the opposite.
+        server.numbers = {}
+        for _ in range(5):
+            assert watts(driver.read({}, NOW))['grid'] == 15 and not driver._source_problems
+            advance(10)
+
+
+def test_moments_far_apart_do_not_add_up_to_a_meter_on_the_house_side():
+    with clocked(solar=3577, house=37) as (driver, server, advance):
+        server.forced = 3555
+        for _ in range(5):
+            server.numbers = {172: 2442}
+            assert watts(driver.read({}, NOW))['grid'] is None
+            server.numbers = {}
+            advance(600)
+            assert watts(driver.read({}, NOW))['grid'] == 15
 
 
 def test_without_a_meter_there_is_no_grid_power():
@@ -822,9 +853,10 @@ def test_the_setup_takes_size_and_powers_from_the_device(words, numbers, solar, 
 
 @pytest.mark.parametrize('missing', [{'errors': {106: 2}}, {'numbers': {116: nan}}])
 def test_a_meter_whose_place_does_not_show_is_neither_proposed_nor_trusted_again(missing):
-    with kostal(solar=9000) as (driver, server):
+    with clocked(solar=9000) as (driver, server, advance):
         server.house_side = True
-        assert watts(driver.read({}, NOW))['grid'] is None
+        for _ in range(4):
+            advance(10)
         vars(server).update(missing)
         assert watts(driver.read({}, NOW))['grid'] is None and 'grid' in driver._source_problems
     with kostal(solar=9000) as (driver, server):
@@ -1910,6 +1942,40 @@ def test_a_battery_that_does_not_stand_after_a_charge_is_noticed_also_with_a_lon
         advance(5)
         run(server, driver, advance, HOLD, plugin.EFFECT_S)
         assert refusal(driver, HOLD).reason == 'readback_mismatch'
+
+
+# A PLENTICORE M G3 changes the battery power by 8 to 10 W/s after a setpoint.
+@pytest.mark.parametrize('after', [HOLD, BatteryCommand('limits', 1000, 9000), BatteryCommand('grid_charge', 1500)],
+                         ids=['block', 'limits', 'less power'])
+def test_an_inverter_that_slowly_takes_a_charge_back_follows_the_command(after):
+    with clocked(solar=0, command_timeout_s=180) as (driver, server, advance):
+        server.timeout, server.ramp = 180, 8
+        run(server, driver, advance, BatteryCommand('grid_charge', 5000), 700)
+        assert server.battery == 5000
+        run(server, driver, advance, after, 600)
+        assert server.battery == (1500 if after.mode == 'grid_charge' else -500 if after is not HOLD else 0)
+
+
+def test_a_slow_start_of_a_charge_is_no_failure():
+    with clocked(solar=0, command_timeout_s=180) as (driver, server, advance):
+        server.timeout, server.ramp = 180, 8
+        writes = run(server, driver, advance, BatteryCommand('grid_charge', 5000), 700)
+        assert {item[1:] for item in writes} == {(SETPOINT, -5000)} and server.battery == 5000
+
+
+@pytest.mark.parametrize('after', [HOLD, BatteryCommand('grid_charge', 1500)], ids=['block', 'less power'])
+def test_a_charge_that_stops_falling_halfway_is_noticed(after):
+    with clocked(solar=0, command_timeout_s=600) as (driver, server, advance):
+        server.timeout, server.ramp = 600, 8
+        run(server, driver, advance, BatteryCommand('grid_charge', 5000), 700)
+        run(server, driver, advance, after, 150)
+        # Small changes up and down do not count as falling.
+        level = server.battery
+        with pytest.raises((ModbusError, GridChargeUnavailable)):
+            for second in range(0, 2 * plugin.EFFECT_S, 5):
+                server.forced = level + (-40 if second % 10 else 40)
+                run(server, driver, advance, after, 5)
+        assert second >= plugin.EFFECT_S - 30
 
 
 def test_a_battery_a_little_beyond_a_high_limit_is_noticed():
