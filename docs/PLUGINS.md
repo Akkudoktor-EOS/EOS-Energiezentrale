@@ -1614,6 +1614,11 @@ Netzbezugsgrenze muss die volle Leistung zulassen. Ist der Maximalstrom der Einr
 kleiner als der feste Ladestrom, bleibt die Steckdose aus, weil das Ladegerät die Grenze
 nicht einhalten kann.
 
+Meldet der Schalter „aus“ und fehlt ein aktueller Leistungswert (`unknown` oder älter als
+120 Sekunden), zählt die Steckdose für Hausverbrauch, Anzeige und Historie mit 0 W. Die
+Regelung nimmt diesen Wert nicht: Ohne aktuellen Messwert schaltet sie die Steckdose nicht
+ein, weil sie das Laden danach nicht überwachen könnte.
+
 Ohne Stecker-Sensor kann eine ausgeschaltete Steckdose nicht erkennen, ob ein Fahrzeug
 angeschlossen ist; das Plugin meldet das Fahrzeug dann als verbunden. Fließt nach dem
 Einschalten keine Leistung (Fahrzeug voll oder nicht angeschlossen), erkennt das die
@@ -1941,6 +1946,9 @@ Nur für SoC darf ein Treiber mit `soc_max_age` ein begründetes Meldeintervall 
 höchstens 360 Sekunden angeben (Victron: 360 s). Standard und Leistungsfrist
 bleiben 120 Sekunden; auch ein Speicherpool validiert jedes Gerät zuerst einzeln.
 Wallbox-Leistungsmessungen ohne aktuelle Zeitmarke werden nicht zur Regelung verwendet.
+Kann eine Wallbox nachweislich keine Leistung aufnehmen (Versorgung bestätigt aus), darf das
+Plugin optional `switched_off=True` setzen und `watts` bei fehlendem Messwert `None` lassen:
+Hausverbrauch, Anzeige und Historie rechnen dann mit 0 W, die Regelung nicht.
 Nicht unterstützte Befehle und ungültige Strom-/Leistungsvorgaben werden vor dem
 Hardwareaufruf abgewiesen.
 
