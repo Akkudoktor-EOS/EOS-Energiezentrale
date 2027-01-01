@@ -27,13 +27,16 @@ def keep(case, goals=True, values=VALUES):
     case.app.set_armed(True)
 
 
-def run(case, seconds):
+def run(case, seconds, planned=True):
     view = None
     for offset in seconds:
         now = NOW + timedelta(seconds=offset)
         case.ha.states.return_value = case.states(when=now)
         case.box.read.return_value = replace(reading(), sample=now)
-        case.eos.plan.return_value = case.plan(now, 'FORCED_CHARGE', .5)
+        plan = case.plan(now, 'FORCED_CHARGE', .5)
+        if not planned:
+            plan['instructions'] = plan['instructions'][:1]  # Only the storage.
+        case.eos.plan.return_value = plan
         case.app.tick(now, offset)
         view = view_state(case.app.snapshot(now), now)
     return view
@@ -89,6 +92,23 @@ def test_incomplete_values_pause_the_plan_and_are_named_until_they_are_there(cas
     view = run(case, range(200, 500, 15))
     case.eos.set_vehicle_goal.assert_called()
     assert 'vehicle_limits' not in codes(view)
+
+
+@pytest.mark.parametrize(('values', 'charged'), ((dict.fromkeys(VALUES), False), (VALUES, True)))
+def test_only_a_complete_vehicle_without_a_plan_is_charged_by_the_replacement(case, values, charged):
+    keep(case, values=values)
+    run(case, range(0, 1500, 15), planned=False)
+    assert case.box.charge.called is charged
+
+
+@pytest.mark.parametrize(('values', 'charged'), ((dict.fromkeys(VALUES), False), (VALUES, True)))
+def test_as_late_as_possible_waits_for_the_values_of_eos_too(case, values, charged):
+    keep(case, values=values)
+    case.config.daily = daily_settings({'charge_plans': [{
+        'id': 'work', 'schedule': 'once', 'target_soc': 80, 'late': True,
+        'departure': (NOW + timedelta(hours=1)).isoformat()}]}, 20)
+    run(case, range(0, 200, 15), planned=False)
+    assert case.box.charge.called is charged
 
 
 def test_a_failed_read_keeps_the_last_values(case):
