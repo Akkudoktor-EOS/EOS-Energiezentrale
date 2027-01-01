@@ -118,13 +118,14 @@ describe('panel state', () => {
   it('is read again when a save asks for it during an earlier request', async () => {
     const origin = 'https://ha.example'
     const asked: { id: number; client: string }[] = []
-    let listener: (event: MessageEvent) => void = () => undefined
+    const listeners: ((event: MessageEvent) => void)[] = []
     const parent = { postMessage: (message: unknown) => { asked.push(message as { id: number; client: string }) } }
-    const view = { parent, location: { origin, href: `${origin}/?lang=de` }, addEventListener: (_: string, handler: typeof listener) => { listener = handler } }
+    const view = { parent, location: { origin, href: `${origin}/?lang=de` }, addEventListener: (_: string, handler: (event: MessageEvent) => void) => { listeners.push(handler) } }
     const app = createAppStore({ view: view as unknown as BridgeWindow & Window, clientId: 'c' })
     const answer = async (state: string) => {
       const message = asked.shift()!
-      listener({ source: parent, origin, data: { channel: 'eos-energy-response', id: message.id, client: message.client, result: { live: {}, state } } } as unknown as MessageEvent)
+      const event = { source: parent, origin, data: { channel: 'eos-energy-response', id: message.id, client: message.client, result: { live: {}, state } } } as unknown as MessageEvent
+      listeners.forEach(listener => listener(event))
       await flush()
     }
     const polled = app.host.refresh()
