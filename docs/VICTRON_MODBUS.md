@@ -170,7 +170,8 @@ Adresse ab, liest das Plugin die Bereiche wieder einzeln.
 Der flüchtige Netzsollwert 2716/2717 ab 3.50 vermeidet wiederholte persistente
 Writes auf die alten Sollwertregister. Bei einem Kommunikationsausfall gibt es
 über beide Steuerpfade **keinen garantierten automatischen Timeout** der Stellwerte.
-Sie können am GX bestehen bleiben; Geräte-/BMS-Schutz und eine passende lokale
+Die Lade- und Entladegrenzen bleiben am GX stehen, nur der flüchtige Sollwert verfällt
+(siehe „Auffrischen des flüchtigen Sollwerts“); Geräte-/BMS-Schutz und eine passende lokale
 Ausfallstrategie sind weiter erforderlich.
 
 ### Netzsollwert bei gesperrter Entladung
@@ -194,9 +195,9 @@ kein Sofortschutz: In einem Test mit Venus OS 3.87 dauerte es 13 bis 20 Sekunden
 ### Auffrischen des flüchtigen Sollwerts
 
 Ab Venus OS 3.50 schreibt das Plugin einen Sollwert ungleich 0 W in 2716/2717 bei jedem Regelbefehl
-erneut, auch wenn er gleich bleibt. Auf einer älteren Venus-Version verlor ein nicht wiederholter
-Sollwert nach kurzer Zeit seine Wirkung. Das Register ist flüchtig, der Flash-Speicher wird dadurch
-nicht belastet. Der Sollwert 0 W und das dauerhaft gespeicherte Register 2700 werden nicht wiederholt.
+erneut, auch wenn er gleich bleibt. Der GX verwirft den flüchtigen Sollwert sonst: Mit Venus OS 3.87
+verfiel er in einer Messung jedes Mal 300 Sekunden nach dem letzten Schreiben, das Register liefert dann 0.
+Das Register ist flüchtig, der Flash-Speicher wird durch das Wiederholen nicht belastet. Der Sollwert 0 W und das dauerhaft gespeicherte Register 2700 werden nicht wiederholt.
 
 ### Grenzfälle beim Netzladen
 
@@ -424,8 +425,9 @@ on the charging power. The GX measures the grid connection itself, so changes of
 need no new value. If the import would exceed the setpoint, the GX lowers the charge. This is
 not an instant protection: in a test with Venus OS 3.87 it took 13 to 20 seconds. From Venus OS
 3.50 on, a setpoint other than 0 W is written to 2716/2717 again with every control command, even if
-unchanged: on an older Venus version a setpoint that was not repeated lost its effect after a short
-time. The register is volatile, so this does not wear the flash. 0 W and the persistent register
+unchanged. Otherwise the GX drops it: in a measurement with Venus OS 3.87 it expired 300 seconds after
+the last write every time, and the register then reads 0. The register is volatile, so repeating the
+value does not wear the flash. 0 W and the persistent register
 2700 are not repeated. Before Venus
 OS 3.50 register 2700 holds at most 32767 W; a higher permitted import is limited to that. If the
 battery cannot charge (full, or too little power for 1 A), the setpoint stays at 0 W while the
@@ -459,7 +461,8 @@ house consumption; beyond 500 W / 25 % from the efficiency estimate (e.g. an unr
 source) the estimate stays. Control always uses the estimate. Otherwise efficiencies
 (default 0.95) approximate DC/AC conversion.
 DVCC also limits solar charging; BMS and hardware can constrain achieved power.
-Communication loss does not guarantee automatic expiry of the settings. Retain
+Communication loss does not guarantee automatic expiry of the settings: only the volatile
+setpoint expires, the charge and discharge limits remain. Retain
 device-side protections and a suitable local failure strategy. Tests use a local
 protocol emulator; a field test on a Victron GX system with ESS control runs stably
 ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)); other

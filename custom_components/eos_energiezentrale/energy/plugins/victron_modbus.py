@@ -397,8 +397,8 @@ class VictronModbus(BatteryDriver):
         if address==2700 and not self._legacy_warning:
             _LOGGER.warning('victron_modbus legacy_persistent_setpoint: ESS uses register 2700 before Venus OS 3.50; changed setpoints are persistent and may cause flash writes and VRM logging')
             self._legacy_warning=True
-        # The volatile setpoint is repeated on every command: on an older Venus OS it was seen to lose its
-        # effect after a while. This costs no flash. 0 needs no repetition; register 2700 is persistent.
+        # The volatile setpoint is repeated on every command: the GX drops it 300 s after the last write
+        # (measured with Venus OS 3.87). This costs no flash. 0 needs no repetition; register 2700 is persistent.
         self._write(address,words,refresh=refresh and address==2716 and watts!=0)
 
     def close(self):
