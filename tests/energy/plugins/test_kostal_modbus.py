@@ -198,6 +198,17 @@ def test_a_meter_ahead_of_the_ac_power_for_a_moment_stays_at_the_grid_connection
             advance(10)
 
 
+def test_two_such_readings_with_a_gap_between_them_prove_nothing():
+    with clocked(solar=3577, house=37) as (driver, server, advance):
+        server.forced, server.numbers = 3555, {172: 2442}
+        # ``advance`` reads once at the end.
+        for seconds in 0, 40:
+            advance(seconds)
+            assert driver._source_problems['grid']['reason'] == 'not_reported'
+        server.numbers = {}
+        assert watts(driver.read({}, NOW))['grid'] == 15
+
+
 def test_moments_far_apart_do_not_add_up_to_a_meter_on_the_house_side():
     with clocked(solar=3577, house=37) as (driver, server, advance):
         server.forced = 3555
