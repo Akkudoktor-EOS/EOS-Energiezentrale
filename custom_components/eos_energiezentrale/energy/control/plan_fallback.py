@@ -39,7 +39,7 @@ def cheapest_now(slots, now, departure, needed_s):
         if finish > begin:
             usable.append((price, begin, (finish - begin).total_seconds()))
     covered, chosen = 0., []
-    for price, begin, length in sorted(usable, key=lambda row: (row[0], row[1])):
+    for _price, begin, length in sorted(usable, key=lambda row: (row[0], row[1])):
         if covered >= needed_s:
             break
         chosen.append(begin)

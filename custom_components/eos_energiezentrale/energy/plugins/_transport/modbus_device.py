@@ -54,7 +54,7 @@ class ModbusDevice:
     ADDRESS_OFFSET=0
     #: Exceptions this device also answers by chance, e.g. while other programs ask it: a request counts as refused
     #: only when it is refused again and again.
-    CHANCE=()
+    CHANCE: tuple[int, ...]=()
 
     def __init__(self,values,**options):
         try: host=checked_host(values['host'])
