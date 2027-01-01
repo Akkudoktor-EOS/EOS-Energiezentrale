@@ -1,5 +1,6 @@
 """Shared test helpers (rct); no tests are defined here."""
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
+from socket import SHUT_RDWR
 import socketserver
 from threading import Event, Thread
 from time import monotonic
@@ -64,6 +65,9 @@ class Device(socketserver.ThreadingMixIn, socketserver.TCPServer):
 
     def disconnect(self):
         for connection in self.connections:
+            # Under Linux, close() alone ends nothing while the other thread still waits for data.
+            with suppress(OSError):
+                connection.shutdown(SHUT_RDWR)
             connection.close()
         self.connections.clear()
 
