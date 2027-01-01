@@ -48,11 +48,11 @@
             "description": "Optional. Aus den Energiestatistiken der letzten 365 vollständigen Tage wird ein Wert zur Bestätigung berechnet.",
             "data": {
               "house": "Haushaltsstromzähler",
-              "heat": "Zusätzlicher Wärmepumpenstromzähler"
+              "heat": "Separate Heizstromzähler"
             },
             "data_description": {
               "house": "Wähle einen kumulativen Verbrauchssensor. Wenn du eigenen PV-Strom nutzt, wähle den Gesamtverbrauch statt des reinen Netzbezugs.",
-              "heat": "Nur auswählen, wenn der Haushaltszähler den Wärmepumpenverbrauch noch nicht enthält. Bei einer Kaskade nutze die bereits in Home Assistant berechneten Verbrauchssensoren."
+              "heat": "Wähle Zähler für Heizstrom, der im Haushaltszähler noch nicht enthalten ist. Wähle entweder einen Gesamtzähler oder die einzelnen Zähler, zum Beispiel für Wärmepumpe und Heizstab. Nutze bei einer Kaskade die bereits in Home Assistant berechneten Verbrauchssensoren."
             }
           }
         }
@@ -3132,7 +3132,7 @@
     },
     "error": {
       "house_energy_required": "Wähle zuerst einen Haushaltsstromzähler.",
-      "duplicate_energy_meter": "Wähle zwei verschiedene Zähler oder lasse den Wärmepumpenzähler leer.",
+      "duplicate_energy_meter": "Wähle jeden Zähler nur einmal aus, einschließlich des Haushaltszählers.",
       "annual_energy_unavailable": "Es ist kein verwendbarer Jahresverbrauch (500–100.000 kWh) verfügbar. Prüfe die Langzeitstatistik der Zähler oder leere die Auswahl und trage den Jahresverbrauch von Hand ein.",
       "cannot_connect": "EOS antwortet nicht. Läuft EOS? Stimmt die Adresse mit :8503 am Ende?",
       "invalid_config": "Das passt noch nicht. Bitte die Angaben prüfen.",
@@ -3374,11 +3374,11 @@
             "description": "Optional. Aus den Energiestatistiken der letzten 365 vollständigen Tage wird ein Wert zur Bestätigung berechnet.",
             "data": {
               "house": "Haushaltsstromzähler",
-              "heat": "Zusätzlicher Wärmepumpenstromzähler"
+              "heat": "Separate Heizstromzähler"
             },
             "data_description": {
               "house": "Wähle einen kumulativen Verbrauchssensor. Wenn du eigenen PV-Strom nutzt, wähle den Gesamtverbrauch statt des reinen Netzbezugs.",
-              "heat": "Nur auswählen, wenn der Haushaltszähler den Wärmepumpenverbrauch noch nicht enthält. Bei einer Kaskade nutze die bereits in Home Assistant berechneten Verbrauchssensoren."
+              "heat": "Wähle Zähler für Heizstrom, der im Haushaltszähler noch nicht enthalten ist. Wähle entweder einen Gesamtzähler oder die einzelnen Zähler, zum Beispiel für Wärmepumpe und Heizstab. Nutze bei einer Kaskade die bereits in Home Assistant berechneten Verbrauchssensoren."
             }
           }
         }
@@ -3648,7 +3648,7 @@
     },
     "error": {
       "house_energy_required": "Wähle zuerst einen Haushaltsstromzähler.",
-      "duplicate_energy_meter": "Wähle zwei verschiedene Zähler oder lasse den Wärmepumpenzähler leer.",
+      "duplicate_energy_meter": "Wähle jeden Zähler nur einmal aus, einschließlich des Haushaltszählers.",
       "annual_energy_unavailable": "Es ist kein verwendbarer Jahresverbrauch (500–100.000 kWh) verfügbar. Prüfe die Langzeitstatistik der Zähler oder leere die Auswahl und trage den Jahresverbrauch von Hand ein.",
       "cannot_connect": "EOS antwortet nicht. Läuft EOS? Stimmt die Adresse mit :8503 am Ende?",
       "influx_password_choice": "Passwort und Umgebungsvariable zusammen geht nicht. Leere dieses Feld, dann gilt das eingegebene Passwort; sonst gilt die Variable.",

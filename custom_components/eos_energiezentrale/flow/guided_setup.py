@@ -254,22 +254,24 @@ class GuidedSetupMixin:
                                 longitude=float(place.get('longitude', self.answers['longitude'])),
                                 annual_kwh=round(float(user_input.get('annual_kwh', self.answers['annual_kwh']))))
             source = user_input.get('energy_meters') or {}
-            house, heat = source.get('house'), source.get('heat')
-            if not (house or heat):
+            house, heating = source.get('house'), source.get('heat') or []
+            if not (house or heating):
                 return await self.async_step_pv()
             if not house:
                 errors['base'] = 'house_energy_required'
-            elif house == heat:
+            elif len({house, *heating}) != 1 + len(heating):
                 errors['base'] = 'duplicate_energy_meter'
-            elif (annual := await self._annual_energy([house, heat] if heat else [house])) is None:
+            elif (annual := await self._annual_energy([house, *heating])) is None:
                 errors['base'] = 'annual_energy_unavailable'
             else:
                 self.answers['annual_kwh'] = annual
                 return await self.async_step_annual_energy()
 
-        energy_sensor = selector.EntitySelector(selector.EntitySelectorConfig(
-            filter=selector.EntityFilterSelectorConfig(domain='sensor', device_class='energy')))
-        meter_schema = {vol.Optional(key): energy_sensor for key in ('house', 'heat')}
+        energy_filter = selector.EntityFilterSelectorConfig(domain='sensor', device_class='energy')
+        meter_schema = {
+            vol.Optional('house'): selector.EntitySelector(selector.EntitySelectorConfig(filter=energy_filter)),
+            vol.Optional('heat'): selector.EntitySelector(selector.EntitySelectorConfig(filter=energy_filter, multiple=True)),
+        }
         return self.async_show_form(step_id='site', last_step=False, errors=errors, data_schema=FoldedSchema({
             vol.Required('location', default={'latitude': self.answers['latitude'], 'longitude': self.answers['longitude']}):
                 selector.LocationSelector(selector.LocationSelectorConfig(radius=False)),

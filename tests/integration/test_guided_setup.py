@@ -2166,14 +2166,15 @@ class ClearedOptions(HomeAssistantCase):
 class AnnualEnergy(GuidedSetup):
     async def test_site_calculates_annual_consumption_from_separate_meters(self):
         site = await self.until_site()
-        house, heat = 'sensor.house_energy', 'sensor.heat_energy'
+        house, heat, heater = 'sensor.house_energy', 'sensor.heat_energy', 'sensor.heater_energy'
         statistics = {house: [{'sum': 5000 + 10 * day} for day in range(366)],
-                      heat: [{'sum': 2000 + 5 * day} for day in range(366)]}
+                      heat: [{'sum': 2000 + 5 * day} for day in range(366)],
+                      heater: [{'sum': 100 + 2 * day} for day in range(366)]}
         with patch(ROOT + 'flow.guided_setup.read_statistics', new=AsyncMock(return_value=statistics)) as read:
-            result = await self.step(site, {'annual_kwh': 4000, 'energy_meters': {'house': house, 'heat': heat}})
+            result = await self.step(site, {'annual_kwh': 4000, 'energy_meters': {'house': house, 'heat': [heat, heater]}})
         self.assertEqual(result['step_id'], 'annual_energy')
-        self.assertEqual(result['data_schema']({})['annual_kwh'], 5475)
-        self.assertEqual(read.await_args.args[1], [house, heat])
+        self.assertEqual(result['data_schema']({})['annual_kwh'], 6205)
+        self.assertEqual(read.await_args.args[1], [house, heat, heater])
         self.assertEqual(read.await_args.kwargs, {'period': 'day', 'types': ('sum',), 'units': {'energy': 'kWh'}})
         result = await self.step(result, {'annual_kwh': 5500})
         self.assertEqual(result['step_id'], 'pv')
@@ -2186,7 +2187,10 @@ class AnnualEnergy(GuidedSetup):
         site = await self.until_site()
         house = 'sensor.house_energy'
         with patch(ROOT + 'flow.guided_setup.read_statistics', new=AsyncMock()) as read:
-            result = await self.step(site, {'annual_kwh': 4000, 'energy_meters': {'house': house, 'heat': house}})
+            result = await self.step(site, {'annual_kwh': 4000, 'energy_meters': {'house': house, 'heat': [house]}})
+            self.assertEqual(result['errors'], {'base': 'duplicate_energy_meter'})
+            heat = 'sensor.heat_energy'
+            result = await self.step(result, {'annual_kwh': 4000, 'energy_meters': {'house': house, 'heat': [heat, heat]}})
             self.assertEqual(result['errors'], {'base': 'duplicate_energy_meter'})
             read.assert_not_awaited()
             read.return_value = {house: [{'sum': day} for day in range(100)]}

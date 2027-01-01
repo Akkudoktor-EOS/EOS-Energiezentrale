@@ -48,11 +48,11 @@
             "description": "Optional. Use the last 365 complete days of energy statistics to calculate a value you can review.",
             "data": {
               "house": "Household energy meter",
-              "heat": "Additional heat pump energy meter"
+              "heat": "Separate heating electricity meters"
             },
             "data_description": {
               "house": "Select a cumulative consumption sensor, not a power sensor or a grid import meter if you also use your own PV electricity.",
-              "heat": "Only select this if its consumption is excluded from the household meter. For a cascade, use the consumption sensors you already calculated in Home Assistant."
+              "heat": "Select meters for heating consumption excluded from the household meter. Select a combined heating meter alone, or select each separate meter, for example the heat pump and backup heater. Use the consumption sensors already calculated in Home Assistant for cascaded metering."
             }
           }
         }
@@ -3132,7 +3132,7 @@
     },
     "error": {
       "house_energy_required": "Select a household energy meter first.",
-      "duplicate_energy_meter": "Select two different meters or leave the heat pump meter blank.",
+      "duplicate_energy_meter": "Select each meter only once, including the household meter.",
       "annual_energy_unavailable": "No usable annual total (500–100,000 kWh) is available. Check the meters’ long-term statistics or clear the selection and enter the annual consumption manually.",
       "cannot_connect": "EOS does not answer. Is EOS running? Does the address end with :8503?",
       "invalid_config": "This does not fit yet. Please check the values.",
@@ -3374,11 +3374,11 @@
             "description": "Optional. Use the last 365 complete days of energy statistics to calculate a value you can review.",
             "data": {
               "house": "Household energy meter",
-              "heat": "Additional heat pump energy meter"
+              "heat": "Separate heating electricity meters"
             },
             "data_description": {
               "house": "Select a cumulative consumption sensor, not a power sensor or a grid import meter if you also use your own PV electricity.",
-              "heat": "Only select this if its consumption is excluded from the household meter. For a cascade, use the consumption sensors you already calculated in Home Assistant."
+              "heat": "Select meters for heating consumption excluded from the household meter. Select a combined heating meter alone, or select each separate meter, for example the heat pump and backup heater. Use the consumption sensors already calculated in Home Assistant for cascaded metering."
             }
           }
         }
@@ -3648,7 +3648,7 @@
     },
     "error": {
       "house_energy_required": "Select a household energy meter first.",
-      "duplicate_energy_meter": "Select two different meters or leave the heat pump meter blank.",
+      "duplicate_energy_meter": "Select each meter only once, including the household meter.",
       "annual_energy_unavailable": "No usable annual total (500–100,000 kWh) is available. Check the meters’ long-term statistics or clear the selection and enter the annual consumption manually.",
       "cannot_connect": "EOS does not answer. Is EOS running? Does the address end with :8503?",
       "influx_password_choice": "A password and an environment variable do not go together. Clear this field to use the password you entered; otherwise the variable applies.",
