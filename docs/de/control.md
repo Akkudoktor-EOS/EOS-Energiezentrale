@@ -132,9 +132,10 @@ gilt diese Wartezeit nicht.
 Reicht der PV-Überschuss allein, muss er vor jedem Start für die Dauer von `phase_wait_s`
 (Standard 60 s) anhalten, auch wenn die Wallbox nach dem letzten Stopp noch kurz „freigegeben“
 meldet. Zeigt der Netzzähler das ladende Auto früher als die Wallbox, sieht es aus wie ein anderer
-Verbraucher und passt scheinbar nicht mehr unter die Netzbezugsgrenze. Das Auto lädt dann bis zu
-30 Sekunden mit dem kleinsten Strom weiter, solange der gemessene Netzbezug die Grenze einhält.
-Liegt er darüber, stoppt es sofort.
+Verbraucher und passt scheinbar nicht mehr unter die Netzbezugsgrenze. Stopp oder Wechsel auf eine
+Phase warten dann bis zu 30 Sekunden, solange der gemessene Netzbezug die Grenze einhält. Liegt er
+darüber, stoppt das Auto sofort. Hat jemand anderes die Wallbox gestartet, z. B. in ihrer App,
+regelt die Energiezentrale das Laden sofort mit, sobald das Auto Strom zieht.
 
 Ein Speicher ohne bestätigbare Lade- und Entladebegrenzung kann den unterstützten
 Start nicht freigeben. Die Funktion arbeitet auch bei mehreren Fahrzeugen mit

@@ -11,7 +11,7 @@ from time import monotonic
 
 from ..sdk.states import reading
 from ..measurements.consumption import ConsumptionBalance, apply_balance
-from ..sdk.contracts import BatteryCommand
+from ..sdk.contracts import BatteryCommand, STOPPED_IDLE_W
 from ..model.domain import (
     battery_command, current_for_power, current_instruction, estimate_soc, house_only, plan_series,
     plan_valid, pv_budget, vehicle_within_import_limit, within_import_limit,
@@ -2377,14 +2377,18 @@ class Controller:
                     driver.pause(box)
                     self.release_car(0)
                     self.pv_session=False
+                    self.candidate = None
                     self.pv_support.reset()
                     live['car_battery_support'] = False
                 live["car_control"]="waiting_measurements"
                 return
 
         solar_only = pv and planned == 0
-        # A wallbox may report its release for a while after the stop: that is no charge to go on with.
-        running = box.enabled and self.commanded_car_w != 0
+        # A wallbox may report its release for a while after the stop: that is no charge to go on with. One that
+        # still gives power later was started by somebody else, or the stop had no effect: it is regulated at once.
+        stopping = (self.commanded_car_w == 0 and self.car_reduced_at is not None
+                    and (now - self.car_reduced_at).total_seconds() < SETTLE_S)
+        running = box.enabled and (self.commanded_car_w != 0 or not stopping and box.watts > STOPPED_IDLE_W)
         relative = solar_only and box.charging
         surplus = (pv_budget(max(0, live["solar"]), grid, box.watts if box.enabled else 0,
                              discharge, daily["reserve_w"], box.phases if relative else None,
@@ -2476,6 +2480,8 @@ class Controller:
                     and (starting or late or hard >= lowest * voltage * box.phases)
                     and not (amps is None and box.enabled and not running)):
                 if not lowering or box.amps <= lowest:
+                    if stopping and box.enabled:
+                        self.stop_car(box, grid)  # It may not have arrived.
                     return
                 # Only the stop or the phase switch waits, the current goes down at once.
                 phase, amps = box.phases, lowest
