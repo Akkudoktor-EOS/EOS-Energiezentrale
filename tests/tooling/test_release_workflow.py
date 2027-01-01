@@ -153,6 +153,13 @@ def test_ci_runs_only_checks_and_never_publishes():
     assert "'stable' || 'dev'" in jobs['release_metadata']['steps'][-1]['env']['CHANNEL']
 
 
+def test_lint_and_types_are_checked():
+    _, _, jobs = workflow('ci.yml')
+    commands = [step.get('run', '') for step in jobs['lint']['steps']]
+    assert 'python -m mypy' in commands
+    assert any(command.startswith('python -m ruff check') for command in commands)
+
+
 def test_the_required_check_needs_every_other_job_to_succeed():
     _, _, jobs = workflow('ci.yml')
     required = jobs['required']
