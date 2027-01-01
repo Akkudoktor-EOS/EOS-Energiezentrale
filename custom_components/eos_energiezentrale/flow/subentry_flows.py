@@ -451,7 +451,7 @@ class StorageFlow(DeviceFlow):
     # Address and password it was asked with (``reached_with``).
     nameplate_of = None
     # Powers of a new storage taken from its size, because neither the user nor the device named them.
-    estimated = frozenset()
+    estimated: frozenset[str] = frozenset()
 
     def __init__(self):
         super().__init__()
