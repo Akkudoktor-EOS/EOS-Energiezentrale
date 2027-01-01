@@ -846,7 +846,17 @@ class Controller:
         """
         if self.battery_limits_confirmed != self.battery_limits_request():
             return elapsed_s >= 30
-        return elapsed_s >= 60 and not self.eos_run.busy(now, EOS_RUN_HOLD_S)
+        return elapsed_s >= 60 and not self.battery_verification_waits(now)
+
+    def battery_verification_waits(self, now):
+        """Whether EOS calculates and the last successful check still counts.
+
+        Runs that follow each other without a pause look like one that never ends: the age of the
+        check limits the wait, not the run.
+        """
+        checked = self.battery_limits_confirmed_at
+        return (self.eos_run.busy(now, EOS_RUN_HOLD_S)
+                and (checked is None or (now - checked).total_seconds() < EOS_RUN_HOLD_S))
 
     def sync_battery_limits(self, now, clock, *, force=False):
         if self.external_battery_sync or not self.battery_sync_managed():
@@ -864,12 +874,13 @@ class Controller:
 
     def battery_limits_synced(self, desired, corrected, now):
         """EOS confirmed ``desired``; ``corrected`` is True if it held other values until now."""
+        if corrected is True or self.battery_limits_confirmed != desired:
+            # A run that began before may have planned with other values, see storage_maximum. That
+            # does not notice a gap in the confirmation while control is off.
+            self.confirmed_maximum = (None, None)
         self.battery_limits_confirmed = desired
         self.battery_limits_confirmed_at = now
         self.errors.pop("battery_limits", None)
-        if corrected is True:
-            # A run that began before may have planned with the other values, see storage_maximum.
-            self.confirmed_maximum = (None, None)
 
     def battery_limits_failed(self, desired, error, now):
         """Drop the confirmation, unless EOS merely did not answer the verification.

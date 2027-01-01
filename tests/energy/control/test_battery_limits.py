@@ -164,6 +164,20 @@ class BatteryLimitsRequirements(unittest.TestCase):
             self.assertEqual(sync(1039), 4)
             self.assertEqual(sync(1040), 5)
 
+    def test_runs_without_a_pause_do_not_hold_the_verification_back_forever(self):
+        with temporary_project_directory() as directory:
+            config = Configuration(dict(DEFAULTS), Mock(), directory)
+            config.update({**config.daily,"battery_min_soc":30,"battery_max_soc":90}, manage_battery_limits=True)
+            config.eos = Mock()
+            app, sent = Controller(Mock(), config), []
+            config.eos.set_battery_limits.side_effect = lambda *values: sent.append(second)
+            for second in range(0, 3600, 15):
+                now, run = NOW+timedelta(seconds=second), NOW+timedelta(seconds=second//300*300)
+                app.apply_eos_health({"status": "alive", "energy-management": {
+                    "stage": "OPTIMIZATION", "start_datetime": run.isoformat()}}, now)
+                app.sync_battery_limits(now, second)
+            self.assertEqual(sent, [0, 900, 1800, 2700])
+
     def test_only_an_unanswered_verification_keeps_the_confirmation_for_a_limited_time(self):
         """EOS may not answer while it calculates, and its health check does not reveal every run."""
         other = {"max_soc_percentage": 100}

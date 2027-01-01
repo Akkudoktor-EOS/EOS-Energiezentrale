@@ -1596,6 +1596,42 @@ class HomeAssistantRequirements(HomeAssistantCase):
                 await verify()
                 self.assertIsNone(app.battery_limits_confirmed)
 
+    async def test_the_last_check_limits_the_wait_for_the_end_of_a_calculation(self):
+        app = Controller(Mock(), Configuration(dict(DEFAULTS), Mock(), self.directory))
+        app.config.eos = Mock()
+        app.config.battery_limits_managed = True
+        app.config.eos.health.return_value = {'status': 'alive', 'energy-management': {'stage': 'OPTIMIZATION'}}
+        app.battery_limits_confirmed = app.battery_limits_request()
+        sync = EnergyCoordinator(self.hass, self.entry, app).eos_sync
+        sync.battery_last_revision = sync.battery_revision
+        for age, calls in ((600, 0), (901, 1)):
+            app.battery_limits_confirmed_at = datetime.now(timezone.utc) - timedelta(seconds=age)
+            sync.battery_last = float('-inf')
+            sync.schedule_battery()
+            await self.hass.async_block_till_done(wait_background_tasks=True)
+            self.assertEqual(app.config.eos.set_battery_limits.call_count, calls)
+
+    async def test_limits_changed_and_restored_during_a_synchronisation_need_a_new_run(self):
+        app = Controller(Mock(), Configuration(dict(DEFAULTS), Mock(), self.directory))
+        app.config.eos = Mock()
+        app.config.battery_limits_managed = True
+        app.battery_limits_confirmed = app.battery_limits_request()
+        app.confirmed_maximum = (app.config.daily['battery_max_soc'], datetime.now(timezone.utc))
+        sync = EnergyCoordinator(self.hass, self.entry, app).eos_sync
+        sync.battery_last_revision = sync.battery_revision
+        answers = iter((True, False))
+
+        def confirm(*_):
+            corrected = next(answers)
+            if corrected:
+                sync.battery_revision += 1  # Changed and changed back meanwhile.
+            return corrected
+        app.config.eos.set_battery_limits.side_effect = confirm
+        sync.schedule_battery()
+        await self.hass.async_block_till_done(wait_background_tasks=True)
+        self.assertEqual(app.config.eos.set_battery_limits.call_count, 2)
+        self.assertEqual(app.confirmed_maximum, (None, None))
+
     async def test_a_calculation_eos_does_not_report_keeps_the_battery_limits_confirmed(self):
         """Without ``stage`` a run looks finished: EOS rounds its start down to the planning slot."""
         app = Controller(Mock(), Configuration(dict(DEFAULTS), Mock(), self.directory))

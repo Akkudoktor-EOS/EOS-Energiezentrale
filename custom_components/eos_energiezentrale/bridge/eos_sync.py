@@ -12,7 +12,7 @@ import logging
 from time import monotonic
 
 from ..energy.control.charge_plans import next_departure
-from ..energy.control.controller import EOS_RUN_HOLD_S, Controller
+from ..energy.control.controller import Controller
 from ..energy.sdk.issues import failure_details
 from ..energy.sdk.planning import external_planning
 
@@ -269,7 +269,7 @@ class EOSSync:
             # Only a verification: EOS may have begun to calculate since its state was last read.
             await self._read_run_state()
             changed = revision != self.battery_revision or desired != app.battery_limits_request()
-            if coordinator.closing or changed or app.eos_run.busy(datetime.now(timezone.utc), EOS_RUN_HOLD_S):
+            if coordinator.closing or changed or app.battery_verification_waits(datetime.now(timezone.utc)):
                 # Changed limits go out with the next cycle, see schedule_battery.
                 self.battery_task = None
                 return
@@ -288,6 +288,9 @@ class EOSSync:
                 else:
                     app.battery_limits_failed(desired, error, datetime.now(timezone.utc))
                 await coordinator.publish_snapshot()
+            else:
+                # EOS may have held other values for a moment: only a later run knows the maximum.
+                app.confirmed_maximum = (None, None)
             self.battery_task = None
             if revision != self.battery_revision or desired != current:
                 self.schedule_battery()

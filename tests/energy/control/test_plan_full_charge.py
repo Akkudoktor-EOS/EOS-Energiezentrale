@@ -187,6 +187,35 @@ def test_a_run_from_before_eos_was_corrected_no_longer_raises_the_maximum(case):
     assert later(case, 130, 94).max_soc == 100
 
 
+@pytest.mark.parametrize('gap', ['write unconfirmed', 'maximum changed and restored'])
+def test_a_gap_in_the_confirmation_counts_also_while_control_is_off(case, gap):
+    """No control cycle sees the gap; a run from within it must not raise the maximum afterwards."""
+    polled(case, 88, 90, 90, now_soc=88)
+    case.app.config.battery_limits_managed = True
+    case.app.set_armed(False)
+    sync, answer = case.app.sync_battery_limits, case.eos.set_battery_limits
+    when = NOW + timedelta(seconds=10)
+    if gap == 'write unconfirmed':
+        answer.side_effect = ConnectionResetError()  # EOS held 100 %, the read after the write failed.
+        sync(NOW + timedelta(seconds=20), 20, force=True)
+        answer.side_effect = None
+    else:
+        case.config.daily.update(battery_max_soc=100)
+        answer.return_value = True
+        sync(NOW + timedelta(seconds=5), 5, force=True)
+        case.config.daily.update(battery_max_soc=90)
+    new_plan(case, 2, when)
+    new_solution(case, 2, when, 88, 95, 100)
+    answer.return_value = False
+    sync(NOW + timedelta(seconds=30), 30, force=True)
+    case.app.set_armed(True)
+    command = later(case, 40, 92)
+    assert (command.charge_w, command.max_soc) == (0, 90)
+    new_plan(case, 3, NOW + timedelta(seconds=50))
+    new_solution(case, 3, NOW + timedelta(seconds=50), 88, 95, 100)
+    assert later(case, 50, 92).max_soc == 100
+
+
 def test_the_solution_of_the_new_plan_decides_at_once(case):
     polled(case, 88, 95, 100, now_soc=94)
     when = NOW + timedelta(seconds=10)
