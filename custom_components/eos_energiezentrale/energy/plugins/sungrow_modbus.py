@@ -15,6 +15,7 @@ from dataclasses import replace
 from math import floor
 from time import monotonic, sleep
 
+from ._transport.falling import Falling
 from ._transport.modbus_device import ModbusDevice, connection_fields, refused, supply_alone
 from ._transport.modbus_tcp import ModbusError, register_value
 from ..sdk import (
@@ -319,7 +320,7 @@ class SungrowModbus(BatteryDriver):
         self.former=False
         # Since when the battery power does not follow the command, and whether the limits were sent once more
         # for that; attempts to charge without effect.
-        self.deviation=None
+        self.deviation,self.falling=None,Falling()
         self.repeated=False
         self.failures=0
         # Attempts a busy stick refused, maybe by chance.
@@ -502,7 +503,11 @@ class SungrowModbus(BatteryDriver):
             charge,discharge=(self._in_effect(address) for address in LIMITS)
             if not -discharge-EFFECT_MARGIN_W<=watts<=charge+EFFECT_MARGIN_W: kind='excess'
         if kind is None: self.deviation,self.repeated=None,False
-        elif self.deviation is None or self.deviation[0]!=kind: self.deviation=(kind,monotonic())
+        elif self.deviation is None or self.deviation[0]!=kind:
+            self.deviation=(kind,monotonic())
+            self.falling.start(watts)
+        # Some inverters take minutes to come down.
+        elif kind=='excess' and self.falling.goes_on(watts): self.deviation=(kind,monotonic())
 
     def _in_effect(self,address):
         """The limit of this plugin in W; without one the inverter's own regulation is not judged."""

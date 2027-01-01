@@ -967,7 +967,7 @@ Grenzen:
   Wird Home Assistant in dieser Lage beendet, bleibt die kleinere Grenze bis zum nächsten Start stehen.
 - Ob eine Grenze wirkt, prüft das Plugin an der Akkuleistung: Liegt sie länger mehr als 300 W
   darüber, sendet es die Grenze nach 75 s noch einmal. Hilft auch das nicht, schaltet sich die Steuerung
-  nach rund drei Minuten mit `readback_mismatch` ab.
+  nach rund drei Minuten mit `readback_mismatch` ab. Solange die Leistung sinkt (um je 500 W), wartet es weiter.
 - **Nur ein Regler:** Ist am Gerät schon ein erzwungenes Laden oder Entladen, ein externer
   Energiemanager oder ein virtuelles Kraftwerk aktiv (13050 = 2, 3 oder 4), schreibt das Plugin
   nicht, und die Steuerung schaltet sich mit `forcible_foreign` ab. Das gilt auch, wenn eine andere
