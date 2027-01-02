@@ -565,6 +565,8 @@ you decide under **Energy meters in EOS**:
 | Leave as it is | The meters stay side by side. If EOS still waits for a former key of the Energiezentrale, it is replaced by the current one (or removed if the Energiezentrale can no longer provide the value). Right if the other meter measures a second system the Energiezentrale does not know. The notice only returns when another meter is added or removed. |
 
 If EOS lists only a meter from elsewhere for an energy, that is no error: it stays until you choose something else.
+What an EOS adapter `HomeAssistant` that is off by now left in the lists is no meter: no values arrive for it any more,
+and the setup enters the key of the Energiezentrale in its place.
 The change also works while control is on. An automation that sends the other meter keeps running but no longer has
 an effect; you can delete it.
 

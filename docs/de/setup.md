@@ -621,7 +621,8 @@ Reparaturen**. Von selbst ändert sie nichts; du entscheidest unter **Energiezä
 | So lassen | Die Zähler bleiben nebeneinander. Wartet EOS noch auf einen früheren Schlüssel der Energiezentrale, wird er durch den aktuellen ersetzt (oder ausgetragen, wenn sie den Wert nicht mehr liefern kann). Richtig, wenn der andere Zähler eine zweite Anlage misst, die die Energiezentrale nicht kennt. Der Hinweis kommt erst wieder, wenn ein anderer Zähler dazukommt oder wegfällt. |
 
 Steht für eine Energie nur ein fremder Zähler in EOS, ist das kein Fehler: Er bleibt, bis du etwas anderes
-wählst. Die Änderung geht auch bei eingeschalteter Steuerung. Eine Automation, die den anderen
+wählst. Kein Zähler ist, was ein inzwischen abgeschalteter EOS-Adapter `HomeAssistant` in den Listen hinterlassen
+hat: Dafür kommen keine Werte mehr, die Einrichtung trägt stattdessen den Schlüssel der Energiezentrale ein. Die Änderung geht auch bei eingeschalteter Steuerung. Eine Automation, die den anderen
 Zähler sendet, läuft weiter, wirkt aber nicht mehr; du kannst sie löschen.
 
 Ohne Auswahl bleiben zwei Zähler nebeneinander stehen, auch wenn die Einrichtung erneut läuft, und der Hinweis

@@ -1,5 +1,6 @@
 """EOS commissioning from the panel: review first, only with control off, no plan of the old configuration."""
 from datetime import datetime, timedelta, timezone
+import asyncio
 import json
 import threading
 from unittest.mock import Mock, patch
@@ -282,6 +283,72 @@ class Commissioning(HomeAssistantCase):
         self.assertNotIn(key, service.meters())
         self.assertFalse((await self.decide(load='send'))['success'])
         self.assertEqual(self.backend.current['measurement']['load_emr_keys'], ['node_red'])
+
+    async def test_a_choice_eos_took_but_did_not_save_is_saved_by_the_next_check(self):
+        await ir.async_load(self.hass, load_empty=True)
+        own = self.coordinator.energy_slices.own_keys()['solar']
+        self.backend.current['measurement'] = {'pv_production_emr_keys': [own, 'barn']}
+        await self.check()
+        await self.measure('solar')
+        self.backend.fail_save = True
+        refused = await self.decide(solar='send')
+        self.assertEqual(refused['error']['translation_placeholders']['reason'], 'setup_save_failed')
+        # EOS holds the choice in memory only; the next cycle looks again instead of waiting a quarter of an hour.
+        self.assertEqual(self.backend.current['measurement']['pv_production_emr_keys'], [own])
+        self.assertEqual(self.coordinator.eos_meters.due, float('-inf'))
+        # While EOS still cannot save, the check tries again soon.
+        await self.check()
+        self.assertFalse(self.backend.saved)
+        self.backend.fail_save = False
+        self.assertEqual((await self.check())['solar'], 'own')
+        self.assertTrue(self.backend.saved)
+        self.assertIsNone(self.issue())
+
+    async def test_no_notice_comes_back_after_the_integration_stopped(self):
+        await ir.async_load(self.hass, load_empty=True)
+        own = self.coordinator.energy_slices.own_keys()
+        self.backend.current['measurement'] = {'pv_production_emr_keys': [own['solar'], 'barn'], 'load_emr_keys': [own['load'], 'x']}
+        await self.check()
+        self.assertIsNotNone(self.issue())
+        meters = self.coordinator.eos_meters
+        real, entered, go = meters.change, threading.Event(), threading.Event()
+
+        def slow(choices):
+            entered.set()
+            go.wait(10)
+            return real(choices)
+        with patch.object(meters, 'change', side_effect=slow):
+            self.client.next_id += 1
+            self.client.connection.async_handle({'id': self.client.next_id, 'type': DOMAIN + '/request', 'action': 'eos_setup',
+                                                 'values': {'operation': 'meters', 'choices': {'solar': 'keep'}}})
+            await self.hass.async_add_executor_job(entered.wait, 10)
+            stop = self.hass.async_create_task(self.coordinator.async_stop())
+            for _ in range(5):
+                await asyncio.sleep(0)
+            self.assertIsNone(self.issue())
+            go.set()
+            await stop
+            await self.hass.async_block_till_done(wait_background_tasks=True)
+        # Nothing checks the meters any more, so nothing would ever end a notice again.
+        self.assertTrue(self.coordinator.closing)
+        self.assertIsNone(self.issue())
+
+    async def test_the_energiezentrale_takes_over_a_meter_an_adapter_that_is_off_left_behind(self):
+        # As the wizard of the released version leaves an EOS that read its load meter through Home Assistant: the
+        # adapter is off, its entity is still in both lists (EOS enters what its adapter reads in the keys).
+        self.backend.current['adapter'] = {'provider': [], 'homeassistant': {
+            'load_emr_entity_ids': ['sensor.house'], 'homeassistant_entity_ids': ['sensor.house', 'sensor.pv']}}
+        self.backend.current['measurement'] = {'load_emr_keys': ['sensor.house']}
+        loaded = (await self.client.request('eos_setup', {'operation': 'load'}))['result']
+        # Nothing to ask and no access to ask for: no meter comes from elsewhere.
+        self.assertEqual((loaded['meters']['load']['state'], loaded['meters']['load']['others']), ('missing', []))
+        self.assertNotIn('load', loaded['draft']['meter_sources'])
+        preview = await self.client.request('eos_setup', {'operation': 'preview', 'draft': {**loaded['draft'], 'latitude': 48.1, 'longitude': 11.5}})
+        applied = await self.client.request('eos_setup', {'operation': 'apply', 'token': preview['result']['token'], 'confirm': True})
+        self.assertTrue(applied['success'], applied)
+        self.assertEqual(self.backend.current['measurement']['load_emr_keys'], [self.coordinator.energy_slices.own_keys()['load']])
+        self.assertEqual(self.backend.current['adapter']['homeassistant']['load_emr_entity_ids'], ['sensor.house'])
+        self.assertEqual((await self.check())['load'], 'own')
 
     async def test_the_notice_ends_with_the_check(self):
         await ir.async_load(self.hass, load_empty=True)

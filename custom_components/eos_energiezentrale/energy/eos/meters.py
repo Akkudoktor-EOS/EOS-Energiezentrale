@@ -69,8 +69,11 @@ def meter_states(configuration, own=None):
     result = {}
     for name, setting in SETTINGS.items():
         source = 'house' if name == 'load' and heat_planned(configuration) else name
-        listed = list(dict.fromkeys([*_names(measured.get(setting + '_keys')),
-                                     *(_names(adapter.get(setting + '_entity_ids')) if reading else ())]))
+        entities = _names(adapter.get(setting + '_entity_ids'))
+        # EOS enters what its adapter reads in the keys itself. With the adapter off nothing fills these any more:
+        # they are no meter, and sending the value takes their place.
+        listed = list(dict.fromkeys([*(key for key in _names(measured.get(setting + '_keys')) if reading or key not in entities),
+                                     *(entities if reading else ())]))
         ours, others = [key for key in listed if key.startswith(PREFIX)], [key for key in listed if not key.startswith(PREFIX)]
         key = own.keys.get(source)
         if ours and others:
@@ -109,7 +112,7 @@ def meter_patch(configuration, own, choices):
         others = [key for key in listed if not key.startswith(PREFIX)]
         if choice == SEND:
             # Without its key (the heat pump EOS plans is not measured) the Energiezentrale only takes back its own.
-            wanted = [row['key']] if row['key'] else row['others']
+            wanted = [row['key']] if row['key'] else others
             if row['key'] and reading and _names(adapter.get(setting + '_entity_ids')):
                 # Otherwise the adapter of EOS would enter them again. One that is off enters nothing.
                 entities[setting + '_entity_ids'] = []

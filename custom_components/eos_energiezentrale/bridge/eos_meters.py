@@ -103,6 +103,8 @@ class EOSMeters:
         revision = self.revision
 
         def read():
+            # A choice of the user EOS holds only in memory would be gone with its next restart.
+            setup.save_meters()
             states = setup.read_meters(self.own())
             if revision == self.revision:
                 self.remember(states)
@@ -169,8 +171,12 @@ class EOSMeters:
         choices = setup.meter_choices({'meter_sources': choices})
         if not choices:
             rejected('invalid_type', 'meter_sources')
-        states = setup.change_meters(self.own(), choices)
-        self.revision += 1
+        try:
+            states = setup.change_meters(self.own(), choices)
+        finally:
+            # Also after a failure EOS may have taken the choice: the next cycle looks, and saves what is open.
+            self.revision += 1
+            self.due = float('-inf')
         if self.remember(states, [name for name, choice in choices.items() if choice == LEAVE]):
             states = setup.read_meters(self.own())
         return states

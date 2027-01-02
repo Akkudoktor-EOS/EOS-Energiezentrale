@@ -808,6 +808,24 @@ def test_a_renewed_key_whose_save_failed_is_saved_by_leaving_the_meters_again(se
     assert not any(method == 'PUT' for method, _, _ in backend.calls)
 
 
+def test_a_choice_eos_took_without_saving_it_can_be_saved_later(setup_backend):
+    setup, backend = setup_backend
+    setup.save_meters()
+    assert not any(method == 'PUT' for method, _, _ in backend.calls)
+    backend.fail_save = True
+    with pytest.raises(BackendError):
+        setup.change_meters(OWN, {'load': SEND})
+    with pytest.raises(BackendError):
+        setup.save_meters()
+    backend.fail_save = False
+    setup.save_meters()
+    assert backend.saved
+    # Once is enough.
+    backend.calls.clear()
+    setup.save_meters()
+    assert not any(method == 'PUT' for method, _, _ in backend.calls)
+
+
 def test_a_setup_tells_which_meters_the_user_left_side_by_side(setup_backend):
     setup, backend = setup_backend
     backend.current['measurement'] = {'load_emr_keys': ['node_red', KEYS['load']], 'grid_import_emr_keys': ['meter']}

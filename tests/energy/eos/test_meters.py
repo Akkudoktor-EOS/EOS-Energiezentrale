@@ -28,8 +28,10 @@ def eos(keys=(), entities=(), adapter=True, **more):
     # Without an answer both stay: no meter is removed for the user.
     (eos([LOAD], ['sensor.house']), 'parallel', ['sensor.house'], LEAVE),
     (eos([LOAD + '-2', 'node_red']), 'parallel', ['node_red'], LEAVE),
-    # An adapter that is off reads nothing.
+    # An adapter that is off reads nothing, and what it entered in the keys while it was on gets no values.
     (eos([LOAD], ['sensor.house'], adapter=False), 'own', [], SEND),
+    (eos(['sensor.house'], ['sensor.house'], adapter=False), 'missing', [], SEND),
+    (eos(['sensor.house', 'node_red'], ['sensor.house'], adapter=False), 'other', ['node_red'], LEAVE),
     (eos([HOUSE], **HEAT), 'own', [], SEND),
     (eos([LOAD], **HEAT), 'outdated', [], SEND)])
 def test_the_configuration_of_eos_says_who_sends_an_energy(configuration, state, others, choice):
@@ -65,6 +67,9 @@ def test_the_lists_of_an_adapter_that_is_off_are_left_alone():
     off = eos([], ['sensor.house'], adapter=False)
     assert meter_patch(off, OWN, {'load': SEND}) == {'measurement': {'load_emr_keys': [LOAD]}}
     assert meter_patch(eos([LOAD], ['sensor.house'], adapter=False), OWN, {'load': SEND}) == {}
+    # The key it left behind makes room for the value the Energiezentrale sends; the list of the adapter stays.
+    assert meter_patch(eos(['sensor.house'], ['sensor.house'], adapter=False), OWN, {'load': SEND}) == {
+        'measurement': {'load_emr_keys': [LOAD]}}
 
 
 def test_a_former_key_nothing_fills_any_more_goes_when_the_meters_are_left():

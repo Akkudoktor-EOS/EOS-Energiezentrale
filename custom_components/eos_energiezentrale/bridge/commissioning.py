@@ -147,6 +147,9 @@ class Commissioning:
             try:
                 result = await coordinator.hass.async_add_executor_job(run)
                 if operation == 'meters':
+                    if coordinator.closing:
+                        # The integration stopped meanwhile: nothing checks the meters any more, so nothing is told.
+                        return {'ok': True}
                     coordinator.eos_meters.apply(result)
                     for controller in coordinator.vehicle_controllers():
                         # EOS knows other keys now: the next exchange asks for them.

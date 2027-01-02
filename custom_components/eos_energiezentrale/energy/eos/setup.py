@@ -337,7 +337,6 @@ class EOSSetup:
         self.eos = eos
         self.pending = None
         self.meters_unsaved = False  # EOS took a choice for the meters, but did not confirm saving it.
-        self.bound = []  # The counter sensors EOS reads since the last successful apply.
 
     def get(self, path):
         return request(self.eos.url + path)
@@ -772,14 +771,26 @@ class EOSSetup:
             checked_schema(patch, schema, api)
             # A preview made before this would write the former meters again.
             self.pending = None
+            # From here on EOS may hold the choice, also when it answers too late to tell.
+            self.meters_unsaved = True
             request(self.eos.url + '/v1/config', method='PUT', payload=patch)
             returned = self.configuration()
             if not contains(returned, patch):
+                # EOS answered and holds something else: nothing of it is made to last.
+                self.meters_unsaved = False
                 rejected('settings_unconfirmed', 'meter_sources')
-            self.meters_unsaved = True
             self.save(patch)
             self.meters_unsaved = False
             return meter_states(returned, own)
+
+    def save_meters(self):
+        """Save a choice for the meters EOS took without confirming that it saved it; the user made it already."""
+        if not self.meters_unsaved:
+            return
+        self.refuse_external()
+        with self.eos._configuration_lock:
+            self.save({})
+            self.meters_unsaved = False
 
     def save(self, patch):
         try:
@@ -867,6 +878,7 @@ class EOSSetup:
                 if number(returned.get('devices', {}).get('inverters', {}).get(resource, {}).get('effective_nominal_power_w')) != desired['profile_adjustment']['nominal_power_w']:
                     rejected('settings_unconfirmed', 'inverter_power_w')
             self.save(patch)
+            self.meters_unsaved = False
         own = pending.get('meters')
         if own is not None and callable(own.applied):
             own.applied(meter_states(returned, own), pending['left'])
