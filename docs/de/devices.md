@@ -35,7 +35,12 @@ schaltet nur ein, wenn die volle Leistung gewünscht und möglich ist. Details u
 connection** (`ocpp`) verbinden. Das Plugin betreibt einen eigenen WebSocket-Port;
 eine zusätzliche OCPP-Integration ist nicht erforderlich. Einrichtung, Anmeldung,
 automatische Einrichtung der Wallbox und Voraussetzungen stehen unter
-[OCPP direkt](../PLUGINS.md#ocpp-16j-direkt-anbinden).
+[OCPP direkt](../PLUGINS.md#ocpp-16j-direkt-anbinden). Kann die Wallbox über OCPP zwischen
+einer und drei Phasen umschalten, in der Einrichtung **Phasenumschaltung nutzen** einschalten
+(Standard: aus); nötig sind Messwerte je Phase, siehe
+[Phasenumschaltung über OCPP](../PLUGINS.md#phasenumschaltung-über-ocpp).
+Welche Karten laden dürfen, legt **Erlaubte Kennungen** fest (Vorgabe: alle), siehe
+[Karten und Kennungen](../PLUGINS.md#karten-und-kennungen).
 
 Adapter-, Strom- und Phasengrenzen bestimmen die an EOS übermittelte maximale
 Ladeleistung. Ist der NRGkick nicht erreichbar oder kein Fahrzeug angeschlossen,

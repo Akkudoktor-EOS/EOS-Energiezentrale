@@ -30,6 +30,9 @@ values; control only switches it on when the full power is wanted and possible. 
 **OCPP 1.6J wallboxes** can connect directly with the plugin **OCPP 1.6J – direct connection** (`ocpp`). The
 plugin runs its own WebSocket port; no additional OCPP integration is needed. Setup, login, automatic
 configuration of the wallbox and requirements are under [OCPP direct](../PLUGINS.md#ocpp-16j-direkt-anbinden).
+If the wallbox can switch between one and three phases through OCPP, turn on **Use phase switching** in the setup
+(default: off); readings per phase are needed, see [phase switching through OCPP](../PLUGINS.md#phasenumschaltung-über-ocpp).
+**Permitted tags** sets which cards may charge (default: any), see [cards and tags](../PLUGINS.md#karten-und-kennungen).
 
 Adapter, current and phase limits determine the maximum charging power sent to EOS. If the NRGkick cannot be
 reached or no vehicle is connected, the car is greyed out and vehicle planning is disabled. The battery and

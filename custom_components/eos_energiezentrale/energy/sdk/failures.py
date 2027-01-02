@@ -173,7 +173,7 @@ def connection_lost(error):
 IDLE_REASONS = frozenset({
     'vehicle_complete', 'vehicle_waiting', 'access_control', 'load_management', 'ocpp', 'grid_monitoring',
     'unbalanced_load', 'charger_overtemperature', 'charger_error', 'charger_logic', 'simulating_unplug',
-    'phase_switch', 'min_pause', 'reconnect_delay', 'adapter', 'unknown'})
+    'phase_switch', 'replug_needed', 'min_pause', 'reconnect_delay', 'adapter', 'unknown'})
 
 
 class SolutionStartUnknown(ValueError):

@@ -46,7 +46,7 @@ ADVANCED_KEYS = frozenset({
     'backup_detection_enabled', 'backup_api_url', 'battery_capacity_wh', 'soc_scale', 'release_setpoint',
     'charge_efficiency', 'discharge_efficiency', 'max_charge_current', 'max_discharge_power', 'legacy_control_enabled',
     'minimum_soc', 'maximum_soc', 'nominal_voltage', 'tls_cert', 'tls_key', 'connector', 'configure_meter_values',
-    'id_tag', 'phase_feedback', 'bind_address', 'password_env', 'simulate_unplugging', 'status_map', 'phases',
+    'id_tag', 'allowed_tags', 'phase_feedback', 'bind_address', 'password_env', 'simulate_unplugging', 'status_map', 'phases',
     'battery_power_sign', 'window_margin_min', 'battery_nominal_voltage', 'grid_to_battery_efficiency', 'max_current_a',
     'normal_work_mode', 'export_work_mode', 'solar_export_when_full', 'readback_timeout_s', 'current_step_a', 'current_step_percent', 'voltage_max_age_s',
     'grid_power_sign', 'power_step_w',

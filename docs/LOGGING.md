@@ -406,9 +406,15 @@ nimmt das angeschlossene Fahrzeug höchstens 30 W auf, erscheint der Hinweis
 bzw. `vehicle/<n>/vehicle_idle`) als Warnung im Log und in den Diagnosedaten. Die feste
 Ursache aus dem Wallbox-Plugin steht unter `details.reason`, etwa `vehicle_complete`,
 `vehicle_waiting`, `access_control` oder `load_management`; ohne Angabe `unknown`.
+`replug_needed` erscheint auch ohne Freigabe: Die Wallbox startet bis zum erneuten Anstecken nicht.
 Ein Ursachenwechsel wird als Änderung, Laden oder das Ende der Freigabe als Behebung
 protokolliert. Der Hinweis beeinflusst die Regelung nicht. Ohne Fahrzeug-SoC (Gastfahrzeug
 oder Fahrzeug ohne SoC-Sensor) erscheint er auch, wenn das Fahrzeug voll ist.
+
+Nutzt ein Wallbox-Plugin die eingestellte Phasenumschaltung nicht, erscheint als Warnung
+`wallbox_phases_unsupported` (die Wallbox meldet, dass sie nicht umschalten kann) oder
+`wallbox_phases_unconfirmed` (die Messwerte haben den Wechsel nicht bestätigt; bis zum
+Abstecken kein weiterer Versuch). Beide Hinweise beeinflussen die Regelung nicht.
 
 Die Prüfung der Messwerte des Hauses (PV, Netz, Hausverbrauch) liest Stundenmittel von sieben
 Tagen aus der Statistik von Home Assistant und dem lokalen Verlauf, zwei Minuten nach dem
@@ -814,10 +820,16 @@ to charge and the connected vehicle takes at most 30 W, the warning notice
 `vehicle_idle` ("vehicle not charging despite release", ID `system/vehicle_idle` or
 `vehicle/<n>/vehicle_idle`) appears in the log and diagnostics. The wallbox plugin's
 fixed cause is in `details.reason`, e.g. `vehicle_complete`, `vehicle_waiting`,
-`access_control` or `load_management`, otherwise `unknown`. A changed cause is logged
+`access_control` or `load_management`, otherwise `unknown`. `replug_needed` also appears without a
+release: the wallbox does not start until the vehicle is plugged in again. A changed cause is logged
 as a change; charging or the end of the release as resolved. The notice never affects
 control. Without a vehicle SoC (guest vehicle or vehicle without SoC sensor) it also
 appears when the vehicle is full.
+
+If a wallbox plugin does not use the configured phase switching, the warning
+`wallbox_phases_unsupported` (the wallbox reports that it cannot switch) or
+`wallbox_phases_unconfirmed` (the readings did not confirm the switch; no further attempt
+until unplugged) appears. Neither notice affects control.
 
 The check of the house measurements (PV, grid, house consumption) reads hourly means of
 seven days from the Home Assistant statistics and the local history, two minutes after

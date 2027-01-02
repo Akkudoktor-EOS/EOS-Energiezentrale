@@ -297,6 +297,25 @@ class FleetRequirements(FleetCase):
         self.assertIn(("switch.second_enabled",False),ha.writes)
         app.battery_driver.release.assert_called_once()
 
+    def test_unloading_goes_on_only_without_a_wallbox_that_stops_by_itself(self):
+        for alone, unloading, battery_error, confirmed in (
+                (True, True, None, True), (False, True, None, False), (True, False, None, False),
+                (True, True, OSError("battery offline"), False)):
+            with self.subTest(alone=alone, unloading=unloading, battery_error=battery_error):
+                app,ha,_,_=self.setup_fleet()
+                app.set_armed(True)
+                wallbox=app.controllers[1][1].config.wallbox
+                wallbox.pause=Mock(side_effect=OSError("charger offline"))
+                wallbox.stops_by_itself=lambda alone=alone: alone
+                app.battery_driver.release.side_effect=battery_error
+                app.unloading=unloading
+                if confirmed:
+                    app.release(ha.states(),NOW)
+                else:
+                    with self.assertRaises(OSError):
+                        app.release(ha.states(),NOW)
+                app.battery_driver.release.assert_called_once()
+
     def test_each_vehicle_updates_its_own_eos_goal(self):
         app,_,_,_=self.setup_fleet()
         deadline=NOW+timedelta(hours=4)

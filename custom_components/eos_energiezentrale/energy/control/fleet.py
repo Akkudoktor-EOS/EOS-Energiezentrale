@@ -572,7 +572,7 @@ class FleetController(Controller):
             app.pv_support.reset()
             try:
                 if pause_wallbox and 'vehicle' in held:
-                    app.config.wallbox.pause(app.config.wallbox.read(states,now))
+                    self.pause_wallbox(app.config.wallbox,states,now)
             except Exception as error:
                 errors.append(error)
             else:

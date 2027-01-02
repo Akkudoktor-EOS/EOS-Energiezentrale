@@ -291,6 +291,7 @@ class Controller:
         # Last logged cause of a control-initiated wallbox pause (see note_car_pause).
         self.car_pause_reason = None
         self.vehicle_idle = IdleReleaseWatch()
+        self.unloading = False  # set while the integration is unloaded
         # (planned W, plan-based PV charging, monotonic time) of the last plan-based cycle.
         self.plan_decision = None
         self.plan_hold_since = None
@@ -537,7 +538,16 @@ class Controller:
         self.errors.pop("release", None)
 
     def pause_vehicles(self, states, now):
-        self.config.wallbox.pause(self.config.wallbox.read(states, now))
+        self.pause_wallbox(self.config.wallbox, states, now)
+
+    def pause_wallbox(self, wallbox, states, now):
+        """Stop for a release. Unloading goes on without a wallbox that is out of reach and stops by
+        itself; otherwise Home Assistant could not load the integration again without a restart."""
+        try:
+            wallbox.pause(wallbox.read(states, now))
+        except (OSError, ValueError):
+            if not self.unloading or wallbox.stops_by_itself() is not True:
+                raise
 
     def set_armed(self, enabled, *, persist=True):
         with self.lock:
@@ -1206,6 +1216,10 @@ class Controller:
         if self.vehicle_idle.active() is not None:
             # Display only: an idle vehicle never blocks control.
             errors[VEHICLE_IDLE] = 'VehicleNotCharging'
+        problem = getattr(self.config.wallbox, 'phase_problem', None)
+        if problem in ('unsupported', 'unconfirmed'):
+            # Display only: the plugin already reports the phases in use and offers no switching.
+            errors['wallbox_phases_' + problem] = 'PhaseSwitching'
         if self.plan_fallback.state != 'off':
             # Display only: the fallback itself is regular control without an EOS plan.
             errors['plan_fallback'] = 'PlanFallback'
@@ -1870,6 +1884,9 @@ class Controller:
             self.errors.pop('wallbox', None)
             if not self.stop_unconfirmed:
                 self.errors.pop('wallbox_stop', None)
+                if box.plugged and not box.enabled and not self.commanded_car_w:
+                    # In every waiting cycle: some chargers allow a start only right after plugging in.
+                    self.config.wallbox.prepare(box)
 
     def begin_cycle(self, now):
         self.storage_power.begin_cycle(now)

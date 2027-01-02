@@ -36,7 +36,14 @@ CLOCK_SLACK_S = 60       # absolute profiles start this early; tolerates a charg
 REBASE_S = 45            # only older charger times for this long: its clock was set back
 START_RETRY_S = 30       # a listener that could not start is opened again after this
 COMMAND_TIMEOUT_S = 10   # a command without an answer in this time counts as unconfirmed
+PHASE_CONFIRM_S = 90     # a charging vehicle must show the requested phases within this time
+PHASE_NO_POWER_S = 180   # a released vehicle that draws nothing this long after a switch does not confirm it
+PHASE_SAMPLES = 2        # consecutive measurements that confirm or contradict the phases
+LEG_ACTIVE_W = 200       # a phase with less power or current than this is not in use
+LEG_ACTIVE_A = 1
 MEASURANDS = 'Power.Active.Import,Current.Offered'
+LEG_CURRENT = 'Current.Import'
+PHASE_SWITCH_KEY = 'ConnectorSwitch3to1PhaseSupported'
 BOUNDARY_CONTEXTS = ('Transaction.Begin', 'Transaction.End')
 ACTIVE = ('Charging', 'SuspendedEV', 'SuspendedEVSE')
 CONFIGURATION_KEYS = ('ChargeProfileMaxStackLevel', 'ChargingScheduleAllowedChargingRateUnit',
@@ -100,6 +107,8 @@ class Session(ChargePoint):
             server.rebooted = True
             server.status = 'unknown'
             server.watts = server.watts_at = server.offered = server.limit = None
+            server.prepared = server.prepare_tried = False
+            server.doubt_phases(rebooted=True)
             server.charger_info = {'vendor':str(charge_point_vendor)[:20], 'model':str(charge_point_model)[:20]}
             server.changed.notify_all()
         server.schedule_setup()
@@ -113,10 +122,11 @@ class Session(ChargePoint):
 
     @on(Action.authorize)
     async def authorize(self, id_tag):
-        # Access control stays with the charger; the authenticated charger may start any session.
-        with self.server.changed:
-            self.server.seen()
-        return call_result.Authorize(id_tag_info={'status':'Accepted'})
+        server = self.server
+        with server.changed:
+            server.seen()
+            accepted = server.tag_allowed(id_tag) and not server.foreign_tag(id_tag)
+        return call_result.Authorize(id_tag_info={'status':'Accepted' if accepted else 'Invalid'})
 
     @on(Action.status_notification)
     async def status_notification(self, connector_id, error_code, status, **kwargs):
@@ -125,11 +135,17 @@ class Session(ChargePoint):
             server.seen()
             if connector_id == 0:
                 server.station_fault = error_code != 'NoError' or status == 'Faulted'
-            elif connector_id == server.connector:
+            elif connector_id != server.connector:
+                server.other_connectors = True
+            else:
                 server.status = 'Faulted' if error_code != 'NoError' else status
+                if status == 'Preparing' and server.had_session is None:
+                    server.had_session = False
                 if status == 'Available' and error_code == 'NoError':
-                    # Unplugged: any remembered transaction is over.
+                    # Unplugged: any remembered transaction is over, the next vehicle may switch again.
                     server.forget_transaction()
+                    server.release_phases()
+                    server.had_session = server.prepare_tried = False
                 elif server.rebooted and status == 'Preparing':
                     server.forget_transaction()
                 if server.rebooted and status in ('Available', 'Preparing') + ACTIVE:
@@ -145,10 +161,13 @@ class Session(ChargePoint):
             server.seen()
             if connector_id == server.connector:
                 # Remote or local start (RFID, free charging); the charging profile decides the current.
-                server.transaction = transaction
+                server.transaction, server.start_at = transaction, None
+                server.transaction_tag, server.had_session = id_tag, True
                 server.rebooted = False
                 server.changed.notify_all()
-        return call_result.StartTransaction(transaction_id=transaction, id_tag_info={'status':'Accepted'})
+            accepted = server.tag_allowed(id_tag)
+        return call_result.StartTransaction(transaction_id=transaction,
+                                            id_tag_info={'status':'Accepted' if accepted else 'Invalid'})
 
     @on(Action.stop_transaction)
     async def stop_transaction(self, transaction_id, meter_stop, timestamp, **kwargs):
@@ -156,6 +175,8 @@ class Session(ChargePoint):
         with server.changed:
             server.seen()
             if server.transaction == transaction_id:
+                if server.prepared:
+                    server.had_session = False  # Ended before any current flowed.
                 server.forget_transaction()
             server.finished_transactions.append(transaction_id)
             server.changed.notify_all()
@@ -174,6 +195,21 @@ class Session(ChargePoint):
     @on(Action.data_transfer)
     async def data_transfer(self, vendor_id, **kwargs):
         return call_result.DataTransfer(status='UnknownVendorId')
+
+
+def phase_legs(values, measurand, units):
+    """Valid readings per phase; empty if a phase is reported twice."""
+    legs = {}
+    for item in values:
+        if item.get('measurand') != measurand or item.get('format', 'Raw') != 'Raw':
+            continue
+        value, scale, phase = number(item.get('value')), units.get(item.get('unit', next(iter(units)))), item.get('phase')
+        if value is None or value < 0 or scale is None or phase not in ('L1','L2','L3','L1-N','L2-N','L3-N'):
+            continue
+        if phase[:2] in legs:
+            return {}
+        legs[phase[:2]] = value * scale
+    return legs
 
 
 def power_watts(values, phases):
@@ -206,6 +242,20 @@ class Server:
         self.settings = settings
         self.connector = int(settings['connector'])
         self.phases = int(settings['phases'])
+        self.switching = settings.get('phase_switching') is True
+        # Phases in the last accepted profile (None before the first), in the next positive
+        # one, and the ones to calculate with. They differ while a switch is open or failed.
+        self.sent = None
+        self.target = self.used = self.phases
+        # Whether the relay is known to follow ``sent``. If not, it may only be asked while idle.
+        self.settled = False
+        self.doubts = 0  # counts reboots and reconnects, also during a command
+        self.measured = None
+        self.phases_pending = self.phases_unconfirmed = False
+        self.phases_supported = None
+        self.pending_since = self.no_power_since = None
+        self.matches = self.contradictions = 0
+        self.legs_complete = False
         self.maximum = settings['max_current']
         self.changed = Condition()
         self.ready = Event()
@@ -214,6 +264,18 @@ class Server:
         self.status = 'unknown'
         # Freshness uses the local receipt time: charger clocks may be wrong or lag.
         self.watts = self.watts_at = self.watts_time = self.offered = self.limit = self.transaction = None
+        # When a remote start was sent that has no transaction yet; the handlers end the wait,
+        # so a session that began and ended between two cycles is no failed start.
+        self.start_at = None
+        # A session opened ahead at 0 A; no current was released in it yet.
+        self.prepared = False
+        self.prepare_tried = False  # since the vehicle was plugged in
+        self.had_session = None  # likewise; unknown for a vehicle found at the start
+        self.unanswered = False  # the last command got no answer, and no message arrived since
+        tags = {tag.strip().casefold() for tag in settings.get('allowed_tags', '').split(',') if tag.strip()}
+        self.allowed_tags = tags | {settings['id_tag'].casefold()} if tags else None
+        self.transaction_tag = None  # the tag that started the running transaction, if known
+        self.other_connectors = False
         self.last_seen = self.seen_at = None
         # Newest charger time so far and the receipt of it.
         self.charger_stamp = self.stamp_at = None
@@ -222,7 +284,6 @@ class Server:
         self.password = None
         self.closed = False
         self.connecting = self.station_fault = self.rebooted = False
-        self.start_pending = False
         self.stack_level = 1
         self.rate_unit = 'A'
         self.remote_trigger = True
@@ -237,12 +298,144 @@ class Server:
     # --- state helpers; callers hold self.changed ---
     def seen(self):
         self.last_seen, self.seen_at = monotonic(), utc_now()
+        self.unanswered = False
 
     def forget_transaction(self):
-        self.transaction = None
-        self.start_pending = False
+        self.transaction = self.start_at = self.transaction_tag = None
+        self.prepared = False
         # Without a transaction nothing is drawn; a known zero is a valid measurement.
         self.watts, self.watts_at, self.watts_time = 0., monotonic(), utc_now()
+
+    def tag_allowed(self, tag):
+        """Without a list, access control stays with the charger. Tags ignore case (OCPP 1.6)."""
+        return self.allowed_tags is None or tag.casefold() in self.allowed_tags
+
+    def foreign_tag(self, tag):
+        """Only the tag that started a transaction may end it. ``Authorize`` names no connector,
+        so with several of them the tag may belong to another vehicle."""
+        return (self.transaction is not None and self.transaction_tag is not None
+                and not self.other_connectors and tag.casefold() != self.transaction_tag.casefold())
+
+    def can_switch(self):
+        return self.switching and self.phases_supported is not False
+
+    def used_phases(self):
+        """The phases to calculate with."""
+        return self.used if self.can_switch() else self.phases
+
+    def kept_phases(self):
+        """The phases of a profile that must not move the relay."""
+        if not self.can_switch():
+            return self.phases
+        return self.sent if self.settled and self.sent else self.measured or self.sent or self.phases
+
+    def on_one_phase(self):
+        """Whether one phase may be in use, also while control already calculates with three.
+
+        Otherwise the power would stay unknown, and without it the relay is never moved back.
+        """
+        return self.used_phases() == 1 or self.can_switch() and self.sent == 1
+
+    def phase_problem(self):
+        if self.switching and self.phases_supported is False:
+            return 'unsupported'
+        return 'unconfirmed' if self.phases_unconfirmed else None
+
+    def expect_phases(self):
+        """An accepted profile is no proof; measurements per phase have to show the requested phases."""
+        self.phases_pending, self.measured = True, None
+        self.pending_since = self.no_power_since = None
+        self.matches = self.contradictions = 0
+
+    def doubt_phases(self, rebooted=False):
+        """After a reboot or reconnect the relay may be back on three phases."""
+        self.doubts += 1
+        if self.can_switch() and 1 in (self.sent, self.target):
+            self.settled = False
+            if rebooted:
+                self.sent = None
+            if self.used == 1:
+                self.expect_phases()
+
+    def release_phases(self):
+        """Unplugged: the next vehicle starts with all phases; the last one says nothing about it.
+
+        ``sent`` stays, so the relay only moves once a charge on other phases is requested.
+        """
+        self.expect_phases()
+        self.phases_pending = self.phases_unconfirmed = False
+        self.target = self.used = self.phases
+
+    def reject_phases(self, used=None, target=None):
+        """No further switch until the vehicle is unplugged.
+
+        Only a measured single phase is calculated as one; anything else could draw three
+        times the calculated power.
+        """
+        self.used = used or (1 if self.measured == 1 else self.phases)
+        self.target = target or self.target
+        self.phases_pending, self.phases_unconfirmed = False, True
+        self.pending_since = self.no_power_since = None
+        self.matches = self.contradictions = 0
+
+    def watch_phases(self):
+        """A charger that ignored the switch may offer too little for any charge (limits in watts)."""
+        waiting = (self.can_switch() and self.limit
+                   # One phase in use, three requested: the same watts are too little for three.
+                   and (self.phases_pending or self.rate_unit == 'W' and self.used < self.target)
+                   and self.transaction is not None
+                   and self.watts is not None and self.watts < LEG_ACTIVE_W
+                   # With limits in amperes the vehicle itself is the cause.
+                   and (self.status != 'SuspendedEV' or self.rate_unit == 'W'))
+        if not waiting:
+            self.no_power_since = None
+        elif self.no_power_since is None:
+            self.no_power_since = monotonic()
+        elif monotonic() - self.no_power_since >= PHASE_NO_POWER_S:
+            self.reject_phases(self.phases, self.phases)
+
+    def check_phases(self, values, watts):
+        if not self.can_switch():
+            return
+        measured, readings = None, False
+        for measurand, units, active in (('Power.Active.Import', {'W':1, 'kW':1000}, LEG_ACTIVE_W),
+                                         (LEG_CURRENT, {'A':1}, LEG_ACTIVE_A)):
+            legs = phase_legs(values, measurand, units)
+            if len(legs) == 3:
+                self.legs_complete = True
+            elif not legs or not self.legs_complete:
+                continue  # A single phase may be all this charger ever reports.
+            readings = True
+            count = sum(value >= active for value in legs.values())
+            # A vehicle on two phases needs the three-phase connection.
+            measured = None if count == 0 else 1 if count == 1 else 3
+            break
+        if self.limit == 0:
+            return  # A late reading after a pause proves nothing.
+        if measured is None and (readings or watts is not None and watts < LEG_ACTIVE_W):
+            self.pending_since = None  # Nothing flows: only charging time counts.
+            return
+        if measured is not None:
+            self.measured = measured
+            if measured == self.used:
+                self.matches, self.contradictions = self.matches + 1, 0
+                if self.matches >= PHASE_SAMPLES:
+                    self.phases_pending = False
+                return
+            self.matches = 0
+            if measured == 3:
+                # More power than calculated, also long after a confirmed switch.
+                self.contradictions += 1
+                if self.contradictions >= PHASE_SAMPLES:
+                    self.reject_phases(3, self.phases)
+                    return
+        if self.phases_pending:
+            # A vehicle may start one phase after the other, and power and currents
+            # may arrive in separate messages.
+            if self.pending_since is None:
+                self.pending_since = monotonic()
+            elif monotonic() - self.pending_since >= PHASE_CONFIRM_S:
+                self.reject_phases(self.measured or self.phases, self.phases)
 
     def online(self):
         return self.session is not None and self.last_seen is not None and monotonic() - self.last_seen <= SEEN_S
@@ -257,6 +450,11 @@ class Server:
         if self.fresh():
             return self.watts, self.watts_time
         if self.transaction is None and self.status in ('Available', 'Preparing', 'Finishing'):
+            return 0., self.seen_at
+        if self.limit == 0 and (self.status in ('SuspendedEV', 'SuspendedEVSE') and self.watts_at is None
+                                or self.status in ('Preparing', 'SuspendedEV', 'SuspendedEVSE') and self.prepared):
+            # Paused by the own 0 A, and the charger reports that nothing flows. Some send no
+            # readings then: not in a session opened ahead, nor after a reconnect or restart.
             return 0., self.seen_at
         return None, None
 
@@ -276,6 +474,10 @@ class Server:
             values = [value for value in block.get('sampled_value', [])
                       if value.get('context') not in BOUNDARY_CONTEXTS]
             watts = power_watts(values, self.phases)
+            if watts is None and self.legs_complete and self.on_one_phase():
+                # Some chargers leave out the phases that are switched off.
+                watts = power_watts(values, 1)
+            self.check_phases(values, watts)
             if watts is not None:
                 self.watts, self.watts_at, self.watts_time = watts, monotonic(), utc_now()
             for value in values:
@@ -287,7 +489,8 @@ class Server:
         if (self.transaction is None and type(transaction) is int and transaction > 0
                 and transaction not in self.finished_transactions and self.status in ACTIVE):
             # Restore an ongoing session after a server restart/reconnect.
-            self.transaction = transaction
+            self.transaction, self.start_at = transaction, None
+            self.transaction_tag, self.had_session = None, True  # The tag is unknown.
 
     def healthy_for_charging(self):
         watts, _ = self.power()
@@ -374,6 +577,7 @@ class Server:
             self.watts = self.watts_at = self.offered = self.limit = None
             self.charger_stamp = self.stamp_at = None
             self.setup_state = 'pending'
+            self.doubt_phases()
         # Without a spontaneous BootNotification, configure the reconnected charger anyway.
         self.schedule_setup(delay=BOOT_WAIT_S)
         try:
@@ -387,7 +591,8 @@ class Server:
                 self.session = None
                 self.status = 'unavailable'
                 self.watts = self.watts_at = self.offered = self.limit = None
-                self.start_pending = False
+                # A session opened ahead stays at 0 A (``prepared``); an open start is lost.
+                self.start_at, self.prepare_tried = None, False
                 self.changed.notify_all()
             await websocket.close()
         return websocket
@@ -410,7 +615,8 @@ class Server:
         if delay:
             await asyncio.sleep(delay)
         try:
-            result = await self._call(call.GetConfiguration(key=list(CONFIGURATION_KEYS)))
+            result = await self._call(call.GetConfiguration(
+                key=[*CONFIGURATION_KEYS, *((PHASE_SWITCH_KEY,) if self.switching else ())]))
             options = {item.get('key'): item.get('value') for item in result.configuration_key or ()
                        if isinstance(item, dict) and isinstance(item.get('key'), str)}
         except asyncio.CancelledError:
@@ -429,6 +635,11 @@ class Server:
             if profiles and listed(profiles, 'Core'):
                 self.remote_trigger = listed(profiles, 'RemoteTrigger')
                 self.smart_charging = listed(profiles, 'SmartCharging')
+            self.other_connectors |= (number(options.get('NumberOfConnectors')) or 1) > 1
+            supported = str(options.get(PHASE_SWITCH_KEY) or '').strip().lower()
+            if supported in ('true', 'false'):
+                # Chargers without this optional setting rely on the choice of the user.
+                self.phases_supported = supported == 'true'
             if self.settings['configure_meter_values']:
                 configured = await self._configure(options)
         self.setup_state = 'configured' if options is not None else 'configuration_unavailable'
@@ -443,10 +654,17 @@ class Server:
         changed = []
         current = options.get('MeterValuesSampledData')
         if current is None or not listed(current, 'Power.Active.Import'):
-            for value in (MEASURANDS, 'Power.Active.Import'):
-                if await self._change('MeterValuesSampledData', value):
-                    changed.append('MeterValuesSampledData')
-                    break
+            wanted = (MEASURANDS, 'Power.Active.Import')
+            if self.switching:
+                wanted = (f'{MEASURANDS},{LEG_CURRENT}', *wanted)
+        elif self.switching and not listed(current, LEG_CURRENT):
+            wanted = (f"{current.strip().rstrip(',')},{LEG_CURRENT}",)
+        else:
+            wanted = ()
+        for value in wanted:
+            if await self._change('MeterValuesSampledData', value):
+                changed.append('MeterValuesSampledData')
+                break
         interval = number(options.get('MeterValueSampleInterval'))
         if interval is None or not 0 < interval <= TRIGGER_S:
             if await self._change('MeterValueSampleInterval', str(SAMPLE_INTERVAL_S)):
@@ -492,16 +710,18 @@ class Server:
                 await self._trigger('MeterValues')
 
     # --- commands from the serialized backend ---
-    def profile(self, amps):
+    def profile(self, amps, phases=None):
         """A connector default profile; it falls back to 0 A unless renewed in time."""
         start = utc_now() - timedelta(seconds=CLOCK_SLACK_S)
+        phases = phases or self.kept_phases()
         if self.rate_unit == 'W':
-            limit = lambda value: float(round(value * self.phases * 230))
+            # Calculated with the phases in use, but never above the permitted current of the requested ones.
+            limit = lambda value: float(round(min(value * self.used_phases(), self.maximum * phases) * 230))
         else:
             limit = float
-        periods = [{'startPeriod':0, 'limit':limit(amps), 'numberPhases':self.phases}]
+        periods = [{'startPeriod':0, 'limit':limit(amps), 'numberPhases':phases}]
         if amps > 0:
-            periods.append({'startPeriod':CLOCK_SLACK_S + PROFILE_FALLBACK_S, 'limit':0., 'numberPhases':self.phases})
+            periods.append({'startPeriod':CLOCK_SLACK_S + PROFILE_FALLBACK_S, 'limit':0., 'numberPhases':phases})
         return call.SetChargingProfile(connector_id=self.connector, cs_charging_profiles={
             'chargingProfileId':1, 'stackLevel':self.stack_level, 'chargingProfilePurpose':'TxDefaultProfile',
             'chargingProfileKind':'Absolute', 'chargingSchedule':{
@@ -531,6 +751,8 @@ class Server:
             if unsafe:
                 raise OCPPError('OCPP command requires healthy status and fresh measurements', reason='ocpp_unsafe_state')
             sent.append(True)
+            with self.changed:
+                self.unanswered = False
             result = await self.session.call(message, suppress=False)
             if getattr(result, 'status', None) != 'Accepted':
                 raise OCPPError('OCPP command was rejected', reason='ocpp_command_rejected')
@@ -547,6 +769,8 @@ class Server:
             pending.cancel()
             if sent:
                 report_write(self._report_command, message)
+                with self.changed:
+                    self.unanswered = True
             raise OCPPError('OCPP command timed out', reason='ocpp_command_timeout') from None
         except ProtocolError:
             pending.cancel()

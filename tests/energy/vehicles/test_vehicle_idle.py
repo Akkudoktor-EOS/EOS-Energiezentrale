@@ -147,3 +147,33 @@ def test_a_paused_wallbox_is_not_started_by_an_old_plan_while_eos_replans(case):
     view = tick(case, 170, replace(charging, enabled=False, watts=0, status='connected'))
     assert view['vehicle_plan_hold'] is False
     case.box.charge.assert_not_called()
+
+
+def test_a_charger_that_no_longer_starts_a_session_asks_to_plug_in_again(case):
+    fast_charging(case)
+    refused = requirements.wallbox(enabled=False, amps=0, watts=0)
+    case.box.idle_reason.return_value = 'replug_needed'
+    for seconds in (10, 60, VEHICLE_IDLE_S):
+        assert not idle_notices(tick(case, seconds, refused))
+    notice, = idle_notices(tick(case, VEHICLE_IDLE_S + 10, refused))
+    assert notice['message'] == 'notice.vehicle_idle_replug_needed'
+
+
+def test_control_prepares_a_paused_vehicle_but_not_when_it_gives_the_wallbox_back(case):
+    case.config.daily = daily_settings({'fast': False, 'pv': False}, 20)
+    case.app.set_armed(True)
+    tick(case, 0)
+    case.box.prepare.assert_called()
+    case.box.prepare.reset_mock()
+    case.app.set_armed(False)
+    case.box.prepare.assert_not_called()
+
+
+@pytest.mark.parametrize('pv', [False, True])
+def test_a_vehicle_is_prepared_in_the_first_cycle_after_plugging_in(case, pv):
+    case.config.daily = daily_settings({'fast': False, 'pv': pv}, 20)
+    case.app.set_armed(True)
+    tick(case, 0, requirements.wallbox(enabled=False, amps=0, watts=0, status='disconnected'))
+    case.box.prepare.assert_not_called()
+    tick(case, 10, requirements.wallbox(enabled=False, amps=0, watts=0))
+    case.box.prepare.assert_called_once()

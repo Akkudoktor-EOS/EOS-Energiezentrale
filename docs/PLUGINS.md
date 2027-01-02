@@ -1578,8 +1578,9 @@ Quelle: [Offizielle NRGkick-Gen2-API-Dokumentation](https://nrgkick.com/wp-conte
 Das Plugin **OCPP 1.6J – direct connection** (`ocpp`) ist selbst der zentrale
 OCPP-Server. Die Wallbox verbindet sich direkt; es sind keine HA-Steuerentitäten
 und keine zusätzliche OCPP-Integration erforderlich. Unterstützt wird **OCPP
-1.6J** über WebSocket mit Smart Charging. OCPP 2.x, Abrechnung, RFID-Verwaltung und
-automatische Phasenumschaltung sind nicht enthalten. Den Fahrzeug-SoC weiterhin über
+1.6J** über WebSocket mit Smart Charging, auf Wunsch mit
+[Phasenumschaltung](#phasenumschaltung-über-ocpp). OCPP 2.x, Abrechnung und
+RFID-Verwaltung sind nicht enthalten. Den Fahrzeug-SoC weiterhin über
 die Fahrzeugdatenquelle konfigurieren.
 
 ### Einrichtung
@@ -1652,10 +1653,38 @@ Ladevorgangs nicht von selbst weiterladen, bleiben so in ihrer Sitzung. Meldet d
 Wallbox ein angeschlossenes Fahrzeug, das auf eine Freigabe wartet (`Preparing`
 ohne Ladevorgang), startet das Plugin den Ladevorgang mit `RemoteStartTransaction`
 und der **Autorisierungskennung für den Fernstart** (Standard `EOS`); der Start gilt
-erst mit der zugehörigen `StartTransaction` als bestätigt. Ladevorgänge, die die
+erst mit der zugehörigen `StartTransaction` als bestätigt. Das Plugin prüft das in den folgenden
+Regelzyklen; fehlt sie nach 30 Sekunden, setzt es 0 A und meldet `ocpp_start_unconfirmed`. Ladevorgänge, die die
 Wallbox selbst startet (RFID-Karte, freies Laden), nimmt das Plugin an und regelt
-sie ebenfalls über das Ladeprofil. Die Energiezentrale übernimmt keine
-Zugangskontrolle; diese bleibt Aufgabe der Wallbox.
+sie ebenfalls über das Ladeprofil. Findet es nach einem Start einen laufenden Ladevorgang vor,
+gilt bis zum ersten eigenen Ladeprofil der aus der Leistung berechnete Strom; ohne
+frischen Messwert pausiert es kurz.
+
+Manche Wallboxen warten nach dem Anstecken nur kurz auf einen Ladestart (`ConnectionTimeOut`,
+oft 60 Sekunden) und lehnen danach jeden Start ab. Soll das Fahrzeug noch nicht laden, öffnet
+das Plugin den Ladevorgang deshalb schon beim Anstecken **mit 0 A**; später hebt es nur noch den
+Strom an. Das geschieht einmal je Anstecken (nach einem Verbindungsabbruch erneut) und nur, wenn die Steuerung des E-Autos an ist. Lehnt
+die Wallbox ab, startet das Plugin erst beim Laden. Wartet die Wallbox nicht mehr (`Finishing`
+ohne Ladevorgang seit dem Anstecken), obwohl geladen werden soll, erscheint nach drei Minuten der
+Hinweis `vehicle_idle` mit der Ursache `replug_needed`: Fahrzeug ab- und wieder anstecken. Stand die
+Wallbox schon beim Start der Energiezentrale auf `Finishing`, fehlt der Hinweis: Das Fahrzeug kann
+dann auch fertig geladen sein.
+
+### Karten und Kennungen
+
+Die Zugangskontrolle bleibt Aufgabe der Wallbox; ohne weitere Einstellung nimmt das Plugin jede
+Karte an. Mit **Erlaubte Kennungen** (`allowed_tags`, durch Kommas getrennt, Groß- und
+Kleinschreibung egal) beantwortet es alle anderen Karten mit `Invalid`. Die Autorisierungskennung
+für den Fernstart ist immer erlaubt. Startet die Wallbox ohne Karte mit einer eigenen Kennung,
+gehört auch diese in die Liste. Die Liste verhindert nicht, dass die Energiezentrale ein
+angestecktes Fahrzeug selbst lädt. Ob eine Wallbox einen Ladevorgang mit abgelehnter Kennung
+beendet, entscheidet sie selbst (`StopTransactionOnInvalidId`).
+
+Während eines Ladevorgangs nimmt das Plugin nur die Kennung an, die ihn gestartet hat. Eine andere
+Karte beendet ihn damit nicht mehr, auch keinen von der Energiezentrale gestarteten; zum Beenden
+das Fahrzeug abstecken oder das Laden in der Energiezentrale ausschalten. Ausnahmen: Nach einem
+Neustart der Energiezentrale ist die Kennung eines laufenden Ladevorgangs unbekannt, und bei
+Wallboxen mit mehreren Anschlüssen nennt OCPP den Anschluss der Karte nicht. Dann gilt nur die Liste.
 
 Jeder Befehl gilt erst mit `Accepted` der Wallbox als bestätigt; Protokollantworten
 werden bis zu acht Sekunden abgewartet. Ablehnungen, Zeitüberschreitungen und ein
@@ -1670,6 +1699,47 @@ nachgehende Uhr der Wallbox sie trotzdem sofort anwendet. Pausiert die
 Energiezentrale die Wallbox und gibt die Steuerung ab, bleibt das 0-A-Profil
 bestehen; zum Laden ohne Energiezentrale das Profil in der Wallbox entfernen oder
 die Steuerung wieder übernehmen.
+
+### Phasenumschaltung über OCPP
+
+**Phasenumschaltung nutzen** (`phase_switching`, Standard: aus) nur einschalten, wenn die
+Wallbox dreiphasig angeschlossen ist (`phases` = 3) und über OCPP zwischen einer und drei
+Phasen umschalten kann. Nicht jede Wallbox meldet das selbst; deshalb entscheidet diese
+Einstellung. Meldet die Wallbox mit `ConnectorSwitch3to1PhaseSupported` ausdrücklich
+`false`, bleibt die Umschaltung aus und ein Hinweis erscheint.
+
+Für einen Wechsel setzt das Plugin 0 A, wartet auf einen neuen Messwert bis 200 W und sendet
+dann das Ladeprofil mit `numberPhases` 1 oder 3, weiterhin mit 0 A. Erst danach gibt die
+Regelung wieder Strom frei. Sinkt die Leistung nicht innerhalb von 120 Sekunden, entfällt
+der Wechsel.
+
+`Accepted` beweist den Wechsel nicht. Als bestätigt gilt er nach zwei Messungen je Phase
+(`Power.Active.Import` oder `Current.Import` mit `L1`, `L2`, `L3`). Bis dahin lädt das
+Fahrzeug einphasig mit höchstens 6 A, weil die Wallbox noch drei Phasen nutzen könnte.
+Zeigen zwei Messungen trotz einphasiger Vorgabe mehrere Phasen oder fehlt die Bestätigung
+nach 90 Sekunden Laden, lehnt die Wallbox das Profil ab oder nimmt das Fahrzeug nach dem
+Wechsel 180 Sekunden lang keinen Strom auf, erscheint der Hinweis `wallbox_phases_unconfirmed`. Die Regelung
+rechnet dann mit den gemessenen Phasen weiter, ohne Messwerte je Phase mit drei, und wechselt
+bis zum Abstecken nicht mehr. Das nächste Fahrzeug beginnt wieder mit drei Phasen. Für ein einphasiges Fahrzeug die Ladephasen des Fahrzeugs auf
+`1` setzen, sonst bleibt der Wechsel auf drei Phasen unbestätigt.
+
+Läuft beim Start der Energiezentrale schon ein Ladevorgang, oder war die Wallbox während des
+einphasigen Ladens neu gestartet oder getrennt, pausiert das Plugin das Laden kurz, bevor es
+wieder Strom freigibt: Die Stellung der Umschaltung ist dann unbekannt. Diese eine Pause sendet
+die gemessene oder zuletzt verlangte Phasenzahl, sonst und nach einem Neustart der Wallbox ohne
+Messwert drei Phasen. Lädt ein einphasiges
+Fahrzeug an drei Phasen oder fehlen die Messwerte je Phase, kann die Wallbox dabei ausnahmsweise
+unter Last umschalten. Nimmt sie eine Pause mit einer Phase nicht an, sendet das Plugin sie mit drei.
+
+Die Wallbox muss die Gesamtleistung oder stets alle drei Phasen melden. Lässt sie abgeschaltete
+Phasen weg und sendet keine Gesamtleistung, ist die Leistung nach einem Neustart während des
+einphasigen Ladens unbekannt, und das Laden bleibt pausiert.
+
+Ist **Messwerte in der Wallbox automatisch einrichten** an, ergänzt das Plugin bei
+eingeschalteter Umschaltung `Current.Import` in `MeterValuesSampledData`. Der Phasenwechsel
+ist am Simulator und mit einer openWB geprüft, deren Software dafür angepasst war.
+
+### Messwerte und Ladevorgänge
 
 Das Alter von Messwerten bemisst das Plugin an der eigenen Empfangszeit, nicht an der
 Uhr der Wallbox; ab 120 Sekunden sind Leistungswerte ungültig. Den Zeitstempel der
@@ -1688,17 +1758,19 @@ wiedererkannt.
 Lädt ein freigegebenes Fahrzeug nicht, liefert `idle_reason()` die Ursache aus dem
 OCPP-Status für den Hinweis „Fahrzeug lädt trotz Freigabe nicht“: `access_control`
 (wartet auf Freigabe), `vehicle_waiting` (`SuspendedEV`), `charger_logic`
-(`SuspendedEVSE`), `vehicle_complete` (`Finishing`, erneut einstecken) oder
-`charger_error`.
+(`SuspendedEVSE`), `vehicle_complete` (`Finishing`, erneut einstecken), `replug_needed`
+(`Finishing`, seit dem Anstecken kein Ladevorgang) oder `charger_error`.
 
 Netzwerk und Protokollverarbeitung laufen in einem eigenen Hintergrundthread;
 Steuerbefehle bleiben im serialisierten Backend. Nach bestätigter Rückgabe beim
 Entladen/HA-Stopp wird der Listener geschlossen. Bei unbestätigter Rückgabe bleibt
-sie sichtbar und die Integration zum erneuten Pausieren verfügbar.
+sie sichtbar und die Integration zum erneuten Pausieren verfügbar. Ist die Wallbox dabei nicht
+verbunden oder antwortet sie nicht, wird trotzdem entladen: Ohne Erneuerung fällt ihr Ladeprofil nach 180 Sekunden auf 0 A.
+Einstellungen lassen sich so auch speichern, während die Wallbox neu startet.
 Protokoll-Rohdaten, Passwörter und RFID-/Transaktionskennungen werden nicht geloggt.
 
-Geprüft mit einem lokalen OCPP-Ladepunktsimulator; eine Freigabe an realer
-Wallbox-Hardware steht noch aus. Grundlage sind die
+Geprüft mit einem lokalen OCPP-Ladepunktsimulator. Laden, Pausieren und Fortsetzen wurden
+außerdem an einer openWB (angepasste Software) und einem WARP3 Charger Pro getestet. Grundlage sind die
 [OCPP-Python-Bibliothek](https://github.com/mobilityhouse/ocpp) und ihre
 [OCPP-1.6-Schemas](https://github.com/mobilityhouse/ocpp/tree/master/ocpp/v16/schemas).
 Die Laufzeitabhängigkeit `ocpp` (ab 2.1.0, unter 3) wird von Home Assistant
@@ -2036,6 +2108,15 @@ freigegebenes, angeschlossenes Fahrzeug keinen Strom aufnimmt, mit einer festen 
 aus `energy/sdk/failures.py` (`IDLE_REASONS`) oder `None`. Die Energiezentrale nutzt
 sie nur für den Hinweis „Fahrzeug lädt trotz Freigabe nicht“; Fehler darin ändern die
 Regelung nicht.
+Nutzt ein Plugin eine eingestellte Phasenumschaltung nicht, setzt es beim Lesen `phase_problem` auf
+`'unsupported'` oder `'unconfirmed'`, sonst auf `None`. Das erzeugt nur den Hinweis; ob die Regelung
+umschalten darf, bestimmt weiterhin `features.phase_switching`.
+
+Optional sind `prepare(self, state)` (ein angestecktes Fahrzeug lädt noch nicht; das Plugin darf
+den Ladevorgang schon öffnen, aber keinen Strom freigeben) und `stops_by_itself(self)` (die Wallbox ist
+nicht erreichbar und beendet das Laden ohne neue Befehle selbst; das Entladen der Integration wartet
+dann nicht auf die Stoppbestätigung).
+
 Optional ist auch `stop_holds(self)` ohne Geräteabfrage: Kann die Ladefreigabe im Messwert „aus“
 sein, ohne dass der eigene Stopp im Gerät gesetzt ist, liefert es dann `False`, und die Regelung
 stoppt erneut (siehe [Wiederholter Stopp der Wallbox](#wiederholter-stopp-der-wallbox)).

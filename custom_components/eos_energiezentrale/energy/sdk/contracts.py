@@ -323,6 +323,9 @@ class WallboxDriver(ABC):
     write_durability: ClassVar[WriteDurability] = WriteDurability()
     #: Set by the write monitor: called with (setting, value) for every command sent to the charger.
     write_listener = None
+    #: Why a configured phase switching is not used, as of the last read: ``'unsupported'`` or
+    #: ``'unconfirmed'``. Notice and log only; ``features`` decides whether control may switch.
+    phase_problem: str | None = None
 
     def written(self, setting: str, value) -> None:
         """A command reached, or may have reached, the charger. Entity writes are reported by the
@@ -376,6 +379,16 @@ class WallboxDriver(ABC):
         """Whether the device still holds its stop, as of the last read. A plugin whose release
         can read as off without its stop being set in the device overrides this."""
         return True
+
+    def prepare(self, state: WallboxReading) -> None:  # noqa: B027 - optional for plugins
+        """The plugged-in vehicle does not charge yet: a plugin may open its charging session already,
+        without releasing any current. Called in every such cycle of the regulation, never when
+        control gives the wallbox back."""
+
+    def stops_by_itself(self) -> bool:
+        """Whether the wallbox is out of reach and ends the charge on its own without new commands.
+        Unloading then goes on although the stop is not confirmed."""
+        return False
 
     def _shadowed(self) -> bool:
         return getattr(getattr(self, 'ha', None), 'shadow', False) is True

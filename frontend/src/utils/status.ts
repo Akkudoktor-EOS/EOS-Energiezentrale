@@ -28,7 +28,7 @@ export const sortNotices = (list: readonly Notice[]): Notice[] =>
 /** Page a notice belongs to; null when no single page helps. */
 export function noticeLink(notice: Pick<Notice, 'code' | 'scope'>): string | null {
   const code = notice.code ?? ''
-  if (notice.scope?.startsWith('vehicle/') || ['goal', 'vehicle_limits', 'wallbox', 'wallbox_stop', 'wallbox_read'].includes(code)) return '#car'
+  if (notice.scope?.startsWith('vehicle/') || ['goal', 'vehicle_limits', 'wallbox', 'wallbox_stop', 'wallbox_read', 'wallbox_phases_unsupported', 'wallbox_phases_unconfirmed'].includes(code)) return '#car'
   if (code === 'battery_read' || code === 'battery_limits') return '#battery'
   if (code === 'eos' || code === 'eos_cached') return '#settings'
   return null

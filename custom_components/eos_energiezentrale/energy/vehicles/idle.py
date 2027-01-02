@@ -31,22 +31,26 @@ class IdleReleaseWatch:
 
     def update(self, box, wants_charge, clock, driver):
         self.updated = True
-        idle = bool(wants_charge and box.enabled and box.plugged and box.status == 'connected'
-                    and box.watts is not None and box.watts <= IDLE_W)
+        idle = bool(wants_charge and box.plugged and box.status == 'connected'
+                    and box.watts is not None and box.watts <= IDLE_W
+                    # A charger that no longer starts a session cannot report a release.
+                    and (box.enabled or self.explain(driver) == 'replug_needed'))
         if not idle:
             self.since = self.reason = None
             return
         if self.since is None:
             self.since = clock
         if clock - self.since >= VEHICLE_IDLE_S:
-            reason = None
-            explain = getattr(driver, 'idle_reason', None)
-            if callable(explain):
-                try:
-                    reason = explain()
-                except Exception:  # A display hint never affects control.
-                    reason = None
+            reason = self.explain(driver)
             self.reason = reason if reason in IDLE_REASONS else 'unknown'
+
+    @staticmethod
+    def explain(driver):
+        explain = getattr(driver, 'idle_reason', None)
+        try:
+            return explain() if callable(explain) else None
+        except Exception:  # A display hint never affects control.
+            return None
 
     def active(self):
         return self.reason if self.updated and self.since is not None and self.reason else None
