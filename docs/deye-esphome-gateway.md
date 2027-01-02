@@ -134,7 +134,7 @@ realer Hardware bestätigt.
 | Lesen geht, Schreiben nicht | HA-Quell-IP muss in `trusted_networks` liegen; außerdem Deye-Remote-Firmware und Steuerfreigabe prüfen. |
 | „Am … Anschluss antwortet nicht das erwartete Gerät“ (`device_identity`) | Gerätetyp und Registerprofil passen nicht; nicht mit einem anderen Profil weiterschreiben. Register 0, 2, 20–24 lesend prüfen (siehe [Deye-Plugin](PLUGINS.md#deye-sun-12k-sg04lp3-eu-direkt-über-modbus)). |
 | „… zu alte Protokollversion“ (`protocol_unsupported`) | Die Firmware nutzt ein älteres Protokoll als V104 (Register 2 unter `0x0104`). Ihr fehlen die oberen 16 Bit der AC-Leistungen, Einspeisung erschiene als rund 64 kW Netzbezug. Das Plugin liest und steuert ein solches Gerät nicht. |
-| „Der Wechselrichter liefert den Block für die Fernsteuerung (Register 1100) nicht“ (`remote_block_unreadable`) | Register 1100 liefert `0xFFFF`: Die Firmware kennt die Fernsteuerung nicht, oder das Gateway gibt den Block nicht weiter. `remote_control` ausschalten, die Messwerte bleiben nutzbar. |
+| „Der Speicher stellt die Fernsteuerung nicht bereit“ (`remote_block_unreadable`) | Register 1100 liefert `0xFFFF`: Die Firmware kennt die Fernsteuerung nicht, oder das Gateway gibt den Block nicht weiter. `remote_control` ausschalten, die Messwerte bleiben nutzbar. |
 | Fremde aktive Remote-Regelung | Anderen Regler beenden oder den Deye-Watchdog ablaufen lassen; das Plugin übernimmt keine fremde Steuerung. |
 
 ## Quellen und Prüfumfang

@@ -192,7 +192,7 @@ detected by the name of the integration and untested.
 
 | Type | Integration (domain) | Plugin | Status |
 |---|---|---|---|
-| Battery | `victron_gx`, `fronius`, `solaredge`, `sma`, `solarman`, `growatt_server`, `goodwe` | Victron GX, Fronius Modbus, SMA Modbus (not preselected), otherwise battery through Home Assistant | HA core |
+| Battery | `victron_gx`, `fronius`, `solaredge`, `sma`, `solarman`, `growatt_server`, `goodwe` | Victron GX, Fronius Modbus, SMA Modbus (preselected only if the battery is in the Energy dashboard), otherwise battery through Home Assistant | HA core |
 | Battery | `solaredge_modbus` (also the HACS integration of the same name) | SolarEdge through Home Assistant, `solaredge_ha`: state of charge and battery power; the settings for control are chosen on the control page | HA core |
 | Battery | any integration (usually `mqtt`) with entities whose `unique_id` ends in `_inverter_<number>_<setting>` (SolarAssistant: Deye, Sunsynk, Sol-Ark) | SolarAssistant through Home Assistant, `solarassistant`; names missing or disabled control entities. Detected by the identifier, not the name | Identifier from one Deye system, not publicly documented |
 | Battery | `victron` (HACS, Victron over Modbus TCP) | Victron GX (Modbus), `victron_modbus`; only asks for the address of the GX. Never preselected | real registry |

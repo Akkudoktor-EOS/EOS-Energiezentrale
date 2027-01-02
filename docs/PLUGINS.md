@@ -20,6 +20,7 @@ wird die Tabelle angepasst.
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
 | OCPP 1.6J – direct connection | `ocpp` | Emulator | Kein Hardwaretest dokumentiert |
+| SolarMax MAX.STORAGE / Modbus TCP | `solarmax_modbus` | Emulator | Hardwaretest steht aus |
 | Victron GX (Home Assistant official) | `victron_gx` | Simulierte Entitäten | Hardwaretest steht aus |
 | Victron Venus MQTT / HACS | `victron_ha` | Simulierte Entitäten | Hardwaretest steht aus |
 | Fronius GEN24 / BYD | `fronius` | Simulierte Entitäten | Kein Hardwaretest dokumentiert |
@@ -1290,6 +1291,111 @@ Befehlsmodus (`Storage command mode`) läuft nach einer Zeit ab, für die es kei
 - Fällt Home Assistant aus, bleibt der letzte Modus aktiv.
 - Keine Einspeisesperre bei negativem Preis.
 
+## SolarMax MAX.STORAGE über Modbus TCP
+
+Das Plugin `solarmax_modbus` liest MAX.STORAGE und MAX.STORAGE Ultimate direkt vom Gerät, auch unter dem Namen
+AMPERE.Storage. Auf Wunsch lässt es den Akku ruhen, wenn EOS das Laden oder Entladen begrenzt. Ab Werk ist das aus,
+dann schreibt es keine Register.
+
+**Stand:** Bisher nur mit einem Geräteemulator geprüft, noch an keinem echten Gerät. Die Steuerung erst einschalten,
+wenn Ladestand und Leistungen mit der Anzeige des Geräts übereinstimmen.
+
+**Voraussetzungen**
+
+- **Lesen** geht ohne Freischaltung. SolarMax beschreibt die Register ab Firmware 3.4.4.
+- **Steuern** geht nur mit der Funktion „Connectivity+“, die allein SolarMax am Gerät freischalten konnte. SolarMax hat
+  Ende 2024 Insolvenz angemeldet; ob es die Freischaltung noch gibt, ist nicht bekannt. Fehlt sie, schaltet sich die
+  Steuerung mit `remote_block_unreadable` ab, die Messwerte bleiben.
+- **Nur ein Programm** kann das Gerät über Modbus abfragen. evcc und andere Integrationen vorher davon trennen.
+
+Ältere SolarMax-Wechselrichter mit dem MaxTalk-Protokoll liest das Plugin nicht.
+
+**Einstellungen**
+
+| Feld | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Speichers. |
+| `port`, `unit_id` | Modbus-TCP-Port und Modbus-Adresse, Vorgabe 502 und 1. |
+| `remote_control` | Steuerung erlauben, Vorgabe aus. |
+| `battery_max_charge_w`, `battery_max_discharge_w` | Größte Lade- und Entladeleistung, Pflicht für die Steuerung, ohne Vorgabe. EOS plant mit diesen Werten. |
+
+Die Einrichtung fragt zuerst nach der Adresse und füllt die Größe des Akkus aus.
+
+**Messwerte** (Funktion 04, 32-Bit-Zahlen mit dem niedrigen Wort zuerst)
+
+| Wert | Adresse |
+| --- | --- |
+| Ladestand, nutzbare Kapazität (ganze kWh) | 122, 123 |
+| Akkuleistung (positiv = Laden) | 114 |
+| PV-Leistung dieses Wechselrichters | 110 |
+| Hausverbrauch, Netzleistung (positiv = Einspeisung) | 116, 118 |
+
+- Den Hausverbrauch misst das Gerät selbst. Sind mehrere Geräte angelegt und gehört der Netzzähler zum SolarMax, nimmt EOS
+  diesen Wert, statt ihn aus den Geräten zu berechnen.
+- **Weitere PV-Wechselrichter** im Haus zählt das Plugin nicht mit. Sie gehören als eigene PV-Anlage angelegt.
+- Die AC-Leistung rechnet das Plugin aus Hausverbrauch und Netzleistung, ohne die weiteren Wechselrichter
+  (112 − 110).
+- Notstrom meldet das Gerät nicht. Dafür unter „Notstrombetrieb erkennen“ einen eigenen Sensor zuordnen.
+
+**Steuerung** (`remote_control`)
+
+SolarMax beschreibt die Register 140 und 141 als eine Vorgabe für die Akkuleistung, evcc benutzt sie als zwei Grenzen.
+Nur 0 bedeutet in beiden Fällen dasselbe. Das Plugin schreibt deshalb keinen anderen Wert, und die Steuerung hat nur
+zwei Zustände: Der Speicher **regelt selbst** auf Eigenverbrauch, oder er **ruht**.
+
+| Befehl | Wirkung |
+| --- | --- |
+| Volle Leistung in beide Richtungen, Freigabe | Speicher regelt selbst |
+| Entladen sperren | Bei PV-Überschuss regelt der Speicher selbst und lädt, sonst ruht er |
+| Laden sperren | Braucht das Haus mehr, als die PV liefert, regelt der Speicher selbst und entlädt, sonst ruht er |
+| Grenze dazwischen | Speicher regelt selbst, solange er die Grenze dabei höchstens um 100 W überschreitet, sonst ruht er |
+| Akku hilft beim Autoladen | Speicher regelt selbst und gleicht aus, was der PV fehlt |
+| Laden aus dem Netz | Nicht angeboten, siehe unten |
+
+- **Ruhen beginnt sofort.** Solange das Entladen begrenzt ist, endet es höchstens alle 2 Minuten, und bei einer Sperre
+  erst ab 200 W Überschuss oder Bedarf. Darf der Akku frei entladen, endet es sofort. Im Ruhen lädt der Akku auch nicht
+  aus der eigenen PV. Ist der Bedarf des Hauses nicht bekannt, ruht der Speicher bei jeder Sperre.
+- **In Gruppen** mit anderen Speichern folgt der Speicher seinem Zähler und damit dem ganzen Haus. Seinen Anteil kann er
+  nicht einhalten, und den Gesamtbedarf kennt er nicht. Er regelt deshalb selbst, sobald er laden oder entladen darf,
+  und ruht nur bei einer Sperre. Eine Teilgrenze beim Entladen wirkt in der Gruppe also nicht.
+- **Akku hilft beim Autoladen:** Das eigene Laden lässt sich dabei nicht zugleich sperren: Bleibt kurz Überschuss, etwa
+  bis das Auto anläuft, lädt der Akku damit. Verlangt die Steuerung mehr als die eingetragene Entladeleistung, lehnt das
+  Plugin den Befehl ab (`not_acknowledged`).
+- **Lebenszeichen:** Der Speicher ruht nur, solange sich Register 142 laufend ändert. Das Plugin schreibt es in jedem
+  Regeltakt, also alle 2,6 bis 11 Sekunden.
+- **Leere Antworten:** Nur Nullen in 140 bis 142 können stimmen oder eine leere Antwort sein. Das Plugin fragt bis zu
+  dreimal. Kommen sie weniger als 10 Sekunden nach dem letzten Lebenszeichen, können sie nicht stimmen: Dann erneuert es das
+  Lebenszeichen nicht und wartet auf den nächsten Takt. Später schreibt es vor dem Lebenszeichen immer zuerst 0 W.
+- **Zeitgrenze:** SolarMax nennt 10 Sekunden, Nutzer berichten von bis zu 60. Gibt das Gerät schon nach 10 Sekunden auf,
+  reicht der Takt nicht immer: Nach jedem längeren Takt regelt der Speicher bis zum nächsten Lebenszeichen kurz selbst.
+  Kommt das in mehr als jedem dritten Takt vor, schaltet sich die Steuerung ab (`readback_mismatch`).
+  Seltenere Aussetzer meldet es nicht.
+- **Ende abgelehnt:** Lehnt das Gerät das Ende des Ruhens ab, läuft das Lebenszeichen von selbst ab. Bis dahin scheitert
+  die Freigabe sichtbar (`not_acknowledged`) und wird wiederholt. Erledigt ist sie erst, wenn das Gerät sie annimmt oder
+  mehr als 60 Sekunden nach dem letzten Lebenszeichen keines mehr zeigt.
+- **Wirkung:** Bleibt die Akkuleistung beim Ruhen 150 s lang über 300 W, schaltet sich die Steuerung ebenfalls ab.
+  Solange die Leistung sinkt (um je 500 W), wartet das Plugin weiter.
+- **Warnung oder Fehler am Gerät** (Register 103): Das Plugin schreibt nichts, und die Steuerung pausiert. Endet die
+  Störung, macht sie von selbst weiter; nach etwa 25 Minuten schaltet sie sich ab (`telemetry_missing`). Einen vom Verkäufer
+  abgeschalteten Speicher schaltet es nicht wieder ein.
+- **Nur ein Regler:** Steht in 142 ein fremder Wert oder neben dem eigenen eine Leistung, schaltet sich die Steuerung mit
+  `forcible_foreign` ab und lässt die fremde Einstellung stehen, auch bei der Freigabe. Geprüft wird das vor jedem Befehl.
+- **Neue IP-Adresse oder verlorene Merkwerte:** Ein Lebenszeichen, das das Plugin sich nicht gemerkt hat, kann sein
+  eigenes von vorher sein. Es schreibt dann nichts, und die Steuerung pausiert, bis das Lebenszeichen abgelaufen ist.
+  Bleibt es länger als 60 Sekunden, steuert etwas anderes den Speicher, etwa eine zweite Home Assistant: Dann schaltet
+  sie sich ab (`forcible_foreign`). Abhilfe: das andere Programm beenden.
+
+**Bei einem Ausfall von Home Assistant** bleibt das Lebenszeichen aus, und der Speicher regelt nach 10 bis 60 Sekunden
+wieder selbst.
+
+**Warum kein Netzladen?** Ein Besitzer berichtet, dass sein Gerät im Dunkeln nicht lud. evcc hat das Netzladen
+wieder entfernt. Plant EOS ein Netzladen, sperrt die Steuerung stattdessen das Entladen und meldet das.
+
+Quellen: SolarMax, „MAX.STORAGE / MAX.STORAGE Ultimate ModbusTCP Datenpunktliste“ vom 11.09.2024,
+[evcc](https://github.com/evcc-io/evcc) mit den
+[Berichten der Besitzer](https://github.com/evcc-io/evcc/discussions/10768) und
+[OpenAmpere](https://github.com/Gr33ndev/OpenAmpere) (beide MIT).
+
 ## Wiederholter Stopp der Wallbox
 
 Soll eine Wallbox nicht laden (kein Fahrzeug, kein Ladebedarf, zu wenig Überschuss), stoppt die
@@ -1934,6 +2040,20 @@ Die Regelung speichert nur Änderungen, sofort auf den Datenträger (`held_limit
 offene Rückgabe nach dem Start nach. Derzeit nutzen das `victron_modbus` und
 `sungrow_modbus`.
 
+**Grenzen, die dauerhaft im Gerät stehen.** Begrenzt ein Plugin den Speicher über Einstellungen ohne
+Zeitlimit, übernimmt `KeptSettings` (`energy/plugins/_transport/kept_settings.py`) das Merken, Bestätigen,
+Wiederholen und Zurückstellen, für jede Einstellung einzeln. Das Plugin leitet eine Klasse ab, nennt
+Register und mögliche Werte und liefert `read`, `write`, `refused` und `possible`; `device` erkennt auf
+Wunsch ein ausgetauschtes Gerät, `valid` Werte, die einzeln möglich sind, aber nicht zusammen passen. Der
+Treiber ruft `confirm` bei jeder Messung, auch einer gescheiterten, `command` für einen Befehl und `give_back`
+für die Freigabe auf. Vor jedem Schreiben werden Gerät und Einstellungen neu gelesen; die Funktion, die `command`
+die Grenzen nennt, läuft danach und rechnet mit der Messung, die dann gilt. Ein Befehl endet mit der ersten
+Anfrage, die scheitert; die Rückgabe macht mit den übrigen Einstellungen weiter. Ein Wert ohne Antwort wird
+höchstens dreimal hintereinander gesendet, dann entscheidet nach `SETTLE_S`, was das Gerät zeigt. Sind die
+gemerkten Werte nicht brauchbar, schreibt die Freigabe nichts und scheitert; der nächste Befehl nimmt die Werte
+im Gerät als die des Nutzers. Ausgenommen sind Werte in `BLOCKS`, die den Speicher sperren: Dann muss der Nutzer
+sie zuerst am Gerät ändern.
+
 Ein Plugin mit eigenem Transport kann den Probebetrieb trotzdem anbieten, wenn es `shadow_capable = True`
 setzt (Klassenattribut von `WallboxDriver`). Es übergibt dann **jeden** Schreibzugriff zuerst an
 `self.ha.hold(schlüssel, wert)` (der Schlüssel ist der eigene Name der Einstellung, etwa `goe.amp`) und
@@ -2100,6 +2220,9 @@ und Wechselrichterleistung abgeleitete Messung nicht als Standortsumme verwendet
 Speicher können `nameplate(self)` implementieren und ein `BatteryNameplate` liefern (Größe, größte
 Lade- und Entladeleistung, Hybrid, misst den Netzanschluss; `None`, wo das Gerät nichts sagt). Die
 Einrichtung fragt es einmal, nachdem die Adresse feststeht, nur lesend, und schlägt die Werte vor.
+Ein Passwortfeld mit `required=True` steht mit auf der Adressseite. Braucht das Plugin weitere Pflichtangaben,
+z. B. eine Zählrichtung, fragt die geführte Einrichtung erst beim Speichern und übernimmt dann nur noch,
+ob das Gerät den Netzanschluss misst.
 
 Speicher können `power_limits(self, states)` implementieren und aktuelle
 Hardwaregrenzen als Tupel `(max_charge_w, max_discharge_w)` melden. `None` verwendet
