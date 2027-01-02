@@ -8,7 +8,7 @@ from custom_components.eos_energiezentrale.energy.sdk import diagnostics as plug
 from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_tcp import ModbusError
 from custom_components.eos_energiezentrale.energy.control.controller import COMMAND_RETRY_S
 from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryCommand
-from custom_components.eos_energiezentrale.energy.sdk.failures import brief_device_failure
+from custom_components.eos_energiezentrale.energy.sdk.failures import GridChargeUnavailable, brief_device_failure
 from custom_components.eos_energiezentrale.energy.sdk.issues import failure_details
 from custom_components.eos_energiezentrale.energy.views.status import view_state
 from helpers.common import NOW
@@ -84,8 +84,12 @@ def test_brief_device_failures():
     (ModbusError('model', reason='device_identity'), 'device_identity', 'notice.runtime_device_identity'),
     (ModbusError('caps', reason='power_limits_invalid'), 'power_limits_invalid',
      'notice.runtime_power_limits_invalid'),
+    (ModbusError('blocked', reason='battery_limits_invalid'), 'battery_limits_invalid',
+     'notice.runtime_battery_limits_invalid'),
     (ModbusError('ess', exception_code=10, reason='ess_service_missing'), 'ess_service_missing',
      'notice.runtime_ess_service_missing'),
+    (ModbusError('firmware', reason='limits_unsupported'), 'limits_unsupported', 'notice.runtime_limits_unsupported'),
+    (ModbusError('island', reason='backup_operation'), 'backup_operation', 'notice.runtime_backup_operation'),
     (ValueError('other'), None, 'notice.runtime'),
 ])
 def test_a_failed_command_names_its_cause_in_diagnostics_and_notice(error, reason, message):
@@ -96,13 +100,23 @@ def test_a_failed_command_names_its_cause_in_diagnostics_and_notice(error, reaso
     assert next(row for row in view['notices'] if row['code'] == 'runtime')['message'] == message
 
 
-def test_a_pause_for_a_missing_ess_service_names_it_and_other_pauses_keep_the_general_text():
+def test_a_pause_for_a_known_cause_names_it_and_other_pauses_keep_the_general_text():
     for error, message in ((ModbusError('ess', exception_code=10, reason='ess_service_missing'),
                             'notice.control_resume_ess_service_missing'),
+                           (ModbusError('island', reason='backup_operation'), 'notice.control_resume_backup_operation'),
                            (ModbusError('gone', exception_code=10, reason='rejected'), 'notice.control_resume')):
         view = view_state({'errors': {'control_resume': 'ModbusError'},
                            'error_details': {'control_resume': failure_details(error)}}, NOW)
         assert next(row for row in view['notices'] if row['code'] == 'control_resume')['message'] == message
+
+
+@pytest.mark.parametrize('error,message', [
+    (GridChargeUnavailable(), 'notice.battery_grid_charge'),
+    (GridChargeUnavailable(reason='grid_charge_mode'), 'notice.battery_grid_charge_mode')])
+def test_a_refused_grid_charge_names_an_operating_mode_that_would_be_lost(error, message):
+    view = view_state({'errors': {'battery_grid_charge': type(error).__name__},
+                       'error_details': {'battery_grid_charge': failure_details(error)}}, NOW)
+    assert next(row for row in view['notices'] if row['code'] == 'battery_grid_charge')['message'] == message
 
 
 def test_a_failed_huawei_write_is_kept_in_the_diagnostics_without_values():

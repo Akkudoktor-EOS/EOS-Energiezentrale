@@ -251,14 +251,19 @@ wiederholt; `runtime` nennt die Ursache unter `details.reason` mit eigenem Hinwe
 (Deye: Register 1100 liefert `0xFFFF`), `forcible_foreign` (fremde
 erzwungene Ladung/Entladung), `telemetry_missing` (kein gültiger Akkuzustand),
 `device_identity` (anderes Gerät am Anschluss), `protocol_unsupported` (Deye: Protokoll
-älter als V104), `power_limits_invalid`, `limit_unit_missing`
+älter als V104),
+`battery_limits_invalid`
+(Sigenergy: eine Sperre im Gerät, zu der nichts gemerkt ist, oder unbrauchbare gemerkte Werte),
+`limits_unsupported` (Sigenergy: Die Firmware kennt Register 40162 nicht),
+`power_limits_invalid`, `limit_unit_missing`
 (Speicher über Home Assistant: einer Lade- oder Entladegrenze fehlt die Einheit W oder kW)
 oder `limit_range_unsuitable` (ebenso: ungeeigneter Wertebereich, z. B. `min` über 100 W).
 `device_identity` und `protocol_unsupported` verhindern schon das Lesen: Sie stehen auch in
 `plugin_read_failed` unter `details.reason` und bei Geräten der Geräteliste in der
 Messwert-Diagnose der Einstellungen. Lehnt der
 Speicher ein von EOS geplantes Netzladen ab, weil „Laden aus dem Netz“ im Wechselrichter
-ausgeschaltet ist (`reason` `grid_charge_disabled`), läuft die Steuerung dagegen weiter:
+ausgeschaltet ist (`reason` `grid_charge_disabled`) oder weil das Laden die Betriebsart des
+Nutzers beenden würde (Sigenergy, `grid_charge_mode`), läuft die Steuerung dagegen weiter:
 Sie hält den Ladestand (Entladesperre, PV-Laden bleibt möglich), und die Warnung
 `battery_grid_charge` (Kennung `system/battery_grid_charge`) bleibt sichtbar, bis Netzladen
 wieder angenommen wird oder nicht mehr geplant ist; Beginn und Ende stehen im Log.
@@ -279,7 +284,9 @@ z. B. mit Multi RS oder kurz nach einem Neustart des GX. `control_resume` ersche
 sofort, mit `details.reason` `ess_service_missing` und eigenem Hinweistext; nach 30 Minuten
 nennt `runtime` denselben Grund. Ebenso mit `limit_not_returnable`, wenn ein
 Sungrow-Wechselrichter zurzeit weder seine eigene Lade- oder Entladegrenze annimmt noch die
-Leistung, die der Akku gerade zulässt, oder wenn der Akku keine nennt.
+Leistung, die der Akku gerade zulässt, oder wenn der Akku keine nennt; mit
+`backup_operation`, wenn eine Sigenergy-Anlage Notstrombetrieb meldet, die eingestellte
+Notstrom-Entität aber nicht; und mit `storage_fault`, wenn die Anlage eine Störung meldet.
 
 Die Warnung `held_limits` erscheint, wenn sich die Datei `held_limits.json` nicht lesen oder
 speichern lässt (gesetzte Speichergrenzen, siehe `VICTRON_MODBUS.md`). Die Steuerung läuft weiter.
@@ -366,6 +373,10 @@ Fahrzeuge. Bei Victron-Modbusfehlern werden Leseabschnitt, Unit, Registeradresse
 Anzahl und Ausnahme-Code übernommen, soweit vorhanden. Wiederholungen werden pro
 Plugin-Instanz dedupliziert; ein wieder erfolgreicher Abruf erzeugt einen INFO-Eintrag.
 Dies gilt auch für die bisherige Fronius-Speichergruppe.
+
+Kann die Einrichtung einen Speicher nicht nach Größe, Leistung und Netzzähler fragen, steht der
+Grund unter `configuration/device_nameplate` im Log. Die Seite fragt den Benutzer dann selbst
+nach Größe und Leistung; als Netzquelle wird das Gerät nicht übernommen.
 
 Alle drei Victron-Plugins (`victron_modbus`, `victron_ha`, `victron_gx`) erfassen
 zusätzlich Fehler beim Ermitteln der Leistungsgrenzen, bei ESS-Steuerbefehlen und
@@ -553,6 +564,13 @@ meldet „nicht verfügbar“), `scale_invalid` (Skalierungsfaktor außerhalb �
 oder `out_of_range` (unplausibler skalierter Wert), dazu Stufe `mppt`, Unit-ID und
 Registeradresse.
 
+Begrenzt ein Plugin den Speicher über Einstellungen, die im Gerät stehen bleiben, gibt es zwei Warnungen mit
+seinem Namen davor: `settings_assumed`, wenn die gemerkten eigenen Einstellungen nicht mehr lesbar sind und
+die im Gerät jetzt als die eigenen gelten, obwohl eine Begrenzung von früher darin stehen kann; und
+`device_exchanged`, wenn unter der Adresse ein anderes Gerät antwortet und im alten noch Begrenzungen
+stehen können. Ändert etwas anderes eine Einstellung, mit der das Plugin gerade begrenzt, wird die Steuerung
+mit `forcible_foreign` abgeschaltet.
+
 Das OCPP-Plugin protokolliert nach jeder Verbindung oder jedem Neustart der Wallbox
 das Ergebnis der automatischen Einrichtung als INFO `OCPP charge point setup`
 (Profilebene, Einheit, Remote Trigger und geänderte Konfigurationsschlüssel) und warnt,
@@ -669,7 +687,9 @@ Multi RS or shortly after a restart of the GX. `control_resume` then appears at 
 `details.reason` `ess_service_missing` and its own notice text; after 30 minutes `runtime`
 names the same cause. The same happens with `limit_not_returnable` if a Sungrow inverter
 accepts neither its own charge or discharge limit at the moment nor the power the battery
-allows right now, or if the battery reports none.
+allows right now, or if the battery reports none; with `backup_operation` if a Sigenergy
+plant reports backup operation but the configured backup power entity does not; and with
+`storage_fault` if the plant reports a fault.
 
 The warning `held_limits` appears if the file `held_limits.json` cannot be read or stored
 (limits set on the storage, see `VICTRON_MODBUS.md`). Control keeps running.
@@ -770,6 +790,9 @@ If the state of a storage forbids a command, nothing is written and nothing is r
 reads `0xFFFF`), `forcible_foreign` (a forced charge/discharge
 from elsewhere), `telemetry_missing` (no valid battery state), `device_identity` (another
 device at the connection), `protocol_unsupported` (Deye: protocol older than V104),
+`battery_limits_invalid` (Sigenergy: a block in the device of which
+nothing is remembered, or unusable remembered settings), `limits_unsupported` (Sigenergy: the
+firmware does not know register 40162),
 `power_limits_invalid`, `limit_unit_missing` (storage through Home
 Assistant: a charge or discharge limit has no unit W or kW) or `limit_range_unsuitable`
 (likewise: unsuitable range, e.g. `min` above 100 W). `device_identity` and
@@ -777,7 +800,8 @@ Assistant: a charge or discharge limit has no unit W or kW) or `limit_range_unsu
 `details.reason` and, for devices of the device list, in the source diagnostics of the settings.
 If the storage refuses a grid charge
 planned by EOS because "Charge from grid" is off in the inverter (`reason`
-`grid_charge_disabled`), control keeps running instead: it holds the state of charge (no
+`grid_charge_disabled`) or because charging would end the operating mode of the user
+(Sigenergy, `grid_charge_mode`), control keeps running instead: it holds the state of charge (no
 discharge, PV charging stays possible), and the warning `battery_grid_charge` (ID
 `system/battery_grid_charge`) stays visible until a grid charge is accepted again or no
 longer planned; its start and end are logged.
@@ -954,6 +978,12 @@ If the `fronius_modbus` plugin lacks an MPPT power, `plugin_measurements_incompl
 names the cause per measurement: `not_implemented` (register reports "not
 available"), `scale_invalid` (scale factor outside -10 to +10) or `out_of_range`
 (implausible scaled value), with stage `mppt`, unit ID and register address.
+
+If a plugin limits the storage by settings that stay in the device, there are two warnings with its name in
+front: `settings_assumed` when the remembered settings of the user cannot be read any more and those in the
+device now count as such, although a limit of before may be left among them; and `device_exchanged` when
+another device answers at the address and the former one may still have limits. If something else changes a
+setting the plugin is limiting with at the moment, control is switched off with `forcible_foreign`.
 
 After every connection or charger reboot, the OCPP plugin logs the result of its
 automatic setup at INFO as `OCPP charge point setup` (stack level, rate unit, remote

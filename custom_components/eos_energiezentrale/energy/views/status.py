@@ -66,6 +66,8 @@ def view_state(data, now):
                 message = 'notice.vehicle_idle_' + (reason if reason in IDLE_REASONS else 'unknown')
             elif area == 'runtime' and command_failure_reason(details):
                 message = 'notice.runtime_' + command_failure_reason(details)
+            elif area == 'battery_grid_charge' and details.get('reason') == 'grid_charge_mode':
+                message = 'notice.battery_grid_charge_mode'
             elif area == 'control_resume' and details.get('reason') in AWAITED_REASONS:
                 message = 'notice.control_resume_' + details['reason']
             elif area == 'forecast' and details.get('reason') in FORECAST_REASONS:
