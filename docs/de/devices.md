@@ -609,6 +609,11 @@ Modbus TCP. Beim Speicher kann sie optional Laden und Entladen begrenzen und, ge
 erlaubt, aus dem Netz laden (kurz an einem Sunny Tripower Smart Energy geprüft).
 [Voraussetzungen, Messwerte und Steuerung](../PLUGINS.md#sma-über-modbus-tcp).
 
+Für **SOFAR**-Hybridwechselrichter (HYD 3PH und EP) und die baugleichen Geräte von **Azzurro (ZCS)** gibt es
+eine lokale Anbindung über ein Modbus-TCP-Gateway. Sie kann optional Laden und Entladen begrenzen und,
+getrennt erlaubt, aus dem Netz laden (bisher nur mit einem Geräteemulator geprüft).
+[Voraussetzungen, Messwerte und Steuerung](../PLUGINS.md#sofar-hyd-über-modbus-tcp).
+
 Für **Sungrow**-Hybridwechselrichter (SH, MG) gibt es eine lokale Anbindung per Modbus TCP. Sie
 kann optional Laden und Entladen begrenzen und, getrennt erlaubt, aus dem Netz laden (kurz an
 einem SH10RT-20 geprüft).

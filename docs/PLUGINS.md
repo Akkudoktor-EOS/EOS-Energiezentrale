@@ -16,6 +16,7 @@ wird die Tabelle angepasst.
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
+| SOFAR HYD / Azzurro hybrid inverter / Modbus TCP | `sofar_modbus` | Emulator | Hardwaretest steht aus |
 | Sungrow hybrid inverter / Modbus TCP | `sungrow_modbus` | Kurzer Hardwaretest | SH10RT-20 am LAN-Anschluss mit Pylontech-Akku: Messwerte, Einrichtung, Netzladen nach Plan, Entladesperre, Freigabe, Neustart während des Netzladens ([#281](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/281)). Offen: Ende des Netzladens ohne Lebenszeichen, Dauerbetrieb, WiNet-S und andere Bauarten |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
@@ -119,6 +120,11 @@ kein Notstromnachweis.
 - **Victron GX direkt:** Register 826 (`/Ac/ActiveIn/Source`) liefert
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
+- **SOFAR HYD, Azzurro:** Der Betriebszustand (0x0404) meldet Netzbetrieb (2) oder Notstrom (3). Beim Warten (0) und
+  beim eigenen Laden (7) gilt eine Netzmeldung weiter, denn für Notstrom hat das Gerät einen eigenen Zustand. Hinter
+  einer Prüfung, einer Störung oder einem unbekannten Zustand kann ein Netzausfall stecken: Dauern sie länger als zwei
+  Minuten, wird die letzte Meldung zu „unbekannt“, und die Steuerung pausiert, bis das Gerät wieder Netzbetrieb
+  meldet; Warten oder eigenes Laden genügt dann nicht mehr. Dasselbe gilt nach einer Notstrommeldung.
 - **Sungrow direkt über Modbus:** Der Betriebszustand (Register 13000) meldet Netzbetrieb
   (0x0000, 0x0040, 0x8200) oder Notstrom (0x1000, 0x0041). Andere Zustände wie Bereitschaft,
   Warnung, Störung oder externes EMS (auch beim Netzladen des Plugins) sagen dazu nichts aus; dann
@@ -830,6 +836,224 @@ Steuerung stammen aus Projekten wie evcc und Nutzerberichten, nicht aus einer SM
 Implementierung ist mit einem lokalen Geräteemulator geprüft. An einem Sunny Tripower Smart
 Energy (STP10.0-3SE-40) wurden Messwerte, Entladesperre, Entladegrenze, Netzladen und Freigabe
 jeweils kurz geprüft. Ein Dauerbetrieb und die anderen Bauarten stehen aus.
+
+## SOFAR HYD über Modbus TCP
+
+Das Plugin `sofar_modbus` liest SOFAR-Hybridwechselrichter mit Akku (HYD 5…20K-3PH und
+HYD 3…6K-EP) direkt vom Gerät, ebenso die baugleichen Geräte von
+[Azzurro (ZCS)](#azzurro-zcs). Auf Wunsch begrenzt es Laden und Entladen des Akkus und lädt ihn,
+getrennt erlaubt, aus dem Netz. Ab Werk ist beides aus, dann schreibt es keine Register.
+
+**Stand:** Bisher nur mit einem Geräteemulator geprüft, noch an keinem echten Gerät. Die
+Steuerung erst einschalten, wenn die Messwerte mit der Anzeige des Wechselrichters übereinstimmen.
+
+**Voraussetzungen**
+
+- Ein Hybridwechselrichter mit SOFARs Registerkarte „General“. Das Plugin erkennt ihn an der
+  Seriennummer und daran, dass er Akkuregister anbietet; sonst liest es keine Messwerte
+  (`device_identity`). Ältere Geräte mit anderer Registerkarte (ME3000SP, frühe HYD-ES) und reine
+  PV-Wechselrichter gehen nicht.
+- RS485 am COM-Anschluss des Wechselrichters mit einem Gateway, das Modbus TCP spricht (Vorgabe des
+  Wechselrichters: 9600 Baud, 8N1). Sticks, die nur Solarman V5 (Port 8899) sprechen, gehen nicht.
+  Der LAN-Stick LSE-3 bestätigt Schreibbefehle nach den Angaben freier Projekte nicht der Norm entsprechend; damit
+  ist nur Lesen zu erwarten.
+- **Nur ein Programm am Anschluss:** Freie Projekte berichten, dass der Wechselrichter nur eine Verbindung
+  zugleich bedient. Die Home-Assistant-Integration `sofar`, evcc oder ein anderes Programm am selben
+  Anschluss vorher ausschalten.
+- Ein Netzzähler oder Stromwandler, den der Wechselrichter kennt. Ohne ihn fehlen Netz- und Hauswerte,
+  und er kann nicht auf Eigenverbrauch regeln. In einer Speichergruppe braucht jeder Wechselrichter seinen eigenen
+  Zähler am gemeinsamen Netzanschluss, sonst trägt sein Akku nichts bei.
+- Laufen mehrere Wechselrichter im Verbund, den Hauptwechselrichter (Master) eintragen. Das Plugin prüft
+  das nicht und sieht nur die Werte dieses einen Geräts.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Gateways. |
+| `port` | Modbus-TCP-Port, Vorgabe 502. |
+| `unit_id` | Modbus-Adresse des Wechselrichters, Vorgabe 1. |
+| `grid_meter_enabled` | Netz- und Hauswerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
+| `remote_control` | Steuerung erlauben, Vorgabe aus. |
+| `grid_charge_supported` | Nur mit `remote_control`: Laden aus dem Netz erlauben, Vorgabe aus. |
+
+Die Einrichtung fragt zuerst die Adresse und liest dann die Nennleistung und, bei genau einem Akku mit
+eingetragener Nennspannung, seine Größe. Die Größe hat der Installateur am Gerät eingetragen; bitte prüfen.
+
+**Messwerte**
+
+| Wert | Register |
+| --- | --- |
+| PV-Leistung | Summe der vorhandenen Eingänge, 0x0586 und je drei weiter |
+| AC-Leistung | Betrag von 0x0485, Richtung aus PV- und Akkuleistung |
+| Netzleistung | 0x0488 mit umgekehrtem Vorzeichen (SOFAR zählt Einspeisung positiv) |
+| Ladestand | 0x0608; bei mehreren Akkus der Mittelwert aller Eingänge |
+| Akkuleistung | 0x0606; bei mehreren Akkus die Summe |
+| Betriebszustand | 0x0404; 2 gilt als Netzbetrieb, 3 als Notstrombetrieb |
+
+- SOFARs Dokument widerspricht sich beim Vorzeichen der AC-Leistung. Das Plugin nimmt deshalb nur den Betrag:
+  Liefert die PV mehr, als der Akku lädt, gibt der Wechselrichter ab, sonst nimmt er auf.
+- Der Mittelwert des Ladestands stimmt nur für gleich große Akkus.
+- Führt das Gerät Ladestand oder Akkuleistung nicht in seiner Registerliste, fehlt der Wert.
+- Antwortet der Logger nur mit Nullen, gilt das als Messwert nur, wenn das Gerät zugleich seine Seriennummer nennt.
+- Eine Leistung über 100 kW kann nicht stimmen; der Wert fehlt dann.
+- Hausverbrauch ist AC-Leistung plus Netzbezug; bis −200 W gilt die Summe als 0 W. Speist ein weiterer
+  Erzeuger ein, gehört er als eigener PV-Wechselrichter in die Geräteliste.
+
+**Steuerung** (`remote_control`)
+
+Das Plugin nutzt den Passiv-Modus von SOFAR (0x1110 = 3). Darin regelt der Wechselrichter weiter selbst auf
+0 W am Netzanschluss und hält die Akkuleistung zwischen einem kleinsten und einem größten Wert
+(0x1187 bis 0x118C):
+
+| Befehl | Wirkung |
+| --- | --- |
+| Volle Leistung in beide Richtungen | Eigenverbrauch (0x1110 = 0), kein Passiv-Modus |
+| Grenzen | Akkuleistung zwischen −Entladegrenze und +Ladegrenze, höchstens die Nennleistung |
+| Entladen sperren | Akkuleistung zwischen 0 W und +Ladegrenze, Laden aus PV bleibt möglich |
+| Netzladen | Nur mit `grid_charge_supported`: Akkuleistung fest auf dem Sollwert. Unter 100 W sperrt es nur das Entladen. |
+| Freigabe | Die vorher eingestellten Werte, danach schreibt das Plugin nichts mehr |
+
+- **Vor jedem Befehl und vor jeder Freigabe** fragt das Plugin Seriennummer und Betriebszustand frisch ab. Nennt das
+  Gerät seinen Zustand nicht (65535), sendet es keinen Befehl (`invalid_response`); freigeben geht weiterhin. Den
+  Passiv-Modus schaltet es nur an einer Stelle ein, und erst, wenn zwei Dinge feststehen:
+  - Das Zeitlimit ist gesetzt. War es verloren gegangen, schreibt das Plugin es neu. **Aus dem Netz lädt es nur, solange
+    das Gerät das Zeitlimit auch anzeigt;** das prüft es vor jedem Ladebefehl, auch bei laufendem Netzladen. Sonst hält
+    die Steuerung den Ladestand und meldet, dass der Speicher das Netzladen ablehnt; bei einem langsamen Datenlogger
+    kann das einige Minuten dauern.
+  - Im Gerät steht kein Bereich, der ein Laden oder Entladen erzwingt, etwa von einem anderen Programm. Manche Firmware
+    nimmt einen neuen Bereich nur im Passiv-Modus an und würde sonst mit dem alten beginnen. Dann schaltet das Plugin
+    nicht um, und die Steuerung schaltet sich ab (`rejected` oder `readback_mismatch`). Nennt das Gerät seinen
+    Bereich gar nicht (65535), schreibt es nichts (`invalid_response`).
+- Ein Netzladen beendet das Plugin in zwei Schritten: zuerst die Akkuleistung auf 0 W, dann der Passiv-Modus.
+- Der Wechselrichter muss auf Eigenverbrauch stehen. Bei jeder anderen Betriebsart (etwa Time of Use) schreibt das
+  Plugin nichts, und die Steuerung schaltet sich ab (`storage_mode`). Dasselbe gilt, wenn er schon im Passiv-Modus
+  steht, denn dann steuert ihn ein anderes Programm (`forcible_foreign`). Einen eigenen Passiv-Modus erkennt es am
+  Zeitlimit von 310 s, etwa wenn das Gateway eine neue Adresse bekommen hat; den übernimmt es, und die Freigabe
+  beendet ihn. Auch wenn der Passiv-Modus schon abgelaufen ist, merkt es sich Werte, die neben diesem Zeitlimit stehen,
+  nicht als die des Nutzers.
+- **Neue Adresse oder verlorene Merkdatei während eines Befehls:** Bleibt die Steuerung danach ausgeschaltet, beendet
+  niemand den Befehl, solange das Gerät noch gelesen wird. Dann die Steuerung einmal ein- und wieder ausschalten oder am
+  Gerät Eigenverbrauch wählen. Rundet das Gerät das Zeitlimit (etwa auf 300 s), hält das Plugin den Befehl in diesem
+  Fall für fremd: Es ändert nichts, und die Steuerung schaltet sich ab (`forcible_foreign`), bis am Gerät wieder
+  Eigenverbrauch gewählt ist.
+- Ob ein anderes Programm den Akku übernommen hat, prüft das Plugin vor jedem Befehl, auch während eines Netzladens:
+  Zeigt das Gerät im Passiv-Modus fremde Leistungswerte, schreibt das Plugin nichts mehr, und die Steuerung schaltet
+  sich ab (`forcible_foreign`). In den ersten 6 Minuten nach einem Neustart erkennt es außer einem fremden Zeitlimit
+  nur Leistungswerte, die Bezug oder Einspeisung am Netzanschluss verlangen. Rundet oder kappt das Gerät einen Wert
+  des Plugins, gilt er weiter als eigener, auch nach einem Neustart oder wenn der Logger ihn erst später zeigt.
+- **Ein fremdes Zeitlimit allein ist noch keine andere Steuerung:** Passen die Leistungswerte zum laufenden Befehl des
+  Plugins, setzt es sein eigenes wieder ein, höchstens zweimal in einer Stunde, und die Freigabe beendet den Befehl.
+  Nach einem Neustart von Home Assistant kennt es die gesendeten Werte nicht mehr. Dann gilt jedes
+  andere Zeitlimit außer 0 und dem alten als fremd, und so ein Befehl läuft weiter, bis er abläuft oder am Gerät eine
+  andere Betriebsart gewählt wird.
+- **Störung:** Meldet der Wechselrichter eine Störung (Betriebszustand 4 oder 5), sendet das Plugin keine Befehle; die
+  Steuerung pausiert mit `storage_fault`. Freigeben geht weiterhin.
+- **Anderes Gerät:** Das Plugin merkt sich zu den alten Werten, von welchem Gerät sie sind (Prüfsumme der
+  Seriennummer). Antwortet unter der Adresse inzwischen ein anderes, schreibt die Freigabe dort nichts und bleibt
+  unbestätigt (`device_identity`). Schaltet man die Steuerung mit dem neuen Gerät ein, beginnt das Plugin dort von
+  vorn, aber erst nach dem ersten vollständigen Abruf: Mit den Messwerten des alten Geräts sendet es keinen Befehl. Am
+  alten Gerät dann bitte Betriebsart und Zeitlimit selbst prüfen.
+- Vor der ersten Änderung merkt sich das Plugin Zeitlimit und Werte des Passiv-Modus über einen Neustart hinweg. Die
+  Freigabe stellt zuerst den Eigenverbrauch wieder her und schreibt dann beides zurück. Abgeschlossen ist sie erst,
+  wenn das Gerät die alten Werte wieder zeigt; bis dahin bleiben sie gemerkt und die Freigabe gilt als unbestätigt.
+  Einen alten Bereich, der ein Laden oder Entladen erzwingt, schreibt das Plugin nicht zurück.
+  Nimmt das Gerät die Werte des Passiv-Modus außerhalb davon nicht an, bleiben die letzten stehen; sie wirken nur im
+  Passiv-Modus. War die Merkdatei nicht lesbar, sind die alten Werte unbekannt: Dann beendet die Freigabe nur den
+  Passiv-Modus und schaltet das Zeitlimit aus (SOFARs Werkseinstellung). Hat inzwischen ein anderes Programm den
+  Passiv-Modus übernommen, lässt die Freigabe alles, wie es ist. Steht dabei noch das Zeitlimit des Plugins im Gerät,
+  bleibt sie unbestätigt (`forcible_foreign`), bis das andere Programm fertig ist, und gibt es dann zurück.
+- **Bestätigt, aber nicht ausgeführt:** Zeigt das Gerät einen zurückgegebenen Wert nach 6 Minuten nicht, schreibt
+  das Plugin ihn erneut, höchstens zweimal. Danach meldet es das nur noch: Vielleicht wurde der Wert inzwischen am
+  Gerät geändert. Ein Logger, der Werte verspätet zeigt, kann die Bestätigung um Minuten verzögern. Das Zeitlimit
+  gibt das Plugin erst zurück, wenn der Passiv-Modus beendet ist. So endet er notfalls von selbst. Lehnt das Gerät das
+  alte Zeitlimit ab, meldet das Plugin das (`rejected`) und bietet es weiter an, höchstens dreimal in einer Stunde.
+  Stellt man es am Gerät selbst um, ist die Freigabe damit bestätigt.
+- **Verspätete Anzeige:** Datenlogger zeigen eine Einstellung manchmal erst später. Es gilt deshalb zunächst, was der
+  Wechselrichter bestätigt hat. Zeigt er nach 6 Minuten etwas anderes, sendet das Plugin den Befehl erneut, beim dritten
+  Mal innerhalb einer Stunde schaltet sich die Steuerung ab (`readback_mismatch`). Antwortet der Logger nur mit 0 oder
+  65535, fragt es noch einmal nach und glaubt der Antwort nur, wenn das Gerät auch seine Seriennummer nennt. Nennt es
+  sie nicht, sendet das Plugin so lange nichts (`invalid_response`). Stand vor dem ersten Befehl ein
+  Laden oder Entladen als Bereich im Gerät und zeigt der Logger den neuen erst nach mehr als etwa 30 s, schaltet sich
+  die Steuerung ab, bevor sie beginnt; dann bitte noch einmal einschalten.
+- Lehnt das Gerät eine weitere Grenze ab, gilt die weiteste, die es bisher angenommen hat. Mehr versucht das Plugin
+  erst wieder, wenn die Grenze den Akku gerade bremst: zuerst mit dem nächsten Befehl, nach jeder weiteren Ablehnung
+  etwas später, höchstens nach 60 s. Eine engere Grenze gilt sofort. Lehnt das Gerät jede Grenze ab, die Laden oder
+  Entladen erlaubt, etwa bei vollem, leerem oder kaltem Akku, sperrt das Plugin so lange nur diese Richtung. Erst wenn
+  das Gerät auch die Ruhe nicht annimmt, schaltet sich die Steuerung ab.
+- **Schreibzugriffe:** Ob der Wechselrichter diese Einstellungen dauerhaft speichert und wie oft er das verträgt, sagt
+  SOFAR nicht; der Schreibmonitor zählt sie mit. Änderungen unter 100 W schreibt das Plugin nicht, Änderungen unter
+  1000 W frühestens 5 Minuten nach der letzten. Sofort gelten Sperren und Erlauben, jede Änderung beim Netzladen ab
+  100 W (eine kleinere Leistung schon ab 10 W) und mehr Entladung, wenn der Akku schon so viel abgibt, wie er darf. In
+  einem simulierten Tag mit zwölf Sperrzeiten waren das 26 Schreibzugriffe. **In einer Speichergruppe folgt die Grenze
+  jeder Wolke:** Dort waren es an simulierten, sehr wechselhaften Tagen 480 bis 750 bei 60 s Regeltakt und 960 bis 1700
+  bei 10 s.
+- **In einer Speichergruppe** bekommt jeder Speicher seinen Anteil am gemeinsamen Bedarf. Deckt der Akku ihn schon voll
+  und fließen trotzdem 50 W oder mehr aus dem Netz, schreibt das Plugin mehr Entladung schon ab 10 W. Schwankt der
+  Bedarf schneller als der Regeltakt, ist die Gruppe schlechter als Geräte, die sich ohne Steuerung selbst abstimmen:
+  An einem simulierten Tag, an dem Verbrauch und Sonne alle 45 s sprangen, flossen bei 60 s Takt 3,9 kWh aus dem Netz
+  und 3,4 kWh hinein, bei 10 s Takt 0,7 und 2,3 kWh, ohne Steuerung fast nichts. Ein kurzer Takt spart also Energie,
+  ein langer Schreibzugriffe. Auch eine Autoladung mit Unterstützung aus dem Akku kann dann unterbrochen werden.
+- Ob ein Befehl wirkt, prüft das Plugin an der Akkuleistung: Liegt sie 150 s ohne Unterbrechung mehr als 300 W
+  außerhalb des Bereichs, sendet es alles noch einmal, höchstens zweimal in einer Stunde. Hilft das nicht, schaltet
+  sich die Steuerung ab (`readback_mismatch`). Solange die Leistung sinkt (um je 500 W), wartet das Plugin weiter.
+- Nach einem Ausfall der Verbindung von gut 5 Minuten hat der Wechselrichter den Passiv-Modus vermutlich beendet. Das
+  Plugin sendet den Befehl dann vollständig neu.
+
+**Netzladen**
+
+Zwei Nutzer berichten, dass ihr Gerät im Passiv-Modus nicht aus dem Netz geladen hat; eine Ursache ist nicht bekannt.
+Lädt der Akku 180 s lang nicht (unter 95 % Ladestand) oder lehnt das Gerät den Befehl ab, gilt der Versuch als
+fehlgeschlagen; entlädt er stattdessen mit mehr als 300 W, bei jedem Ladestand. Danach hält die Steuerung den
+Ladestand und meldet das. Das Plugin versucht es nach 15 Minuten erneut, nach drei Fehlschlägen in Folge mit mehr als
+300 W nur noch alle 6 Stunden. Ein leerer Akku in Bereitschaft nimmt manchmal lange nichts an; ob er gerade laden darf,
+nennt SOFARs Dokument nicht. Aus PV-Überschuss lädt der Akku beim Netzladen nicht schneller als der
+Sollwert; der Rest wird eingespeist.
+
+**Ausfall von Home Assistant**
+
+- Das Plugin stellt ein Zeitlimit von 310 s ein (0x1184, ab Werk aus). Hört der Wechselrichter so lange nichts,
+  geht er zurück in den Eigenverbrauch. Der Regeltakt lässt sich auf höchstens 120 s einstellen; das Zeitlimit
+  übersteht also auch einen ausgefallenen Takt. Das Gerät zeigt nur die Einstellung, keinen laufenden Zähler: Das
+  Plugin prüft, dass sie stehen bleibt, aber nicht, ob das Gerät danach wirklich umschaltet.
+- **Auch reines Lesen kann das Zeitlimit zurücksetzen.** SOFAR schreibt, dass jede Kommunikation zählt. Das Zeitlimit
+  hilft also, wenn Home Assistant oder das Netzwerk ausfällt, aber vermutlich nicht, solange noch ein Programm vom
+  Wechselrichter liest. Dann bleibt der letzte Befehl stehen, bis die Steuerung zurückkommt oder am Gerät eine
+  andere Betriebsart gewählt wird.
+- Was nach einem Neustart des Wechselrichters gilt, ist nicht dokumentiert.
+
+Entladen ins Netz und eine Einspeisesperre bietet das Plugin nicht an.
+
+### Azzurro (ZCS)
+
+ZCS verkauft Hybridwechselrichter von SOFAR unter der Marke Azzurro und veröffentlicht für sie dieselbe
+Registerkarte. Alles oben gilt auch für sie; in der Herstellerliste **Azzurro (ZCS)** wählen. **An einem
+Azzurro-Gerät ist das Plugin noch nicht geprüft.**
+
+| Gerät | Seriennummer beginnt mit | Plugin |
+| --- | --- | --- |
+| 3PH HYD5000 bis HYD20000 ZSS | `ZP1`, `ZP2` | lesen und steuern |
+| 1PH HYD3000 bis HYD6000 HP | `ZM2E` | lesen und steuern |
+| 1PH HYD3000 bis HYD6000 ZP1 | nicht bekannt | vermutlich lesen und steuern: Laut Handbuch läuft darauf SOFAR-Firmware |
+| 1PH HYD3000 bis HYD6000 ZSS (ältere Reihe), 3000SP | `ZM1E` und andere | **geht nicht**, andere Registerkarte |
+| 3PH HYD40000 bis HYD60000 ZSR | nicht bekannt | nicht geprüft |
+| Wechselrichter ohne Akku, etwa KTL-V3 | `ZS2E` | geht nicht |
+
+- Das Plugin prüft nicht das Modell, sondern ob die Seriennummer zu SOFAR oder ZCS passt und ob das Gerät
+  Akkuregister anbietet. Dann lässt es auch die Steuerung zu, wenn sie eingeschaltet ist.
+- **Anschluss:** Am besten RS485 mit einem Gateway, Modbus-Adresse 1 bis 63 (Vorgabe 1). Der **Azzurro Hub** spricht
+  Modbus TCP, wenn dort **Modbus Slave TCP** eingeschaltet ist. In der Einrichtung dann Port **55400** eintragen. Er
+  bedient je Port nur eine Verbindung; eine neue trennt die alte. Ob Schreiben über den Hub wirkt, hat noch niemand
+  berichtet. Die Sticks ZSM-WIFI-USB und ZSM-ETH-USB gehen nicht, der LAN-Stick LSE-3 liest nur mit Aussetzern.
+- Wurde das Zeitlimit des Passiv-Modus nie eingestellt, zeigte das Gerät eines Nutzers dafür 65535. Bei der Freigabe
+  schreibt das Plugin dann 0 (aus). Zeigt ein Gerät auch für die Passiv-Werte (0x1187 bis 0x118C) dauerhaft 65535,
+  steuert das Plugin es nicht (`invalid_response`); dann hilft es, sie einmal am Gerät oder mit einem anderen Programm
+  zu setzen. Berichtet hat das bisher niemand.
+- Nach einem Befehl dauert es laut einem Besitzer 20 bis 30 s, bis der Akku die neue Leistung erreicht.
+
+Quellen: SOFAR „Modbus Protocol – General“ (23.11.2020),
+[sofar-modbus](https://github.com/darkrain-nl/sofar-modbus) (Apache 2.0), [evcc](https://github.com/evcc-io/evcc) (MIT),
+[HA-Sofar-Modbus](https://github.com/mimikm/HA-Sofar-Modbus) (MIT) und
+[homeassistant-solax-modbus](https://github.com/wills106/homeassistant-solax-modbus) (Apache 2.0). Für Azzurro
+zusätzlich ZCS „Hybrid Triphase ModBus-RTU“ (V1.00) und „Comunication with ZCS devices“ (Rev. 00, 03.07.2025).
 
 ## Sungrow-Hybridwechselrichter über Modbus TCP
 
@@ -1934,6 +2158,20 @@ Die Regelung speichert nur Änderungen, sofort auf den Datenträger (`held_limit
 offene Rückgabe nach dem Start nach. Derzeit nutzen das `victron_modbus` und
 `sungrow_modbus`.
 
+**Grenzen, die dauerhaft im Gerät stehen.** Begrenzt ein Plugin den Speicher über Einstellungen ohne
+Zeitlimit, übernimmt `KeptSettings` (`energy/plugins/_transport/kept_settings.py`) das Merken, Bestätigen,
+Wiederholen und Zurückstellen, für jede Einstellung einzeln. Das Plugin leitet eine Klasse ab, nennt
+Register und mögliche Werte und liefert `read`, `write`, `refused` und `possible`; `device` erkennt auf
+Wunsch ein ausgetauschtes Gerät, `valid` Werte, die einzeln möglich sind, aber nicht zusammen passen. Der
+Treiber ruft `confirm` bei jeder Messung, auch einer gescheiterten, `command` für einen Befehl und `give_back`
+für die Freigabe auf. Vor jedem Schreiben werden Gerät und Einstellungen neu gelesen; die Funktion, die `command`
+die Grenzen nennt, läuft danach und rechnet mit der Messung, die dann gilt. Ein Befehl endet mit der ersten
+Anfrage, die scheitert; die Rückgabe macht mit den übrigen Einstellungen weiter. Ein Wert ohne Antwort wird
+höchstens dreimal hintereinander gesendet, dann entscheidet nach `SETTLE_S`, was das Gerät zeigt. Sind die
+gemerkten Werte nicht brauchbar, schreibt die Freigabe nichts und scheitert; der nächste Befehl nimmt die Werte
+im Gerät als die des Nutzers. Ausgenommen sind Werte in `BLOCKS`, die den Speicher sperren: Dann muss der Nutzer
+sie zuerst am Gerät ändern.
+
 Ein Plugin mit eigenem Transport kann den Probebetrieb trotzdem anbieten, wenn es `shadow_capable = True`
 setzt (Klassenattribut von `WallboxDriver`). Es übergibt dann **jeden** Schreibzugriff zuerst an
 `self.ha.hold(schlüssel, wert)` (der Schlüssel ist der eigene Name der Einstellung, etwa `goe.amp`) und
@@ -2100,6 +2338,9 @@ und Wechselrichterleistung abgeleitete Messung nicht als Standortsumme verwendet
 Speicher können `nameplate(self)` implementieren und ein `BatteryNameplate` liefern (Größe, größte
 Lade- und Entladeleistung, Hybrid, misst den Netzanschluss; `None`, wo das Gerät nichts sagt). Die
 Einrichtung fragt es einmal, nachdem die Adresse feststeht, nur lesend, und schlägt die Werte vor.
+Ein Passwortfeld mit `required=True` steht mit auf der Adressseite. Braucht das Plugin weitere Pflichtangaben,
+z. B. eine Zählrichtung, fragt die geführte Einrichtung erst beim Speichern und übernimmt dann nur noch,
+ob das Gerät den Netzanschluss misst.
 
 Speicher können `power_limits(self, states)` implementieren und aktuelle
 Hardwaregrenzen als Tupel `(max_charge_w, max_discharge_w)` melden. `None` verwendet
