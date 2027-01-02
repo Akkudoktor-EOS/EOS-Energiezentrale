@@ -892,9 +892,10 @@ class HomeAssistantRequirements(HomeAssistantCase):
         app.armed = False
         connection = await self.invoke({'action': 'eos_setup', 'values': {'operation': 'load'}})
         connection.send_result.assert_called_once_with(1, {'draft': {}})
-        hardware, location = coordinator.commissioning.setup.load.call_args.args
+        hardware, location, meters = coordinator.commissioning.setup.load.call_args.args
         self.assertEqual(hardware[0]['resource'], DEFAULTS['battery_resource'])
         self.assertEqual(location['latitude'], self.hass.config.latitude)
+        self.assertIn('load', meters.keys)
         for values in ({'operation': []}, {'operation': 'apply', 'token': 'x', 'confirm': False}):
             connection = await self.invoke({'action': 'eos_setup', 'values': values})
             connection.send_error.assert_called_once()

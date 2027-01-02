@@ -24,11 +24,12 @@ from .flow.validation import validate_options
 from .flow.config_logging import configuration_failure, configuration_success
 from .flow.plugin_forms import plugin_configuration_error
 from .energy.sdk.planning import EOS_PLANNING_OPTION, EOS_PLANNINGS
-from .energy.sdk.measurements import GRID_SIGN_OPTION, GRID_SIGNS, SENSOR_OPTIONS, grid_factor
+from .energy.sdk.measurements import SITE_COUNTER_OPTIONS, GRID_SIGN_OPTION, GRID_SIGNS, SENSOR_OPTIONS, grid_factor
 from .flow.menus import show_menu
 from .flow.subentry_flows import SUBENTRY_FLOWS
 from .bridge.first_setup import eos_setup, setup_hardware
 from .energy.eos import guided
+from .energy.eos.meters import OwnMeters, meter_keys
 from .energy.eos.setup import factory_location
 from .energy.sdk.failures import BackendError
 from .flow.energy_prefs import async_suggestions
@@ -62,7 +63,9 @@ def schema_for(group, values, resources=None):
             fields[vol.Required(key, default=default)] = selector.SelectSelector(
                 selector.SelectSelectorConfig(options=choices, mode=selector.SelectSelectorMode.DROPDOWN))
             continue
-        if key.endswith("_entity"):
+        if key in SITE_COUNTER_OPTIONS.values():
+            field = OptionalWeatherSelector(selector.EntitySelectorConfig(domain="sensor", device_class="energy"))
+        elif key.endswith("_entity"):
             field = (OptionalWeatherSelector(selector.EntitySelectorConfig(domain="weather"))
                      if key == 'weather_entity' else OptionalWeatherSelector(selector.EntitySelectorConfig(domain=['binary_sensor','sensor']))
                      if key == 'backup_mode_entity' else OptionalWeatherSelector(selector.EntitySelectorConfig(domain="sensor")))
@@ -91,7 +94,7 @@ def schema_for(group, values, resources=None):
         if key == "influx_password":
             # Password fields must not send the saved credential back.
             fields[vol.Optional(key)] = field
-        elif key in SENSOR_OPTIONS or key in CLEARABLE:
+        elif key in SENSOR_OPTIONS or key in SITE_COUNTER_OPTIONS.values() or key in CLEARABLE:
             # Suggested values remain visible, but clearing an optional field
             # must not reinsert the old value through schema defaults.
             fields[vol.Optional(key, description={"suggested_value": default} if default else {})] = field
@@ -459,7 +462,9 @@ class ConfigFlow(HouseCheckMixin, FirstSetupDevicesMixin, GuidedSetupMixin, conf
     def loaded_draft(self):
         """What EOS already has, to prefill the answers; nothing when it cannot be read (executor)."""
         try:
-            return eos_setup(self.values).load([], self.location())
+            # Nothing is measured yet; the keys are enough to tell own meters from others.
+            return eos_setup(self.values).load([], self.location(), OwnMeters(meter_keys(
+                load_meter=self.values.get('load_energy_entity') or '', heat_measured=bool(self.values.get('heat_entity')))))
         except (BackendError, OSError, ValueError, KeyError, TypeError) as error:
             _LOGGER.debug('EOS configuration not read for the setup: %s', type(error).__name__)
             return None
@@ -499,10 +504,10 @@ class ConfigFlow(HouseCheckMixin, FirstSetupDevicesMixin, GuidedSetupMixin, conf
 
     async def setup_job(self):
         options = self.site_options()
-        hardware = await self.hass.async_add_executor_job(setup_hardware, options)
+        hardware, meters = await self.hass.async_add_executor_job(setup_hardware, options)
         setup = eos_setup(options)
         return await self.hass.async_add_executor_job(guided.run, setup, setup.eos.url, hardware, self.location(),
-                                                      self.run_answers())
+                                                      self.run_answers(), lambda: None, meters)
 
     async def finish(self):
         if self._async_current_entries(include_ignore=False):
@@ -564,7 +569,7 @@ class OptionsFlow(HouseCheckMixin, GuidedSetupMixin, config_entries.OptionsFlow)
 
     def loaded_draft(self):
         try:
-            return self.commissioning.setup.load([], self.location())
+            return self.commissioning.setup.load([], self.location(), self.commissioning.meters())
         except (BackendError, OSError, ValueError, KeyError, TypeError) as error:
             _LOGGER.debug('EOS configuration not read for the setup: %s', type(error).__name__)
             return None
@@ -579,7 +584,7 @@ class OptionsFlow(HouseCheckMixin, GuidedSetupMixin, config_entries.OptionsFlow)
                     return guided.failure(BackendError('Control is active', reason='setup_control_active'))
                 hardware = commissioning.hardware()
                 return guided.run(commissioning.setup, commissioning.setup.eos.url, hardware, self.location(),
-                                  self.run_answers(), commissioning.reset)
+                                  self.run_answers(), commissioning.reset, commissioning.meters())
         try:
             return await self.hass.async_add_executor_job(run)
         finally:
@@ -594,7 +599,7 @@ class OptionsFlow(HouseCheckMixin, GuidedSetupMixin, config_entries.OptionsFlow)
 
     async def _step(self, group, user_input):
         if group == "house_sensors" and user_input is not None:
-            user_input = {**dict.fromkeys((*SENSOR_OPTIONS,'backup_mode_entity'), ""), "weather_entity":"", **user_input}
+            user_input = {**dict.fromkeys((*SENSOR_OPTIONS,*SITE_COUNTER_OPTIONS.values(),'backup_mode_entity'), ""), "weather_entity":"", **user_input}
         if group == "history" and user_input is not None:
             user_input = {"influx_url": "", "influx_user": "", "influx_password_env": "", **user_input}
             typed = user_input.get("influx_password")

@@ -530,8 +530,82 @@ measurement is missing or invalid, nothing is sent for it, never a zero. With se
 versions without the measurement API are left alone (note in the log). A separate EOS measurement input for
 the same keys is therefore no longer needed; the values are the same.
 
-Meter readings (`load_emr_keys`, `pv_production_emr_keys`, grid import/export) are not sent: EOS expects
-real, continuous meter readings in kWh there, while the Energiezentrale measures power.
+The Energiezentrale also sends the **energy meters** itself, about once a minute and with the time the reading
+belongs to. EOS needs no access to Home Assistant for this:
+
+| EOS measurement key | EOS list under `measurement` | What EOS uses it for |
+|---|---|---|
+| `energiezentrale-pv-emr` | `pv_production_emr_keys` | Calibrating the PV forecast |
+| `energiezentrale-load-emr` (consumption without the car) | `load_emr_keys` | Learning the load forecast |
+| `energiezentrale-house-emr` (also without the heat pump) | `load_emr_keys` if EOS plans the heat pump itself | Learning the load forecast |
+| `energiezentrale-grid-import-emr` | `grid_import_emr_keys` | Storage only |
+| `energiezentrale-grid-export-emr` | `grid_export_emr_keys` | Storage only |
+
+The readings come from the [time slices](troubleshooting.md#energy-on-time-slices-comparison-run): from the power
+values, more exact with counters you entered or the device reports. The same readings exist as sensors
+"… (computed)"; they are off and not needed for EOS.
+
+The [EOS setup wizard](eos-setup.md) enters the keys in EOS, also through **Run the setup again**. The
+Energiezentrale only sends what is listed there. The wizard in the panel offers to calibrate the PV forecast
+(`pvforecast.akkudoktor.calibration_enabled`, with `PVForecastAkkudoktor`), and a new setup selects the learning
+load forecast `LoadAkkudoktorAdjusted`. It uses the last seven days; without measurements it calculates like the plain
+profile. The guided setup also switches to it when it runs again, unless the plain profile was chosen while the
+Energiezentrale already sends the consumption.
+
+**One meter per energy.** EOS adds up all meters of an energy. If the values already come from another
+source (an automation, Node-RED, the EOS adapter `HomeAssistant`), the same consumption would count twice. The
+Energiezentrale checks this in both wizards and every 15 minutes afterwards. If it finds several meters, a notice
+appears in the **Settings** of the panel and under **Settings → System → Repairs**. It changes nothing by itself;
+you decide under **Energy meters in EOS**:
+
+| Choice | Effect |
+|---|---|
+| The Energiezentrale sends | The other meters are removed from EOS, also from `adapter.homeassistant`. |
+| Only the other meters | The key of the Energiezentrale is removed; it no longer sends the value. |
+| Leave as it is | The meters stay side by side. If EOS still waits for a former key of the Energiezentrale, it is replaced by the current one (or removed if the Energiezentrale can no longer provide the value). Right if the other meter measures a second system the Energiezentrale does not know. The notice only returns when another meter is added or removed. |
+
+If EOS lists only a meter from elsewhere for an energy, that is no error: it stays until you choose something else.
+What an EOS adapter `HomeAssistant` that is off by now left in the lists is no meter: no values arrive for it any more,
+and the setup enters the key of the Energiezentrale in its place.
+The change also works while control is on. An automation that sends the other meter keeps running but no longer has
+an effect; you can delete it.
+
+Without a choice two meters stay side by side, also when the setup runs again, and the notice stays. The very
+first setup does not remember **Leave as it is** yet, because the integration is not running then: the check asks
+once more afterwards. A value the
+Energiezentrale does not measure at the moment (for example in the first minutes after a restart, or while the
+wallbox does not answer) cannot be sent in place of another meter: **Energiezentrale sends** is not offered then.
+
+What cannot be recognised: whether a consumption meter from elsewhere contains the car or the heat pump, whether two
+meters from elsewhere measure the same, and whether an automation sends under the key of the Energiezentrale.
+
+**House consumption.** The meter must not contain what EOS plans itself, or it counts twice. The Energiezentrale
+subtracts the car and, if EOS plans it, the heat pump; this needs a measured power of the heat pump (`heat_entity`). If
+you have a counter of your own without both, enter it under **Configure → House measurements**
+(`load_energy_entity`): its reading is then sent instead.
+
+- If a power value is missing, nothing is sent for that energy. If the wallbox does not answer, the consumption is
+  missing too, because the car could be in it; a mobile wallbox that is not connected and a socket that is switched off count as 0 W.
+- A short gap is bridged: up to 10 minutes after a restart, about 3 minutes if a single source fails during
+  operation. After a longer one the reading starts at zero: EOS leaves out that hour instead of learning too
+  little consumption.
+- The values follow the measurement by about one to three minutes, with counters by up to ten minutes.
+- If the solar system measures its power on the DC side, the losses of the inverter are part of the house
+  consumption.
+- Battery, wallbox and heat pump have no meter list of their own in EOS.
+
+**Changed sources.** If a total is made up differently, for example because of another PV inverter, battery or
+wallbox, or another grid or heat pump measurement, it starts at zero under a new key with a number (`…-2`), so that
+EOS does not mix old and new values. The same notice asks you to apply it in EOS; until then EOS receives no new
+values for this energy. The sensor gets a number in its name as well; if you use it in the energy dashboard, select the
+new one there. A new IP address, a password, an added energy counter or the entities a device is controlled with do
+not count as another source.
+
+**Access of EOS to Home Assistant** is only needed if EOS is to keep reading meters itself: as an add-on it has access
+by itself, otherwise with an address and a long-lived access token. The wizard in the panel takes both in the step
+**Planning** and passes them to EOS (`base_url`, `token` under `adapter.homeassistant`); the Energiezentrale checks the
+token and does not store it. It refuses the token of a login session, which ends after half an hour. EOS only gets
+the address and the token while it reads a meter with them.
 
 ### Optional battery SoC factor for an EOS input
 

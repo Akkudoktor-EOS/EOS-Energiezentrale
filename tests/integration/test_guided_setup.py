@@ -9,6 +9,8 @@ import probatio as vol
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
+import voluptuous as vol
+
 from custom_components.eos_energiezentrale.bridge.configuration import ENTRY_VERSION, entry_options
 from custom_components.eos_energiezentrale.bridge import measurement_check
 from custom_components.eos_energiezentrale.bridge.discovery import async_announced, async_follow_announcements
@@ -668,6 +670,63 @@ class Plan(GuidedSetup):
         self.assertEqual((appliance.data['pending']['energy_wh'], appliance.data['pending']['duration_min'],
                           appliance.data['pending']['auto']), (1000, 120, False))
 
+    async def test_an_energy_eos_gets_from_elsewhere_is_asked_about_before_the_summary(self):
+        own = 'energiezentrale-load-emr'
+        self.backend.current['measurement'] = {'load_emr_keys': ['node_red_house', own], 'grid_import_emr_keys': ['meter_1']}
+        result = await self.through_pv(await self.until_site())
+        result = await self.step(await self.through_devices(result), {'kind': 'fixed', 'price_ct': 32.5})
+        result = await self.step(result, {'kind': 'fixed', 'price_ct': 8.2})
+        self.assertEqual((result['step_id'], result['description_placeholders']['meters'].split('\n')), ('meters', [
+            '- Netzbezug: `meter_1`', '- Hausverbrauch: `node_red_house` (doppelt: auch die Energiezentrale sendet)']))
+        fields = form_fields(result)
+        self.assertEqual(set(fields), {'grid_import', 'load'})
+        # Two meters need an answer; a single one from elsewhere stays unless the user says otherwise.
+        self.assertEqual(fields['grid_import'][0].default(), 'leave')
+        self.assertIs(fields['load'][0].default, vol.UNDEFINED)
+        result = await self.step(result, {'grid_import': 'leave', 'load': 'send'})
+        self.assertIn('Energiezähler, die künftig nur die Energiezentrale sendet: Hausverbrauch', result['description_placeholders']['summary'])
+        await self.apply(result)
+        measured = self.backend.current['measurement']
+        self.assertEqual((measured['load_emr_keys'], measured['grid_import_emr_keys']), ([own], ['meter_1']))
+        # Where EOS had no meter the Energiezentrale sends.
+        self.assertEqual(measured['pv_production_emr_keys'], ['energiezentrale-pv-emr'])
+
+    async def test_running_again_asks_about_two_meters_even_while_nothing_is_measured_and_keeps_the_answer(self):
+        from custom_components.eos_energiezentrale.config_flow import OptionsFlow
+        from custom_components.eos_energiezentrale.coordinator import EnergyCoordinator
+        from custom_components.eos_energiezentrale.energy.control.controller import Controller
+        from custom_components.eos_energiezentrale.energy.control.settings import Configuration
+        from unittest.mock import Mock
+        from helpers.common import DEFAULTS
+        app = Controller(Mock(), Configuration({**DEFAULTS, 'eos_url': 'http://eos:8503', 'wallbox_type': 'none'},
+                                               Mock(), self.directory))
+        coordinator = self.entry.runtime_data = EnergyCoordinator(self.hass, self.entry, app)
+        own = coordinator.energy_slices.own_keys()['load']
+        # Right after a start: no slice is final, so the Energiezentrale measures nothing yet.
+        self.assertEqual(coordinator.energy_slices.measured(), frozenset())
+        self.backend.current['measurement'] = {'load_emr_keys': [own, 'node_red_house'], 'grid_import_emr_keys': ['meter_1']}
+        flow = OptionsFlow()
+        flow.hass, flow.handler = self.hass, self.entry.entry_id
+        flow.context = {'entry_id': self.entry.entry_id, 'language': 'de'}
+        await flow.async_step_rerun_setup()
+        await flow.async_step_site({'location': {'latitude': 50.0, 'longitude': 8.0}, 'annual_kwh': 3000})
+        await flow.async_step_pv({'kwp': 6, 'direction': 'east', 'tilt': 30, 'more': False})
+        await flow.async_step_tariff({'kind': 'fixed', 'price_ct': 28})
+        await flow.async_step_grid_fee_none()
+        result = await flow.async_step_feedin({'kind': 'fixed', 'price_ct': 7})
+        # The single meter from elsewhere can only stay; the two side by side are asked about, without sending.
+        self.assertEqual(result['step_id'], 'meters')
+        fields = form_fields(result)
+        self.assertEqual({name: control.config['options'] for name, (_, control) in fields.items()}, {'load': ['keep', 'leave']})
+        self.assertIs(fields['load'][0].default, vol.UNDEFINED)
+        await flow.async_step_meters({'load': 'leave'})
+        await flow.async_step_summary({})
+        await flow.apply_task
+        await flow.async_step_apply()
+        self.assertEqual(self.backend.current['measurement']['load_emr_keys'], [own, 'node_red_house'])
+        # The answer is kept: the check does not ask again.
+        self.assertEqual(json.loads(coordinator.eos_meters.path.read_text(encoding='utf-8')), {'load': ['node_red_house']})
+
     async def test_a_storage_eos_may_control_asks_for_its_controls_and_what_they_mean(self):
         result = await self.through_pv(await self.until_site())
         result = await self.step(result, {'devices': ['manual_storage']})
@@ -1117,7 +1176,7 @@ class Questions(GuidedSetup):
             """EOS keeps 1000 W: the second write is lost."""
             known, events, refused = None, [], False
 
-            def load(self, hardware, location):
+            def load(self, hardware, location, meters=None):
                 return {'draft': {'inverter_id': 'inverter1'}, 'providers': {}, 'inverter_power_w': self.known}
 
             def preview(self, draft, *_):

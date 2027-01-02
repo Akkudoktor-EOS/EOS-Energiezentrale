@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 import socket
 import ssl
+import time
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -348,7 +349,8 @@ def test_setup_reads_capabilities_and_configures_missing_meter_values():
         'MeterValueSampleInterval':'60'}
     async def scenario():
         async with station(configuration=configuration) as (box,cp,_,_):
-            assert ('change_configuration','MeterValuesSampledData','Power.Active.Import,Current.Offered') in cp.commands
+            assert ('change_configuration','MeterValuesSampledData',
+                'Power.Active.Import,Current.Offered,Energy.Active.Import.Register') in cp.commands
             assert ('change_configuration','MeterValueSampleInterval','10') in cp.commands
             # Without RemoteTrigger in the feature list, nothing is triggered.
             assert not [command for command in cp.commands if command[0]=='trigger']
@@ -744,3 +746,178 @@ def test_the_write_monitor_counts_a_command_whose_answer_is_lost(listener, monke
     with pytest.raises(OCPPError):
         listener.request(message)
     assert reported == ([('charging_profile', '0 W')] if counted else [])
+
+
+def energy_block(*samples, stamp=None):
+    return {'timestamp':(stamp or datetime.now(timezone.utc)).isoformat(), 'sampledValue':list(samples)}
+
+
+def test_the_energy_register_is_an_optional_counter_that_stays_current_while_nothing_charges():
+    async def scenario():
+        async with station() as (box, cp, _, _):
+            assert (await asyncio.to_thread(read, box)).counters == {}
+            # Without a measurand and a unit a value is the register in Wh (OCPP 1.6).
+            await cp.call(call.MeterValues(connector_id=1, meter_value=[energy_block({'value':'1234500'})]))
+            reading = await asyncio.to_thread(read, box)
+            assert reading.counters['car'].value == 1234.5 and reading.watts == 0
+            box.server.energy_time -= timedelta(hours=1)
+            assert (await asyncio.to_thread(read, box)).counters['car'].value == 1234.5
+            # While charging, an old reading says nothing.
+            box.server.transaction = 5
+            assert (await asyncio.to_thread(read, box)).counters == {}
+            phases = [{'measurand':'Energy.Active.Import.Register','unit':'kWh','phase':phase,'value':'500'} for phase in ('L1','L2','L3')]
+            await cp.call(call.MeterValues(connector_id=1, meter_value=[energy_block(*phases)]))
+            assert (await asyncio.to_thread(read, box)).counters['car'].value == 1500
+    asyncio.run(scenario())
+
+
+def test_a_register_that_starts_again_with_each_session_is_no_counter():
+    async def scenario():
+        async with station() as (box, cp, _, _):
+            for value in ('9000', '0', '12000'):
+                await cp.call(call.MeterValues(connector_id=1, meter_value=[energy_block({'value':value})]))
+            reading = await asyncio.to_thread(read, box)
+            assert reading.counters == {} and reading.watts == 0
+    asyncio.run(scenario())
+
+
+def test_a_block_that_arrives_late_is_no_register_that_starts_again(monkeypatch):
+    """After a pause of the meter values an older block is taken again (the clock of the charger may have been set
+    back); its lower register is an earlier reading of the same counter."""
+    monkeypatch.setattr(_ocpp_server, 'REBASE_S', 0)
+
+    async def scenario():
+        async with station() as (box, cp, _, _):
+            now = datetime.now(timezone.utc)
+            await cp.call(call.MeterValues(connector_id=1, meter_value=[energy_block({'value':'1234500'}, stamp=now)]))
+            late = energy_block({'value':'1234400'}, stamp=now - timedelta(minutes=5))
+            await cp.call(call.MeterValues(connector_id=1, meter_value=[late]))
+            assert (await asyncio.to_thread(read, box)).counters['car'].value == 1234.5
+            for value in ('1234600', '1240000'):
+                await cp.call(call.MeterValues(connector_id=1, meter_value=[energy_block({'value':value})]))
+            assert (await asyncio.to_thread(read, box)).counters['car'].value == 1240
+            # A lower register at a later time of the charger still is one that starts again.
+            await cp.call(call.MeterValues(connector_id=1, meter_value=[energy_block({'value':'500'})]))
+            assert (await asyncio.to_thread(read, box)).counters == {}
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize('pause, counted', [(0, False), (45, True)])
+def test_a_register_that_starts_again_along_with_the_clock_is_no_counter(monkeypatch, pause, counted):
+    """A charger without a clock of its own starts both again after a power cut. Lower readings count as late only
+    for a while (``REBASE_S``; 0 stands for the time that passed)."""
+    monkeypatch.setattr(_ocpp_server, 'REBASE_S', pause)
+
+    async def scenario():
+        async with station() as (box, cp, _, _):
+            now = datetime.now(timezone.utc)
+            await cp.call(call.MeterValues(connector_id=1, meter_value=[energy_block({'value':'20000'}, stamp=now)]))
+            box.server.charger_stamp = None  # As after the charger connected again.
+            for minute, value in enumerate(('0', '1000', '2000')):
+                stamp = now - timedelta(days=9) + timedelta(minutes=minute)
+                await cp.call(call.MeterValues(connector_id=1, meter_value=[energy_block({'value':value}, stamp=stamp)]))
+            counters = (await asyncio.to_thread(read, box)).counters
+            assert ({key: item.value for key, item in counters.items()} == ({'car': 20} if counted else {}))
+    asyncio.run(scenario())
+
+
+def test_single_late_blocks_with_a_long_pause_between_them_are_no_register_that_starts_again(monkeypatch):
+    """A charger hands in a block it kept, and an hour later another one; no current reading comes between them."""
+    ahead = [0]
+    monkeypatch.setattr(_ocpp_server, 'monotonic', lambda: time.monotonic() + ahead[0])
+
+    async def scenario():
+        async with station() as (box, cp, _, _):
+            now = datetime.now(timezone.utc)
+            await cp.call(call.MeterValues(connector_id=1, meter_value=[energy_block({'value':'1000000'}, stamp=now)]))
+            for minutes, value in ((50, '999000'), (40, '999500')):
+                ahead[0] += 3600
+                late = energy_block({'value':value}, stamp=now - timedelta(minutes=minutes))
+                await cp.call(call.MeterValues(connector_id=1, meter_value=[late]))
+                assert (await asyncio.to_thread(read, box)).counters['car'].value == 1000
+            await cp.call(call.MeterValues(connector_id=1, meter_value=[energy_block({'value':'1001000'})]))
+            assert (await asyncio.to_thread(read, box)).counters['car'].value == 1001
+    asyncio.run(scenario())
+
+
+OWN_SELECTION = {'MeterValuesSampledData':'Power.Active.Import,Current.Offered', 'MeterValueSampleInterval':'10'}
+
+
+def selections(cp):
+    return [command for command in cp.commands if command[0] == 'change_configuration']
+
+
+def test_a_selection_the_charger_refused_before_it_reported_its_start_is_tried_once_more(monkeypatch):
+    """A charger may refuse while it starts. After its BootNotification one more attempt is made, and no further."""
+    monkeypatch.setattr(_ocpp_server, 'BOOT_WAIT_S', .05)
+
+    async def change(self, key, value):
+        self.commands.append(('change_configuration', key, value))
+        return call_result.ChangeConfiguration(status='Rejected' if len(selections(self)) == 1 else 'Accepted')
+    monkeypatch.setattr(Charger, 'change_configuration', on(Action.change_configuration)(change))
+
+    async def scenario():
+        async with station(configuration=dict(OWN_SELECTION), boot=False) as (box, cp, _, _):
+            await until(lambda: len(selections(cp)) == 1 and box.server.setup_task.done())
+            for _ in range(2):
+                before = len([command for command in cp.commands if command[0] == 'get_configuration'])
+                await cp.call(call.BootNotification(charge_point_vendor='Simulator', charge_point_model='Test'))
+                await until(lambda: len([command for command in cp.commands if command[0] == 'get_configuration']) > before)
+                await until(lambda: box.server.setup_task.done())
+                assert len(selections(cp)) == 2
+    asyncio.run(scenario())
+
+
+def test_a_selection_whose_writing_a_boot_notification_broke_off_is_written_again(monkeypatch):
+    monkeypatch.setattr(_ocpp_server, 'BOOT_WAIT_S', .05)
+    original, held = _ocpp_server.Server._call, []
+
+    async def unanswered_once(self, message):
+        if isinstance(message, call.ChangeConfiguration) and not held:
+            held.append(message)
+            await asyncio.sleep(3600)
+        return await original(self, message)
+    monkeypatch.setattr(_ocpp_server.Server, '_call', unanswered_once)
+
+    async def scenario():
+        async with station(configuration=dict(OWN_SELECTION), boot=False) as (box, cp, _, _):
+            await until(lambda: held)
+            assert selections(cp) == []
+            await cp.call(call.BootNotification(charge_point_vendor='Simulator', charge_point_model='Test'))
+            await until(lambda: len(selections(cp)) == 1)
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize('answer', ['Accepted', 'RebootRequired', 'Rejected', None])
+def test_a_charger_that_keeps_its_selection_is_written_to_once_and_not_with_every_connection(monkeypatch, answer):
+    """It goes on reporting the selection this plugin wrote before it read energy, whatever it answers."""
+    async def change(self, key, value):
+        self.commands.append(('change_configuration', key, value))
+        if answer is None:
+            raise RuntimeError('no usable answer')
+        return call_result.ChangeConfiguration(status=answer)
+    monkeypatch.setattr(Charger, 'change_configuration', on(Action.change_configuration)(change))
+
+    async def scenario():
+        configuration = {'MeterValuesSampledData':'Power.Active.Import,Current.Offered', 'MeterValueSampleInterval':'10'}
+        async with station(configuration=configuration) as (box, cp, _, _):
+            for _ in range(3):
+                before = len([command for command in cp.commands if command[0] == 'get_configuration'])
+                await cp.call(call.BootNotification(charge_point_vendor='Simulator', charge_point_model='Test'))
+                await until(lambda: len([command for command in cp.commands if command[0] == 'get_configuration']) > before)
+                await until(lambda: box.server.setup_task.done())
+            assert len([command for command in cp.commands if command[0] == 'change_configuration']) == 1
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize('current, written', [
+    ('Power.Active.Import,Current.Offered', True), ('Power.Active.Import', False), ('Power.Active.Import,Voltage', False)])
+def test_only_the_selection_of_this_plugin_is_completed_with_the_energy(current, written):
+    async def scenario():
+        configuration = {'MeterValuesSampledData':current, 'MeterValueSampleInterval':'10'}
+        async with station(configuration=configuration) as (_, cp, _, _):
+            await until(lambda: ('trigger','MeterValues') in cp.commands)
+            changes = [command for command in cp.commands if command[0] == 'change_configuration']
+            assert changes == [('change_configuration','MeterValuesSampledData',
+                'Power.Active.Import,Current.Offered,Energy.Active.Import.Register')] * written
+    asyncio.run(scenario())

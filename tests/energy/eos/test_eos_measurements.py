@@ -348,3 +348,29 @@ def test_measurements_sent_while_eos_calculates_and_stops_answering_raise_no_not
     control.eos.writes.clear()
     tick(control, end)
     assert 'battery1-soc-factor' in {key for key, *_ in control.eos.writes}
+
+
+def test_meters_go_to_eos_with_their_own_time_only_under_keys_it_has_and_once_a_minute():
+    eos, sync = FakeEOS(keys=('load', 'solar')), MeasurementSync()
+
+    def send(clock, **meters):
+        eos.writes.clear()
+        result = sync.sync(eos, [], NOW + timedelta(seconds=clock), clock, meters={key: (NOW + timedelta(seconds=at), kwh) for key, (at, kwh) in meters.items()})
+        return result, list(eos.writes)
+    # The user left the grid to another meter: EOS has no key for it.
+    assert send(0, load=(-120, 5.), solar=(-60, 7.), grid=(-60, 9.)) == (
+        True, [('load', 5., NOW - timedelta(seconds=120)), ('solar', 7., NOW - timedelta(seconds=60))])
+    assert send(5, load=(-120, 5.), solar=(-60, 7.)) == (None, [])
+    assert send(30, load=(-90, 5.1), solar=(0, 7.1)) == (True, [('solar', 7.1, NOW)])
+    assert sync.diagnostics()['keys'] == ['load', 'solar']
+
+
+def test_a_meter_reading_eos_did_not_take_is_sent_again():
+    eos, sync = FakeEOS(keys=('load',)), MeasurementSync()
+    meters = {'load': (NOW, 5.)}
+    eos.fail = URLError('down')
+    with pytest.raises(URLError):
+        sync.sync(eos, [], NOW, 0, meters=meters)
+    eos.fail = None
+    assert sync.sync(eos, [], NOW, SYNC_INTERVAL_S, meters=meters) is True
+    assert eos.writes == [('load', 5., NOW)]

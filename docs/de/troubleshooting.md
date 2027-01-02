@@ -125,6 +125,97 @@ standardmäßig 60 Sekunden pausiert. Netzgrenzüberschreitung, fehlende erforde
 Messwerte, Abstecken und eine reguläre Stoppvorgabe werden sofort behandelt.
 Diese Regelungslogik ist von der 30-Sekunden-Anzeigeverzögerung unabhängig.
 
+## Energie auf Zeitscheiben (Vergleichslauf)
+
+Netzzähler, Wechselrichter, Speicher, Wallbox und Wärmepumpe melden unterschiedlich oft.
+Ihre jeweils letzten Werte gehören deshalb zu verschiedenen Zeitpunkten. Neben der
+bisherigen Bilanz rechnet die Energiezentrale die Energie jeder Quelle zusätzlich auf
+gemeinsamen Zeitscheiben von einer Minute. Dieser Vergleichslauf ändert weder die
+Kostenbilanz noch die Anzeige oder die Regelung; sein Ergebnis steht in der Diagnose der
+Integration unter `energy_slices`. Aus den Zeitscheiben stammen außerdem die Energiezähler, die die
+Energiezentrale an EOS sendet (siehe [Messwerte an EOS übertragen](setup.md#messwerte-an-eos-übertragen)).
+
+- **Je Quelle eine eigene Zeitachse.** PV, Netz, Laden und Entladen des Speichers, Wallbox,
+  Wärmepumpe und der gemessene Hausverbrauch werden zwischen ihren eigenen Meldungen
+  integriert. Liegen zwei Meldungen höchstens 120 Sekunden auseinander, gilt dazwischen
+  eine Gerade; nach längerer Stille gilt der frühere Wert bis zur neuen Meldung. Bezug und
+  Einspeisung werden getrennt gezählt.
+- **Abschluss erst, wenn alle gemeldet haben.** Eine Zeitscheibe wird abgeschlossen, sobald
+  jede erwartete Quelle über ihr Ende hinaus gemeldet hat, spätestens 3 Minuten danach.
+- **Bilanz einmal je Zeitscheibe.** Verbrauch = PV + Bezug − Einspeisung + Entladen − Laden;
+  das Haus ist der Rest nach Wallbox und Wärmepumpe. Fehlt eine Quelle, bleibt die
+  Zeitscheibe unvollständig; ein fehlender Wert wird nie zu null.
+- **Lücken.** Eine Lücke wird mit einer Geraden verbunden und als geschätzt gezählt: nach
+  einem Neustart bis 10 Minuten, beim Ausfall einer einzelnen Quelle im laufenden Betrieb,
+  soweit die Zeitscheiben noch nicht abgeschlossen sind (rund 3 Minuten). Was länger fehlt,
+  bleibt offen.
+- **Neustart.** Die offenen Zeitscheiben stehen in `energy_slices.json` im Datenordner der
+  Integration. Die Datei wird alle 15 Sekunden und beim Beenden geschrieben; nach einem
+  Neustart läuft die angefangene Minute weiter. Eine beschädigte Datei wird nicht fortgeführt,
+  sondern als `energy_slices.rejected.json` beiseitegelegt und im Protokoll genannt.
+
+**Energiezähler (optional).** Der Vorteil: Mit Zählern werden genauere Auswertungen möglich,
+denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Zurzeit nutzen sie der
+Vergleichslauf und die Energiezähler für EOS, die damit genauer werden; Kostenbilanz und Anzeige rechnen noch wie bisher. Angegeben wird jeder Zähler
+dort, wo auch die zugehörige Leistung steht. Er steigt nur (Wh, kWh oder MWh):
+
+| Zähler | Wo |
+|---|---|
+| Speicher: geladene und entladene Energie | beim Speicher unter **Neu konfigurieren → Messwerte** |
+| PV-Energie eines Geräts | beim PV-Wechselrichter unter **Messwerte**, beim Speicher dort unter „Werte vom Speicher-Wechselrichter“ |
+| geladene Energie der Wallbox | beim Fahrzeug auf der Seite der Wallbox, neben der Ladeleistung |
+| PV-Energie, Netzbezug, Netzeinspeisung, Wärmepumpe des Hauses | **Konfigurieren → Messwerte des Hauses**, neben der jeweiligen Leistung |
+| Hausverbrauch ohne Auto und Wärmepumpe (nur für EOS, nicht im Vergleichslauf) | **Konfigurieren → Messwerte des Hauses** |
+
+Jeder Zähler ist einzeln freiwillig; ohne Zähler folgt die Energie allein aus den
+Leistungswerten. Jeder Speicher, jeder PV-Wechselrichter und jede Wallbox hat einen eigenen.
+Bei mehreren Geräten gilt ihre Summe, aber nur, wenn jedes einen Zähler hat und gerade
+meldet. PV-Zähler der Geräte zählen nur, wenn auch die PV-Leistung von den Geräten kommt und
+nicht aus den Messwerten des Hauses. Ein Zähler des Hauses hat Vorrang vor dem eines Geräts;
+für Netzbezug und Netzeinspeisung gibt es je nur einen.
+
+Einige Geräte-Plugins lesen Zähler selbst, dann bleibt das Feld leer. Die Tabelle nennt, was sie lesen;
+liefert ein Gerät einen Wert nicht, bleibt er weg und alles andere unverändert.
+
+| Plugin | Netzbezug, Netzeinspeisung | PV-Energie | Speicher geladen, entladen | Auto |
+| --- | --- | --- | --- | --- |
+| Fronius über Modbus TCP | ja | ja | ja | – |
+| Huawei über Modbus TCP | ja | ja, aus den PV-Eingängen | ja | – |
+| Deye über Modbus TCP | ja | ja | ja | – |
+| SMA über Modbus TCP | ja, mit SMA-Energiezähler | nur reine PV-Wechselrichter (AC-Ertrag) | ja | – |
+| Victron GX über Modbus TCP | ja, wenn die Unit-ID des Netzzählers eingetragen ist | – | – | – |
+| NRGkick lokal, go-e lokal | – | – | – | gesamte geladene Energie |
+| OCPP | – | – | – | wenn die Wallbox `Energy.Active.Import.Register` meldet |
+
+Bei einem SMA-Hybridwechselrichter enthält der Ertragszähler auch die Energie aus dem Akku; er dient
+deshalb nicht als PV-Zähler. Beginnt der OCPP-Zähler einer Wallbox mit jedem Ladevorgang neu, wird er
+nicht verwendet. An echten Geräten geprüft sind bisher Fronius und NRGkick; die anderen folgen den
+Registerlisten bzw. API-Beschreibungen der Hersteller und öffentlichen Implementierungen.
+
+Ein eingetragener Sensor hat Vorrang, auch während er ausfällt.
+Wechselt die Quelle eines Zählers, beginnt der Vergleich neu. Keine echten Zähler sind
+Sensoren, die Home Assistant aus einer Leistung errechnet (Integral-Helfer): Sie prüfen den
+Leistungswert nicht und bringen deshalb nichts.
+
+- Zwischen zwei Änderungen eines Zählers, die mindestens 5 Minuten auseinanderliegen, wird
+  die Energie der Zeitscheiben auf den Zähler gebracht. Der Leistungswert liefert die
+  Verteilung über die Zeit, der Zähler die Summe.
+- Hat der Zähler während einer Lücke weitergezählt, wird diese Energie gleichmäßig auf die
+  Lücke verteilt: über einen Neustart bis 6 Stunden, beim Ausfall einer Quelle im laufenden
+  Betrieb rund 5 Minuten. Länger warten die Zeitscheiben nicht auf einen Zähler, der nicht
+  antwortet; die Energie einer längeren Lücke fehlt dann in den Zeitscheiben.
+- Eine abgeschlossene Zeitscheibe wartet bis zu 10 Minuten auf einen Zähler, der sich gerade
+  ändert; auf einen stehenden Zähler wartet sie nicht.
+- Passt ein Zähler nicht zum Leistungswert (weniger als die Hälfte oder mehr als das
+  Doppelte), korrigiert er nichts; die Diagnose nennt `counter_mismatch`, nach einem
+  zurückgesetzten Zähler `counter_reset`. Derselbe Sensor kann nicht für zwei Energien stehen.
+
+Die Diagnose nennt je voller Stunde der letzten 24 Stunden die Zahl der Zeitscheiben, der
+vollständigen und der geschätzten, den Anteil der Energie, der nicht in die Bilanz passte
+(`fitted_share`), den Anteil und die Korrektur durch Zähler sowie gegenüber der bisherigen
+Bilanz das Verhältnis von Gesamtverbrauch, Haus, Auto und Wärmepumpe und deren Anteile
+„ohne bekannte Quelle“ und „geschätzt“. Energiemengen stehen dort nicht.
+
 ## EOS-Abruf vorübergehend nicht verfügbar
 
 Bei einem fehlgeschlagenen oder für ein Fahrzeug unvollständigen Planabruf arbeitet

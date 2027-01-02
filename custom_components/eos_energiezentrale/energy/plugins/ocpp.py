@@ -22,6 +22,7 @@ START_CONFIRM_S = 8
 class OCPPWallbox(WallboxDriver):
     info = PluginInfo('ocpp', 'OCPP 1.6J – direct connection', 'wallbox')
     features = WallboxFeatures(phase_switching=False, optional_connection=True)
+    counter_keys = ('car',)
     configuration = (
         PluginField('bind_address', 'Local HA IP address for the OCPP server', 'text', default='127.0.0.1'),
         PluginField('port', 'OCPP WebSocket port (one port per charge point)', 'number', default=9000),
@@ -110,7 +111,7 @@ class OCPPWallbox(WallboxDriver):
                 server.connection_error = None
             self.ocpp_status, self.ocpp_transaction = server.status, server.transaction
             return WallboxReading(watts, status, enabled, server.phases, amps, 1., server.maximum, sample,
-                max_phases=server.phases, nominal_voltage=230.)
+                max_phases=server.phases, nominal_voltage=230., counters=server.energy())
 
     def _limit(self, amps):
         self._operation_context = {'stage':'set_charging_profile'}

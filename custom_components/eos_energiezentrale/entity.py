@@ -28,7 +28,7 @@ OWN_NAMES = frozenset({
     'battery', 'battery_charge', 'battery_discharge', 'battery_soc', 'battery_mode', 'battery_limits_confirmed',
     'control_battery', 'battery_pv_support', 'battery_pv_start', 'battery_min_soc', 'battery_max_soc',
     'battery_pv_min_soc', 'control_vehicle', 'car', 'car_soc', 'car_soc_factor', 'car_mode', 'car_status',
-    'shadow_battery', 'shadow_vehicle'})
+    'shadow_battery', 'shadow_vehicle', 'counter_battery_charge', 'counter_battery_discharge'})
 
 
 @contextmanager

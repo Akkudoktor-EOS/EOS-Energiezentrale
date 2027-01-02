@@ -9,6 +9,9 @@ from ..sdk.contracts import BatteryDriver, BatteryFeatures, BatteryReading, Plug
 from ..sdk.failures import GridChargeUnavailable
 from ..sdk.issues import failure_details
 from .drivers import BATTERY_DRIVERS, INVERTER_DRIVERS
+from ..measurements.plugin_counters import (
+    counter_measurement, counter_values, device_identity, plugin_counters, summed_counters,
+)
 from .plugin_registry import describe
 from ..sdk.measurements import house_consumption
 from ..sdk.parameters import parameters
@@ -16,6 +19,8 @@ from ..sdk.sanitiser import bounded
 from ..sdk.storage_pool import distribute, total
 from ..sdk.power_supply import aggregate_supply
 
+# Energy counters a storage or PV inverter may have.
+DEVICE_COUNTERS = frozenset(('solar','grid_import','grid_export','battery_charge','battery_discharge'))
 
 class DuplicateDevice(ValueError):
     """Two configured devices have the same address, port and unit."""
@@ -80,10 +85,11 @@ class DeviceSite(BatteryDriver):
         if not isinstance(rows,list) or len(rows)>8:
             raise ValueError('Configure up to eight storage/inverter devices')
         self.devices=[]
+        self.sensors={}
         seen=set();entities=set();endpoints=set()
         for supplied in rows:
             if not isinstance(supplied,dict) or supplied.keys()-{
-                'id','name','kind','plugin','parameters','capacity_wh','charge_w','discharge_w','grid_source'}:
+                'id','name','kind','plugin','parameters','capacity_wh','charge_w','discharge_w','grid_source','counters'}:
                 raise ValueError('Invalid device definition')
             row=deepcopy(supplied)
             identity=row.get('id');name=row.get('name')
@@ -117,6 +123,7 @@ class DeviceSite(BatteryDriver):
                     if value is None or key=='capacity_wh' and 0<value<100:
                         raise ValueError('Invalid storage capacity/power')
                     row[key]=value
+            self.sensors[id(driver)]=self._counter_sensors(row.get('counters',{}))
             self.devices.append((row,driver))
         self.batteries=[(row,driver) for row,driver in self.devices if row['kind']=='battery']
         self.soc_max_age=max((driver.soc_max_age for _,driver in self.batteries),default=120)
@@ -139,6 +146,22 @@ class DeviceSite(BatteryDriver):
             if (self.grid_sources[0][1].provides_site_consumption
                     or all('inverter_ac' in driver.measurement_keys for _,driver in self.devices)): keys.add('house_total')
         self.measurement_keys=tuple(sorted(keys))
+        # Who provides each energy counter: the common grid meter, every storage, every PV device, each
+        # with the sensor entered for it or else the counter of its plugin. A sum needs all of them,
+        # so a device without a counter leaves that energy uncounted.
+        self.counter_drivers={}
+        self.plugin_counters={}
+        for key in ('grid_import','grid_export'):
+            # The house has one meter: a sensor entered for it at any device is its counter.
+            entered=[driver for _,driver in self.devices if key in self.sensors[id(driver)]]
+            if len(entered)>1: raise ValueError('Choose one common grid counter')
+            group=entered or [driver for _,driver in self.grid_sources if key in driver.counter_keys]
+            if group: self.counter_drivers[key]=group
+        for keys_,group in ((('battery_charge','battery_discharge'),[driver for _,driver in self.batteries]),
+                            (('solar',),[driver for _,driver in self.devices if 'solar' in driver.measurement_keys])):
+            for key in keys_:
+                if group and all(key in self.sensors[id(driver)] or key in driver.counter_keys for driver in group): self.counter_drivers[key]=group
+        self.counter_keys=tuple(sorted(self.counter_drivers))
         self.assigned=None
         self.site_summary={'inverter_count':len(self.devices),'battery_count':len(self.batteries),
                            'capacity_wh':size,'devices':[],'approximate':self.requires_dispatch_context}
@@ -213,13 +236,33 @@ class DeviceSite(BatteryDriver):
                     extra['house_total']=house_consumption(ac,grid)
                     ac_time=sample_time('inverter_ac')
                     stamps['house_total']=min(ac_time,stamps['grid']) if ac_time and stamps['grid'] else None
+        readings={id(driver):value for _,driver,value in samples}
+        self.plugin_counters={row['id']:counter_values(plugin_counters(driver,value)) if value else {} for row,driver,value in samples}
+        counters=summed_counters({key:[self._counter(key,driver,readings[id(driver)],states,now) for driver in group]
+                                  for key,group in self.counter_drivers.items()},now)
         def battery_time(key):
             times=[getattr(value,key) if value else None for _,value in batteries]
             return min(times) if times and all(stamp is not None for stamp in times) else None
         return BatteryReading(soc,charge,discharge,battery_time('soc_sample'),battery_time('charge_sample'),battery_time('discharge_sample'),
             {key:Measurement(value,stamps.get(key)) for key,value in extra.items()},
             power_supply=aggregate_supply(
-                (row.get('grid_source',False), value) for row,_,value in samples if row['kind']=='battery'))
+                (row.get('grid_source',False), value) for row,_,value in samples if row['kind']=='battery'),
+            counters=counters)
+
+    def counter_source(self,key):
+        """Which physical devices the counter ``key`` is made of; another set is another counter."""
+        return '+'.join('sensor:'+self.sensors[id(driver)][key] if key in self.sensors[id(driver)] else device_identity(driver)
+                        for driver in self.counter_drivers.get(key,()))
+
+    @staticmethod
+    def _counter_sensors(entered):
+        if not isinstance(entered,dict) or entered.keys()-DEVICE_COUNTERS:
+            raise ValueError('Invalid device counters')
+        return {key:entity for key,entity in entered.items() if entity}
+
+    def _counter(self,key,driver,value,states,now):
+        entity=self.sensors[id(driver)].get(key)
+        return counter_measurement(states,entity,now) if entity else value.counters.get(key) if value else None
 
     def _apply(self,command,states):
         if not self.batteries: raise ValueError('No battery configured')

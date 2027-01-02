@@ -19,6 +19,8 @@ from ..adapters.history import History
 from ..vehicles.projection import average_power
 from ..views.display import DisplayValues
 from .alignment import ChargeTransitionDisplay, report_times
+from ..measurements.plugin_counters import counter_source, counter_values, fleet_counters, plugin_counters, site_values
+from ..measurements.slice_inputs import oldest, slice_inputs
 from ..vehicles.limits import optional_charger
 from ..sdk.power_supply import configured_supply, requires_pause, supply_view
 from ..vehicles.assignment import DEFAULT_WINDOW_S, Assignments, car_profile, load_assignments
@@ -48,7 +50,7 @@ def vehicle_options(options, *, include_vehicles=False):
     devices={}  # address of a wallbox the plugin talks to itself -> name of its vehicle
     allowed={"id","name","resource","soc_entity","soc_scale","range_entity","capacity_wh",
              "charging_efficiency","max_current_a","max_phases","wallbox_type","wallbox_parameters",
-             "connected_entity"}
+             "connected_entity","energy_entity"}
     vehicles_only=[]
     for row in rows:
         if not isinstance(row,dict) or row.keys()-allowed:
@@ -64,7 +66,8 @@ def vehicle_options(options, *, include_vehicles=False):
                 "car_range_entity":row.get("range_entity") or (options.get("car_range_entity","") if len(rows)==1 else ""),
                 "wallbox_type":row.get("wallbox_type","nrgkick"),
                 "wallbox_parameters":json.dumps(row.get("wallbox_parameters",{})),
-                "car_connected_entity":row.get("connected_entity","")}
+                "car_connected_entity":row.get("connected_entity",""),
+                "car_energy_entity":row.get("energy_entity","")}
         for key in ("capacity_wh","charging_efficiency","max_current_a","max_phases"):
             if key in row:
                 values[key]=row[key]
@@ -165,6 +168,11 @@ class MeterOnlyBattery:
     @property
     def measurement_keys(self):
         return self.driver.measurement_keys
+    @property
+    def counter_keys(self):
+        return self.driver.counter_keys
+    def counter_source(self,key):
+        return counter_source(self.driver,key)
     @property
     def info(self):
         return self.driver.info
@@ -377,6 +385,7 @@ class FleetController(Controller):
                 app.scope=dict(self.scope)
                 if self.restore_pending:
                     app.restore_pending=True
+            whole=self.energy_inputs,self.device_counters
             try:
                 app.control_tick(now,clock)
                 if getattr(app.config.wallbox,"device_key",None) or proxy.fixed_w is not None:
@@ -386,6 +395,9 @@ class FleetController(Controller):
                     if target is not None:
                         self.targets[key]=max(0,target)
             finally:
+                # The first vehicle's own cycle knows its wallbox alone. Until the readings of the whole site are
+                # complete below, those of the last whole cycle stay, which the energy slices have already taken.
+                self.energy_inputs,self.device_counters=whole
                 self.owned=any(child.owned for _,child,_ in self.controllers)
             pv_count=sum(child.config.daily['pv'] and not child.config.daily['fast']
                          and child.vehicle_connected is not False for _,child,_ in self.controllers)
@@ -446,6 +458,18 @@ class FleetController(Controller):
             self.display['solar'] = retained
         car_times=[instant(rows.get(proxy.ids["power"],{}).get("last_reported") or rows.get(proxy.ids["power"],{}).get("last_updated")) for _,_,proxy in self.controllers]
         times["car"]=min(car_times) if all(car_times) else None
+        self.device_counters={**site_values(self.battery_driver,battery),
+            'vehicles':{identity:counter_values(plugin_counters(app.config.wallbox,boxes[identity])).get('car')
+                        for identity,app,_ in self.controllers}}
+        # With only unused mobile wallboxes or switched-off sockets silent, the cars at the others still draw their measured power.
+        silent_idle=all(actual[identity] is not None or app.car_unread(boxes[identity]) for identity,app,_ in self.controllers)
+        unread=sum(value for value in actual.values() if value is not None) if silent_idle else None
+        # The sum of the wallboxes is as old as its oldest reading.
+        self.energy_inputs=slice_inputs(self.live,times,rows,{**opts,'car_energy_entity':''},now,{
+            'battery_charge':battery.charge_sample,'battery_discharge':battery.discharge_sample,
+            'car':oldest(box.sample for identity,box in boxes.items() if unread is None or actual[identity] is not None)},
+            {**plugin_counters(self.battery_driver,battery),
+             **fleet_counters([(app.config.wallbox,boxes[identity],app.config.options.get('car_energy_entity')) for identity,app,_ in self.controllers],rows,now)},unread_car_w=unread)
         commands=[app.last_write for _,app,_ in self.controllers if app.last_write is not None]
         expected=sum(max(self.targets.get(identity,0),actual[identity] or 0) for identity,_,_ in self.controllers) if 'vehicle' in self.real_domains() else None
         self.flow_display=self.fleet_alignment.update(self.live,times,now,True,bool(opts["heat_entity"]),self.display,

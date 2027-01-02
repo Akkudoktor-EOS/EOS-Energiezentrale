@@ -338,6 +338,7 @@ The entities belong to the device they describe. Their unique ID and entity ID s
 | Tile sensors energy and costs from the battery, "Battery full or empty at" (`tile_…`) | the battery; with several batteries EOS Energiezentrale |
 | Tile sensors consumption, costs and savings of a vehicle and the general electric car values (`tile_…`) | this vehicle; the general values with a single vehicle, otherwise EOS Energiezentrale |
 | Per household appliance: allow automatic start, status, next planned start, consumption per run, duration (`appliance_<id>_<key>`) | this household appliance |
+| Device counters (`counter_<name>`, per vehicle of the vehicle list `vehicle_<id>_counter_car`), see below | charged energy of the wallbox at the vehicle, energy of the battery at the battery, grid and PV at EOS Energiezentrale |
 | Solar power, house without car and heat pump, heat pump power, grid import / export, house total, import price, energy control (`control`), PV export reserve (`reserve_w`), control interval (`regulation_interval_s`), EOS plan current, controller fault, device release pending, backup power, all other tile sensors | EOS Energiezentrale |
 
 Without a wallbox the vehicle entities stay at EOS Energiezentrale, without a battery in the device list the battery entities. A vehicle without its own wallbox gets no device of its own.
@@ -351,6 +352,13 @@ export reserve, control interval and automatic phases, and for household applian
 current and the SoC factor for an EOS input. Energy control, storage and vehicle charging control, target SoC, PV target SoC, PV surplus charging, fast charging and the departure remain controls, as does **Allow automatic
 start** of a household appliance, which is reset when energy control is turned off; controller fault remains a sensor. Home Assistant does not show entities under Configuration and Diagnostic in the automatically generated
 dashboard; they can still be used in your own dashboards and automations.
+
+### Device counters as sensors
+
+If a device plugin reads energy counters (the table under [Energy on time slices (comparison run)](troubleshooting.md#energy-on-time-slices-comparison-run) shows which), there is a sensor in kWh (`total_increasing`) for each, suitable for the energy dashboard. These
+sensors are created **disabled**, because many sites already have the same counter from another integration; enable them under **Settings → Devices & services → Entities**. They always show the counter of the device, even if
+another sensor is entered for the evaluation. Every battery and every wallbox has its own sensors at its device, a PV inverter one with its name. If the device cannot be reached, the last reading stays, also across a restart; a
+device without a counter stays "unknown".
 
 ### Tile values as sensors
 

@@ -17,6 +17,8 @@ from .bridge.accounting import AccountingService
 from .bridge.appliance_entries import ApplianceEntries
 from .bridge.appliances import ApplianceService
 from .bridge.commissioning import Commissioning
+from .bridge.energy_slices import EnergySliceService
+from .bridge.eos_meters import EOSMeters
 from .bridge.eos_sync import EOSSync, desired_goal, sync_failure
 from .bridge.forecast_overview import ForecastOverview
 from .bridge.grid_observation import GridObservation
@@ -64,6 +66,8 @@ class EnergyCoordinator(DataUpdateCoordinator):
         self.eos_sync = EOSSync(self)
         self.commissioning = Commissioning(self)
         self.accounting = AccountingService(self)
+        self.energy_slices = EnergySliceService(self)
+        self.eos_meters = EOSMeters(self)
         self.overview = OverviewService(self)
         self.history = HistoryService(self)
         self.measurement_check = MeasurementCheck(self)
@@ -146,6 +150,16 @@ class EnergyCoordinator(DataUpdateCoordinator):
                 result['pv_price_ct'] = None
                 if isinstance(self.app, Controller):
                     self.app.record_failure("accounting", error)
+            try:
+                result['energy_slices'] = self.energy_slices.observe(self.accounting.current)
+                self.report_success('energy_slices')
+            except (OSError, sqlite3.Error, ValueError, TypeError, KeyError) as error:
+                # A comparison next to the ledger: its failure stops neither control nor accounting
+                # and is no notice of the panel; the log and the diagnostics name it.
+                result['energy_slices'] = None
+                self.report_failure('energy_slices', error, 'energy_slices')
+            # The totals do not depend on the comparison: what was counted stays, whatever failed after it.
+            result['energy_totals'] = self.energy_slices.totals()
             # Appliances come after storage and vehicles and only reserve import for a start.
             result['appliances'] = self.appliances.tick(now)
             result['appliances_status'] = self.appliances.status()
@@ -190,6 +204,7 @@ class EnergyCoordinator(DataUpdateCoordinator):
             vehicle['charge_plan'] = charge_plan({'armed':result.get('armed'), **vehicle}, now, result.get('pv_price_ct'))
         result['pv_now'] = pv_now(result, now)
         result['pv_effects'] = pv_effects(result, now)
+        result['eos_meters'] = self.eos_meters.view()
         result['overview'] = self.overview.view(result, {'day': result.get('accounting')})
         result['tile_entities'] = self.overview.tile_entity_values(result)
         self.issue_log.update('indicators', [{'id':'battery_minimum', 'code':'battery_minimum', 'severity':'info'}]
@@ -232,6 +247,7 @@ class EnergyCoordinator(DataUpdateCoordinator):
             self.accounting.schedule_refresh()
             self.overview.schedule_tile_refresh()
             self.eos_sync.schedule()
+            self.eos_meters.schedule()
             self.appliances.schedule()
             self.measurement_check.schedule()
             self.write_monitor.schedule()
@@ -451,13 +467,21 @@ class EnergyCoordinator(DataUpdateCoordinator):
         self.overview.cancel()
         self.grid_observation.cancel()
         self.eos_sync.cancel()
+        self.eos_meters.cancel()
         self.appliances.cancel()
         self.plant_check.cancel()
         self.what_if.cancel()
         if self.accounting.refresh_task and not self.accounting.refresh_task.done():
             self.accounting.refresh_task.cancel()
         async with self.work_lock:
-            await self.hass.async_add_executor_job(partial(self.app.set_armed, False, persist=False))
+            try:
+                await self.hass.async_add_executor_job(partial(self.app.set_armed, False, persist=False))
+            finally:
+                # The open energy slices continue after the restart, also when the release failed.
+                try:
+                    await self.hass.async_add_executor_job(self.energy_slices.save)
+                except OSError as error:
+                    self.report_failure('energy_slices', error, 'energy_slices')
             # Listeners owned by plugins close only after the confirmed device release.
             close = getattr(self.app, 'close_resources', None)
             if close is not None:

@@ -17,6 +17,7 @@ from homeassistant.data_entry_flow import section
 from homeassistant.helpers import selector
 
 from ..energy.control.drivers import BATTERY_DRIVERS
+from ..energy.sdk.energy_counters import CounterReused
 from ..energy.sdk.failures import PluginParameterError
 from ..energy.sdk.parameters import parameters
 from .device_pages import advanced as collapsed
@@ -38,7 +39,9 @@ class FoldedSchema(vol.Schema):
 
     The key of a section carries no default. With one, Home Assistant's form starts the section as that
     (empty) default instead of the defaults of its fields and then refuses to send the page: "not all required
-    fields are filled in". A caller that omits a section gets the defaults of its fields here instead.
+    fields are filled in". A caller that omits a section gets it here as the form shows it instead: the values
+    the fields suggest, which are what is stored, and the defaults of the others. So a section that is not sent
+    changes nothing.
     """
 
     def __call__(self, data):
@@ -46,8 +49,10 @@ class FoldedSchema(vol.Schema):
             for key, control in self.schema.items():
                 if not isinstance(key, vol.Optional) or not isinstance(control, section) or key.schema in data:
                     continue
+                shown = {field.schema: field.description['suggested_value'] for field in control.schema.schema
+                         if isinstance(getattr(field, 'description', None), dict) and 'suggested_value' in field.description}
                 try:
-                    data = {**data, key.schema: control.schema({})}
+                    data = {**data, key.schema: control.schema(shown)}
                 except vol.Invalid:
                     continue
         return super().__call__(data)
@@ -70,7 +75,7 @@ EITHER_ERRORS = {('wallbox', 'generic', 'status'): 'status_or_plug'}
 DEFAULT_ERRORS = {('wallbox', 'generic', 'phases'): 'phases_or_no_switching'}
 # Errors the plugin fields can show; every flow that shows plugin fields translates them.
 FIELD_ERRORS = ENTITY_ERRORS | set(KIND_ERRORS.values()) | set(EITHER_ERRORS.values()) | set(DEFAULT_ERRORS.values()) | {
-    'pick_entity', 'value_rejected', 'advanced_invalid', 'other_page_invalid'}
+    'pick_entity', 'value_rejected', 'counter_twice', 'advanced_invalid', 'other_page_invalid'}
 
 
 class OptionalEntitySelector(selector.EntitySelector):
@@ -82,6 +87,8 @@ class OptionalEntitySelector(selector.EntitySelector):
 
 def plugin_configuration_error(plugin, error):
     """Expose translated, fixed parameter errors without raw exception content."""
+    if isinstance(error,CounterReused):
+        return {'base':'counter_twice'}
     if plugin=='victron_modbus' and isinstance(error,PluginParameterError):
         keys={field.key for field in BATTERY_DRIVERS['victron_modbus'].configuration}
         return {'base':'victron_'+error.parameter if error.parameter in keys else 'victron_parameters'}

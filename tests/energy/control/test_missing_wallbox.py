@@ -149,3 +149,12 @@ def test_switching_vehicle_control_off_resumes_grid_charging_after_an_outage(sit
     assert ('release' in installed.app.errors) is stop_refused
     if stop_refused:
         assert installed.ha.set.call_count > attempts, 'the stop is not repeated'
+
+
+@pytest.mark.parametrize('wallbox, parameters, watts', [
+    ('nrgkick_local', DIRECT['nrgkick_local'], 0), ('generic', lambda: ENTITIES, None)])
+def test_only_a_mobile_wallbox_that_is_not_in_use_counts_as_no_load(site, wallbox, parameters, watts):
+    installed = site(wallbox, parameters())
+    installed.run(0, 15)
+    reading = installed.app.energy_inputs['readings']['car']
+    assert (reading[0] if reading else None) == watts

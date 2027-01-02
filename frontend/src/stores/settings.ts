@@ -2,6 +2,7 @@
  * Settings: one save bar for the daily settings and the cost settings. The backend validates
  * every value; its allow-listed field names and reasons mark the affected fields.
  */
+import type { MeterRow } from '@/composables/useEOSSetup'
 import { computed, inject, reactive, ref, shallowRef, watch, type ComputedRef, type InjectionKey, type Ref, type ShallowRef } from 'vue'
 import type { Host } from '@/types/host'
 import type { ControlKey, ControlTarget, StatusSnapshot } from '@/types/status'
@@ -32,8 +33,16 @@ export const sectionOf = (field: string): Section => SECTION_OF[field] ?? 'batte
 export const localityAllowed = (state: unknown) => state === 'BY'
 export const catholicAllowed = (state: unknown) => ['BY', 'SN', 'TH'].includes(String(state))
 
+/** An energy meter of EOS with the meters next to the one of the Energiezentrale. */
+export interface EOSMeter extends MeterRow {
+  readonly name: string
+  readonly problem: boolean
+}
+
 export interface SettingsSnapshot extends StatusSnapshot {
   readonly battery_limits_status?: string
+  /** The energy meters of EOS; null before the first check and for an EOS planned by another tool. */
+  readonly eos_meters?: readonly EOSMeter[] | null
   readonly battery_group?: { readonly battery_count?: number; readonly capacity_wh?: number | null } | null
 }
 

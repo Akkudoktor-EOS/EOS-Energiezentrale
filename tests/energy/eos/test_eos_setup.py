@@ -2,12 +2,14 @@
 from copy import deepcopy
 from datetime import timedelta
 import json
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
 
 from custom_components.eos_energiezentrale.energy.adapters.eos_api import EOS
 from custom_components.eos_energiezentrale.energy.eos.setup import EOSSetup, TTL
+from custom_components.eos_energiezentrale.energy.eos.meters import KEEP, LEAVE, SEND, OwnMeters, meter_keys
 from custom_components.eos_energiezentrale.energy.sdk.failures import BackendError
 from custom_components.eos_energiezentrale.energy.control.settings import Configuration, save
 from custom_components.eos_energiezentrale.energy.control.controller import Controller
@@ -669,3 +671,313 @@ def test_the_interval_leaves_time_for_the_next_plan_before_the_current_one_ends(
     assert setup.preview(values, HARDWARE)['changes']
     with pytest.raises(BackendError):
         setup.preview({**values, 'interval_seconds': 3600}, HARDWARE)
+
+
+KEYS = meter_keys()
+OWN = OwnMeters(KEYS, frozenset(KEYS))
+
+
+def configured(backend, name):
+    return backend.current.get('measurement', {}).get(name + '_emr_keys')
+
+
+def test_a_fresh_eos_gets_every_energy_from_the_energiezentrale_and_no_adapter(setup_backend):
+    setup, backend = setup_backend
+    loaded = setup.load(HARDWARE, LOCATION, OWN)
+    assert {row['state'] for row in loaded['meters'].values()} == {'missing'} and loaded['draft']['meter_sources'] == {}
+    assert setup.apply(setup.preview(draft(setup), HARDWARE, OWN)['token'], HARDWARE)['ok']
+    assert backend.current['adapter']['provider'] == []
+    assert backend.current['measurement'] == {
+        'pv_production_emr_keys': [KEYS['solar']], 'grid_import_emr_keys': [KEYS['grid_import']],
+        'grid_export_emr_keys': [KEYS['grid_export']], 'load_emr_keys': [KEYS['load']]}
+    # Nothing more to change the second time.
+    assert not [row for row in setup.preview(draft(setup), HARDWARE, OWN)['changes'] if row['path'].startswith('measurement')]
+
+
+@pytest.mark.parametrize('choice, keys, entities, providers', [
+    (None, ['node_red', 'sensor.house'], ['sensor.house'], ['HomeAssistant']),
+    (LEAVE, ['node_red', 'sensor.house'], ['sensor.house'], ['HomeAssistant']),
+    (SEND, [KEYS['load']], [], [])])
+def test_a_meter_from_elsewhere_is_only_replaced_when_the_user_says_so(setup_backend, choice, keys, entities, providers):
+    setup, backend = setup_backend
+    backend.current['adapter']['homeassistant'].update(load_emr_entity_ids=['sensor.house'])
+    backend.current['measurement'] = {'load_emr_keys': ['node_red', 'sensor.house']}
+    loaded = setup.load(HARDWARE, LOCATION, OWN)
+    assert (loaded['meters']['load']['state'], loaded['meters']['load']['others']) == ('other', ['node_red', 'sensor.house'])
+    values = draft(setup)
+    if choice is None:
+        del values['meter_sources']  # A panel of an earlier version.
+    else:
+        values['meter_sources'] = {**values['meter_sources'], 'load': choice}
+    assert setup.apply(setup.preview(values, HARDWARE, OWN)['token'], HARDWARE)['ok']
+    assert configured(backend, 'load') == keys
+    assert backend.current['adapter']['homeassistant']['load_emr_entity_ids'] == entities
+    assert backend.current['adapter']['provider'] == providers
+
+
+def test_an_eos_without_the_meter_settings_is_set_up_without_them(setup_backend):
+    setup, backend = setup_backend
+    backend.api['components']['schemas']['SettingsEOS-Input' if 'SettingsEOS-Input' in backend.api['components']['schemas'] else next(
+        name for name, node in backend.api['components']['schemas'].items() if 'measurement' in node.get('properties', {}))]['properties'].pop('measurement')
+    assert setup.apply(setup.preview(draft(setup), HARDWARE, OWN)['token'], HARDWARE)['ok']
+    assert 'measurement' not in backend.current
+
+
+@pytest.mark.parametrize('sources', [{'load': 'other'}, {'car': SEND}, {'load': [SEND]}, 'send', [SEND]])
+def test_an_unknown_choice_for_a_meter_never_reaches_eos(setup_backend, sources):
+    setup, backend = setup_backend
+    with pytest.raises(BackendError) as error:
+        setup.preview({**draft(setup), 'meter_sources': sources}, HARDWARE, OWN)
+    assert error.value.fields == ['meter_sources']
+    with pytest.raises(BackendError):
+        setup.change_meters(OWN, sources)
+    assert not any(method == 'PUT' for method, _, _ in backend.calls)
+
+
+def test_the_settings_change_only_the_named_meter_and_save_it(setup_backend):
+    setup, backend = setup_backend
+    backend.current['measurement'] = {'load_emr_keys': ['node_red', KEYS['load']], 'grid_import_emr_keys': ['meter']}
+    before = deepcopy(backend.current)
+    token = setup.preview(draft(setup), HARDWARE, OWN)['token']
+    assert setup.change_meters(OWN, {'load': SEND})['load']['state'] == 'own'
+    assert backend.saved and backend.current == {**before, 'measurement': {'load_emr_keys': [KEYS['load']], 'grid_import_emr_keys': ['meter']}}
+    # A review from before would bring the former meter back.
+    with pytest.raises(BackendError):
+        setup.apply(token, HARDWARE)
+    backend.current['measurement']['load_emr_keys'] = ['node_red', KEYS['load']]
+    assert setup.change_meters(OWN, {'load': KEEP})['load']['state'] == 'other'
+    assert configured(backend, 'load') == ['node_red']
+    backend.calls.clear()
+    setup.change_meters(OWN, {'load': LEAVE})
+    assert not any(method == 'PUT' for method, _, _ in backend.calls)
+
+
+def test_a_changed_meter_eos_does_not_save_is_no_success(setup_backend):
+    setup, backend = setup_backend
+    backend.fail_save = True
+    with pytest.raises(BackendError) as error:
+        setup.change_meters(OWN, {'load': SEND})
+    assert error.value.reason == 'setup_save_failed'
+    # EOS holds the choice already: the next try still has to save it.
+    backend.fail_save = False
+    assert setup.change_meters(OWN, {'load': SEND})['load']['state'] == 'own'
+    assert backend.saved
+    # Leaving everything as it is writes nothing at all.
+    backend.calls.clear()
+    setup.change_meters(OWN, {'load': LEAVE})
+    assert not any(method == 'PUT' for method, _, _ in backend.calls)
+
+
+def test_a_value_the_energiezentrale_does_not_measure_replaces_no_meter(setup_backend):
+    setup, backend = setup_backend
+    backend.current['measurement'] = {'load_emr_keys': ['node_red'], 'pv_production_emr_keys': [KEYS['solar'] + '-2']}
+    silent = OwnMeters(KEYS, frozenset())
+    for write in (lambda: setup.change_meters(silent, {'load': SEND}),
+                  lambda: setup.preview({**draft(setup), 'meter_sources': {'load': SEND}}, HARDWARE, silent)):
+        with pytest.raises(BackendError) as error:
+            write()
+        assert error.value.fields == ['meter_sources']
+    assert not any(method == 'PUT' for method, _, _ in backend.calls)
+    # A former own key is renewed all the same: no other meter is lost by it.
+    assert setup.change_meters(silent, {'solar': SEND})['solar']['state'] == 'own'
+
+
+def test_a_meter_that_appears_after_loading_is_not_removed_by_the_review(setup_backend):
+    setup, backend = setup_backend
+    loaded = setup.load(HARDWARE, LOCATION, OWN)['draft']
+    # Nothing is asked about an energy EOS has no meter for, so the draft holds no answer for it.
+    assert loaded['meter_sources'] == {}
+    backend.current['measurement'] = {'load_emr_keys': ['node_red']}
+    setup.apply(setup.preview(loaded, HARDWARE, OWN)['token'], HARDWARE)
+    assert configured(backend, 'load') == ['node_red'] and configured(backend, 'pv_production') == [KEYS['solar']]
+
+
+def test_a_renewed_key_whose_save_failed_is_saved_by_leaving_the_meters_again(setup_backend):
+    setup, backend = setup_backend
+    backend.current['measurement'] = {'load_emr_keys': [KEYS['load'] + '-2', 'node_red']}
+    backend.fail_save = True
+    with pytest.raises(BackendError):
+        setup.change_meters(OWN, {'load': LEAVE})
+    assert configured(backend, 'load') == [KEYS['load'], 'node_red'] and not backend.saved
+    backend.fail_save = False
+    setup.change_meters(OWN, {'load': LEAVE})
+    assert backend.saved
+    # Saved once: leaving them again writes nothing.
+    backend.calls.clear()
+    setup.change_meters(OWN, {'load': LEAVE})
+    assert not any(method == 'PUT' for method, _, _ in backend.calls)
+
+
+@pytest.mark.parametrize('earlier', [False, True])
+@pytest.mark.parametrize('answer', ['refused', 'something else', 'silence'])
+def test_only_a_choice_eos_may_hold_is_saved_later(setup_backend, earlier, answer):
+    """A choice EOS refused or did not take leaves nothing to save, and does not forget an earlier one that is."""
+    setup, backend = setup_backend
+    if earlier:
+        backend.fail_save = True
+        with pytest.raises(BackendError):
+            setup.change_meters(OWN, {'load': SEND})
+        backend.fail_save = False
+
+    def other(url, method='GET', payload=None, **more):
+        if method == 'PUT' and url.endswith('/v1/config'):
+            if answer == 'refused':
+                raise backend.problem(url, 422, 'refused')
+            if answer == 'silence':
+                raise TimeoutError
+            payload = {}
+        return backend.request(url, method, payload, **more)
+    with patch('custom_components.eos_energiezentrale.energy.eos.setup.request', side_effect=other), pytest.raises(Exception):
+        setup.change_meters(OWN, {'solar': SEND})
+    setup.save_meters()
+    assert backend.saved is (earlier or answer == 'silence')
+
+
+def test_a_choice_eos_took_without_saving_it_can_be_saved_later(setup_backend):
+    setup, backend = setup_backend
+    setup.save_meters()
+    assert not any(method == 'PUT' for method, _, _ in backend.calls)
+    backend.fail_save = True
+    with pytest.raises(BackendError):
+        setup.change_meters(OWN, {'load': SEND})
+    with pytest.raises(BackendError):
+        setup.save_meters()
+    backend.fail_save = False
+    setup.save_meters()
+    assert backend.saved
+    # Once is enough.
+    backend.calls.clear()
+    setup.save_meters()
+    assert not any(method == 'PUT' for method, _, _ in backend.calls)
+
+
+def test_a_choice_eos_holds_already_whose_save_fails_is_saved_later(setup_backend):
+    """After a restart of Home Assistant nothing tells that EOS holds the choice only in memory."""
+    setup, backend = setup_backend
+    backend.current['measurement'] = {'load_emr_keys': [KEYS['load']]}
+    backend.fail_save = True
+    with pytest.raises(BackendError):
+        setup.change_meters(OWN, {'load': SEND})
+    backend.fail_save = False
+    setup.save_meters()
+    assert backend.saved
+
+
+def test_a_choice_eos_refused_meanwhile_is_not_saved_by_the_check_that_waited_for_it(setup_backend):
+    setup, backend = setup_backend
+    setup.meters_unsaved = True
+
+    class Refused:
+        """The lock, free again after a choice that EOS refused: nothing is open any more."""
+        def __enter__(self):
+            setup.meters_unsaved = False
+
+        def __exit__(self, *error):
+            return False
+    setup.eos._configuration_lock = Refused()
+    setup.save_meters()
+    assert not backend.saved and not any(method == 'PUT' for method, _, _ in backend.calls)
+
+
+def test_a_setup_tells_which_meters_the_user_left_side_by_side(setup_backend):
+    setup, backend = setup_backend
+    backend.current['measurement'] = {'load_emr_keys': ['node_red', KEYS['load']], 'grid_import_emr_keys': ['meter']}
+    told = []
+    own = OwnMeters(KEYS, frozenset(KEYS), applied=lambda states, left: told.append((states['load']['state'], left)))
+    loaded = setup.load(HARDWARE, LOCATION, own)['draft']
+    # Two side by side have no answer yet; without one nothing of them changes and nothing is remembered.
+    assert 'load' not in loaded['meter_sources']
+    setup.apply(setup.preview(loaded, HARDWARE, own)['token'], HARDWARE)
+    assert configured(backend, 'load') == ['node_red', KEYS['load']] and 'load' not in told[-1][1]
+    setup.apply(setup.preview({**loaded, 'meter_sources': {**loaded['meter_sources'], 'load': LEAVE}}, HARDWARE, own)['token'], HARDWARE)
+    assert told[-1][0] == 'parallel' and 'load' in told[-1][1]
+    assert configured(backend, 'load') == ['node_red', KEYS['load']]
+
+
+@pytest.mark.parametrize('wanted', [True, False])
+def test_the_pv_calibration_is_a_switch_of_its_own_provider(setup_backend, wanted):
+    setup, backend = setup_backend
+    values = draft(setup)
+    assert values['pv_calibration'] is False
+    values.update(pv_provider='PVForecastAkkudoktor', pv_calibration=wanted)
+    values['planes'] = [{'source': '', 'name': 'Roof', 'peakpower': 5, 'surface_tilt': 30, 'surface_azimuth': 180, 'inverter_paco': 5000, 'loss': 14}]
+    setup.apply(setup.preview(values, HARDWARE, OWN)['token'], HARDWARE)
+    assert backend.current['pvforecast']['akkudoktor'] == {'calibration_enabled': wanted}
+    assert setup.load(HARDWARE, LOCATION)['draft']['pv_calibration'] is wanted
+    with pytest.raises(BackendError):
+        setup.preview({**values, 'pv_calibration': 'yes'}, HARDWARE)
+
+
+def test_an_eos_without_pv_calibration_is_not_offered_one(setup_backend):
+    setup, backend = setup_backend
+    del backend.api['components']['schemas']['PVForecastAkkudoktorCommonSettings']['properties']['calibration_enabled']
+    assert 'pv_calibration' not in setup.load(HARDWARE, LOCATION)['draft']
+
+
+HA_TOKEN = 'eyJhbGciOiJIUzI1NiJ9.dGVzdC1vbmx5.c2lnbmF0dXJl'
+
+
+def test_a_token_for_the_meters_eos_reads_itself_goes_to_eos_and_is_shown_nowhere(setup_backend, caplog):
+    setup, backend = setup_backend
+    backend.current['adapter'] = {'provider': ['HomeAssistant'], 'homeassistant': {
+        'base_url': None, 'token': None, 'homeassistant_entity_ids': [], 'grid_import_emr_entity_ids': ['sensor.import']}}
+    loaded = setup.load(HARDWARE, LOCATION, OWN)
+    assert loaded['homeassistant'] == {'url': '', 'token_stored': False, 'connected': False}
+    values = {**loaded['draft'], 'ha_url': 'http://homeassistant.local:8123/', 'ha_token': HA_TOKEN}
+    with caplog.at_level('DEBUG'):
+        preview = setup.preview(values, HARDWARE, OWN)
+        assert {'path': 'adapter/homeassistant/token', 'before': None, 'after': '***'} in preview['changes']
+        assert setup.apply(preview['token'], HARDWARE)['ok']
+    adapter = backend.current['adapter']
+    assert adapter['provider'] == ['HomeAssistant'] and adapter['homeassistant']['token'] == HA_TOKEN
+    assert adapter['homeassistant']['base_url'] == 'http://homeassistant.local:8123'
+    assert adapter['homeassistant']['grid_import_emr_entity_ids'] == ['sensor.import']
+    assert setup.pending is None
+    again = setup.load(HARDWARE, LOCATION)
+    assert again['homeassistant']['token_stored'] and again['draft']['ha_token'] == ''
+    assert HA_TOKEN not in caplog.text + str(preview) + str(again)
+
+
+@pytest.mark.parametrize('stored, given, written', [
+    (None, {'ha_url': 'http://ha:8123', 'ha_token': ''}, {}),  # An add-on: an address alone would cut it off.
+    ('kept', {'ha_url': 'http://ha:8123/', 'ha_token': ''}, {}),
+    ('kept', {'ha_url': '', 'ha_token': ''}, {}),
+    ('kept', {'ha_url': 'https://other', 'ha_token': ''}, {'base_url': 'https://other'}),
+    ('kept', {'ha_url': '', 'ha_token': HA_TOKEN}, {'token': HA_TOKEN}),
+    ('kept', {}, {})])
+def test_the_access_of_eos_is_only_written_when_it_changes(stored, given, written):
+    current = {'adapter': {'homeassistant': {'token': stored, 'base_url': 'http://ha:8123' if stored else None}}}
+    assert EOSSetup.new_access(given, current) == written
+
+
+@pytest.mark.parametrize('given, field', [
+    ({'ha_url': 'http://ha:8123', 'ha_token': 'short'}, 'ha_token'), ({'ha_url': 'http://ha:8123', 'ha_token': HA_TOKEN + '\n'}, 'ha_token'),
+    ({'ha_url': 'http://ha:8123', 'ha_token': 5}, 'ha_token'), ({'ha_url': '', 'ha_token': HA_TOKEN}, 'ha_url'),
+    *(({'ha_url': url, 'ha_token': HA_TOKEN}, 'ha_url') for url in (
+        'ftp://ha', 'ha:8123', 'http://', 'http://user:pw@ha', 'http://ha/api', 'http://ha?x=1', 'http://ha:99999', 7))])
+def test_an_invalid_access_is_rejected_without_naming_its_value(setup_backend, given, field):
+    setup, backend = setup_backend
+    backend.current['adapter'] = {'provider': ['HomeAssistant'], 'homeassistant': {'load_emr_entity_ids': ['sensor.house']}}
+    with pytest.raises(BackendError) as error:
+        setup.preview({**draft(setup), **given}, HARDWARE)
+    assert error.value.fields == [field] and HA_TOKEN not in str(error.value)
+    assert not any(method == 'PUT' for method, _, _ in backend.calls)
+
+
+@pytest.mark.parametrize('adapter, sources', [
+    # EOS reads no meter through Home Assistant, or the only one it reads is replaced.
+    ({'provider': [], 'homeassistant': {'token': 'kept'}}, {}),
+    ({'provider': ['HomeAssistant'], 'homeassistant': {'load_emr_entity_ids': ['sensor.house']}}, {'load': SEND})])
+def test_eos_gets_no_access_it_does_not_read_meters_with(setup_backend, adapter, sources):
+    setup, backend = setup_backend
+    backend.current['adapter'] = adapter
+    backend.current['measurement'] = {'load_emr_keys': [KEYS['load'], 'sensor.house']} if sources else {}
+    for token in (HA_TOKEN, 'left over'):
+        values = {**setup.load(HARDWARE, LOCATION, OWN)['draft'], 'ha_url': 'http://192.168.1.5:8123', 'ha_token': token}
+        values['meter_sources'] = {**values['meter_sources'], **sources}
+        preview = setup.preview(values, HARDWARE, OWN)
+        assert not [row['path'] for row in preview['changes'] if row['path'].endswith(('token', 'base_url'))]
+    setup.apply(preview['token'], HARDWARE)
+    assert backend.current['adapter']['provider'] == []
+    assert backend.current['adapter']['homeassistant'].get('token') == adapter['homeassistant'].get('token')
+    assert 'base_url' not in backend.current['adapter']['homeassistant']

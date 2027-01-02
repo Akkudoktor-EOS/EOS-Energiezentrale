@@ -107,6 +107,19 @@
           "apply_suggestion": "Nur wenn du den Haken setzt, wird etwas geändert. Die Einstellung bleibt unter Konfigurieren → Messwerte des Hauses erreichbar."
         }
       },
+      "meters": {
+        "title": "Energiezähler in EOS",
+        "description": "EOS bekommt diese Energien schon aus einer anderen Quelle, zum Beispiel von einer Automation, aus Node-RED oder über den eigenen Zugriff auf Home Assistant:\n\n{meters}\n\nEOS zählt alle Zähler einer Energie zusammen. Zwei Zähler für dasselbe Haus verdoppeln den Wert, und die Prognosen lernen falsch. Zählt der andere Zähler eine zweite Anlage, die die Energiezentrale nicht kennt, sind beide richtig.\n\nWählst du die Energiezentrale, trägt sie die anderen Zähler in EOS aus. Eine Automation, die sie sendet, kannst du danach löschen.",
+        "data": {
+          "solar": "PV-Erzeugung",
+          "grid_import": "Netzbezug",
+          "grid_export": "Netzeinspeisung",
+          "load": "Hausverbrauch"
+        },
+        "data_description": {
+          "load": "Der Hausverbrauch darf Auto und eine von EOS geplante Wärmepumpe nicht enthalten, sonst zählt EOS sie doppelt. Die Energiezentrale zieht sie ab."
+        }
+      },
       "summary": {
         "title": "Zusammenfassung",
         "description": "Das wird in EOS eingetragen:\n\n{summary}\n\n**OK** schreibt die Einstellungen in EOS und lässt EOS einmal planen. Das dauert bis zu drei Minuten. Geschaltet wird dabei nichts."
@@ -439,6 +452,9 @@
           "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
           "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)",
           "voltage_max_age_s": "Sekunden, die eine Batteriespannung als aktuell gilt",
+          "counter_battery_charge": "Zähler: geladene Energie (kWh, optional)",
+          "counter_battery_discharge": "Zähler: entladene Energie (kWh, optional)",
+          "counter_solar": "Zähler: erzeugte PV-Energie (kWh, optional)",
           "inverter_dc": "DC-Leistung des Wechselrichters (optional)",
           "grid_power_sign": "Vorzeichen der Netzleistung",
           "storage_control_mode": "Speicher-Steuermodus",
@@ -455,7 +471,7 @@
           "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters.",
           "grid_meter_enabled": "An, wenn der Netzzähler am Gerät hängt und kein eigener Netzsensor eingetragen ist.",
           "grid_meter_invert": "Nur einschalten, wenn Bezug und Einspeisung vertauscht angezeigt werden.",
-          "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter.",
+          "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter. Victron: Unit-ID des Netzzählers im GX (Einstellungen → Modbus TCP → Dienste); leer = Zählerstände werden nicht gelesen.",
           "grid_meter_host": "Leer lassen, wenn der Zähler über den Wechselrichter gelesen wird.",
           "grid_meter_port": "0 = derselbe Port wie beim Wechselrichter.",
           "solar": "Ein Messwert aus Home Assistant mit der aktuellen Leistung der Solaranlage (W oder kW), der sich laufend ändert.",
@@ -518,6 +534,9 @@
           "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
           "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben.",
           "voltage_max_age_s": "Wie alt die Messung der Batteriespannung höchstens sein darf, um aus einer Leistung einen Strom zu rechnen. Ein Sensor, der nur bei Änderung meldet, schweigt lange. Dann oder bei „nicht verfügbar“ rechnet EOS mit der zuletzt gemessenen Spannung weiter, damit die Ströme nicht springen. Die Nennspannung gilt nur bis zur ersten Messung.",
+          "counter_battery_charge": "Der Gesamtzähler dieses Geräts, der nur steigt (Wh, kWh oder MWh). Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Bei mehreren Speichern braucht jeder seinen eigenen. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
+          "counter_battery_discharge": "Der Gesamtzähler dieses Geräts, der nur steigt (Wh, kWh oder MWh). Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Bei mehreren Speichern braucht jeder seinen eigenen. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
+          "counter_solar": "Der Gesamtzähler dieses Geräts, der nur steigt (Wh, kWh oder MWh). Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Bei mehreren PV-Geräten braucht jedes seinen eigenen; er zählt nur, wenn die PV-Leistung von den Geräten kommt und nicht aus den Messwerten des Hauses. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
           "inverter_dc": "SolarEdge: der Sensor „DC-Leistung“ des Wechselrichters (W oder kW). EOS rechnet die Ladeleistung des Speichers dazu und erhält so die PV-Leistung.",
           "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
           "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
@@ -644,7 +663,7 @@
               "grid_meter_host": "Leer lassen, wenn der Zähler über den Wechselrichter gelesen wird.",
               "grid_meter_invert": "Nur einschalten, wenn Bezug und Einspeisung vertauscht angezeigt werden.",
               "grid_meter_port": "0 = derselbe Port wie beim Wechselrichter.",
-              "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter.",
+              "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter. Victron: Unit-ID des Netzzählers im GX (Einstellungen → Modbus TCP → Dienste); leer = Zählerstände werden nicht gelesen.",
               "grid_setpoint": "Regler aus Home Assistant (Zahl) für den ESS-Sollwert am Netz (W); nur für die Steuerung nötig.",
               "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers.",
               "house_total": "Alle Verbraucher zusammen, auch Auto und Wärmepumpe (W oder kW).",
@@ -705,13 +724,19 @@
               "solar": "PV-Leistung",
               "inverter_ac": "Aktuelle Leistung des Wechselrichters (optional)",
               "grid": "Netzleistung",
-              "grid_source": "Misst den Netzanschluss"
+              "grid_source": "Misst den Netzanschluss",
+              "counter_solar": "Zähler: erzeugte PV-Energie (kWh, optional)",
+              "counter_grid_import": "Zähler: Netzbezug (kWh, optional)",
+              "counter_grid_export": "Zähler: Netzeinspeisung (kWh, optional)"
             },
             "data_description": {
               "solar": "Ein Messwert aus Home Assistant mit der aktuellen Leistung der Solaranlage (W oder kW), der sich laufend ändert.",
               "inverter_ac": "Ein Messwert aus Home Assistant, der sich laufend ändert (W oder kW, positiv beim Abgeben) – nicht die Nennleistung vom Typenschild. Hast du keinen, lass das Feld leer.",
               "grid": "Positiv bei Bezug, negativ bei Einspeisung (W oder kW). SolarEdge: Es gilt „Vorzeichen der Netzleistung“ unter „Erweitert“.",
-              "grid_source": "Nur einschalten, wenn dieses Gerät den Zähler am Hausanschluss ausliest."
+              "grid_source": "Nur einschalten, wenn dieses Gerät den Zähler am Hausanschluss ausliest.",
+              "counter_solar": "Der Gesamtzähler dieses Geräts, der nur steigt (Wh, kWh oder MWh). Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Bei mehreren PV-Geräten braucht jedes seinen eigenen; er zählt nur, wenn die PV-Leistung von den Geräten kommt und nicht aus den Messwerten des Hauses. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
+              "counter_grid_import": "Der Gesamtzähler am Hausanschluss, der nur steigt (Wh, kWh oder MWh). Trag ihn nur an einer Stelle ein. Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
+              "counter_grid_export": "Der Gesamtzähler am Hausanschluss, der nur steigt (Wh, kWh oder MWh). Trag ihn nur an einer Stelle ein. Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert."
             }
           }
         }
@@ -842,7 +867,7 @@
           "grid_meter_host": "Leer lassen, wenn der Zähler über den Wechselrichter gelesen wird.",
           "grid_meter_invert": "Nur einschalten, wenn Bezug und Einspeisung vertauscht angezeigt werden.",
           "grid_meter_port": "0 = derselbe Port wie beim Wechselrichter.",
-          "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter.",
+          "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter. Victron: Unit-ID des Netzzählers im GX (Einstellungen → Modbus TCP → Dienste); leer = Zählerstände werden nicht gelesen.",
           "grid_setpoint": "Regler aus Home Assistant (Zahl) für den ESS-Sollwert am Netz (W); nur für die Steuerung nötig.",
           "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers.",
           "house_total": "Alle Verbraucher zusammen, auch Auto und Wärmepumpe (W oder kW).",
@@ -1009,7 +1034,7 @@
               "grid_meter_host": "Leer lassen, wenn der Zähler über den Wechselrichter gelesen wird.",
               "grid_meter_invert": "Nur einschalten, wenn Bezug und Einspeisung vertauscht angezeigt werden.",
               "grid_meter_port": "0 = derselbe Port wie beim Wechselrichter.",
-              "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter.",
+              "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter. Victron: Unit-ID des Netzzählers im GX (Einstellungen → Modbus TCP → Dienste); leer = Zählerstände werden nicht gelesen.",
               "grid_setpoint": "Regler aus Home Assistant (Zahl) für den ESS-Sollwert am Netz (W); nur für die Steuerung nötig.",
               "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers.",
               "house_total": "Alle Verbraucher zusammen, auch Auto und Wärmepumpe (W oder kW).",
@@ -1174,7 +1199,7 @@
           "grid_meter_host": "Leer lassen, wenn der Zähler über den Wechselrichter gelesen wird.",
           "grid_meter_invert": "Nur einschalten, wenn Bezug und Einspeisung vertauscht angezeigt werden.",
           "grid_meter_port": "0 = derselbe Port wie beim Wechselrichter.",
-          "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter.",
+          "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter. Victron: Unit-ID des Netzzählers im GX (Einstellungen → Modbus TCP → Dienste); leer = Zählerstände werden nicht gelesen.",
           "grid_setpoint": "Regler aus Home Assistant (Zahl) für den ESS-Sollwert am Netz (W); nur für die Steuerung nötig.",
           "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers.",
           "house_total": "Alle Verbraucher zusammen, auch Auto und Wärmepumpe (W oder kW).",
@@ -1341,7 +1366,7 @@
               "grid_meter_host": "Leer lassen, wenn der Zähler über den Wechselrichter gelesen wird.",
               "grid_meter_invert": "Nur einschalten, wenn Bezug und Einspeisung vertauscht angezeigt werden.",
               "grid_meter_port": "0 = derselbe Port wie beim Wechselrichter.",
-              "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter.",
+              "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter. Victron: Unit-ID des Netzzählers im GX (Einstellungen → Modbus TCP → Dienste); leer = Zählerstände werden nicht gelesen.",
               "grid_setpoint": "Regler aus Home Assistant (Zahl) für den ESS-Sollwert am Netz (W); nur für die Steuerung nötig.",
               "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers.",
               "house_total": "Alle Verbraucher zusammen, auch Auto und Wärmepumpe (W oder kW).",
@@ -1506,7 +1531,7 @@
           "grid_meter_host": "Leer lassen, wenn der Zähler über den Wechselrichter gelesen wird.",
           "grid_meter_invert": "Nur einschalten, wenn Bezug und Einspeisung vertauscht angezeigt werden.",
           "grid_meter_port": "0 = derselbe Port wie beim Wechselrichter.",
-          "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter.",
+          "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter. Victron: Unit-ID des Netzzählers im GX (Einstellungen → Modbus TCP → Dienste); leer = Zählerstände werden nicht gelesen.",
           "grid_setpoint": "Regler aus Home Assistant (Zahl) für den ESS-Sollwert am Netz (W); nur für die Steuerung nötig.",
           "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers.",
           "house_total": "Alle Verbraucher zusammen, auch Auto und Wärmepumpe (W oder kW).",
@@ -1673,7 +1698,7 @@
               "grid_meter_host": "Leer lassen, wenn der Zähler über den Wechselrichter gelesen wird.",
               "grid_meter_invert": "Nur einschalten, wenn Bezug und Einspeisung vertauscht angezeigt werden.",
               "grid_meter_port": "0 = derselbe Port wie beim Wechselrichter.",
-              "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter.",
+              "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter. Victron: Unit-ID des Netzzählers im GX (Einstellungen → Modbus TCP → Dienste); leer = Zählerstände werden nicht gelesen.",
               "grid_setpoint": "Regler aus Home Assistant (Zahl) für den ESS-Sollwert am Netz (W); nur für die Steuerung nötig.",
               "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers.",
               "house_total": "Alle Verbraucher zusammen, auch Auto und Wärmepumpe (W oder kW).",
@@ -1838,7 +1863,7 @@
           "grid_meter_host": "Leer lassen, wenn der Zähler über den Wechselrichter gelesen wird.",
           "grid_meter_invert": "Nur einschalten, wenn Bezug und Einspeisung vertauscht angezeigt werden.",
           "grid_meter_port": "0 = derselbe Port wie beim Wechselrichter.",
-          "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter.",
+          "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter. Victron: Unit-ID des Netzzählers im GX (Einstellungen → Modbus TCP → Dienste); leer = Zählerstände werden nicht gelesen.",
           "grid_setpoint": "Regler aus Home Assistant (Zahl) für den ESS-Sollwert am Netz (W); nur für die Steuerung nötig.",
           "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers.",
           "house_total": "Alle Verbraucher zusammen, auch Auto und Wärmepumpe (W oder kW).",
@@ -2005,7 +2030,7 @@
               "grid_meter_host": "Leer lassen, wenn der Zähler über den Wechselrichter gelesen wird.",
               "grid_meter_invert": "Nur einschalten, wenn Bezug und Einspeisung vertauscht angezeigt werden.",
               "grid_meter_port": "0 = derselbe Port wie beim Wechselrichter.",
-              "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter.",
+              "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter. Victron: Unit-ID des Netzzählers im GX (Einstellungen → Modbus TCP → Dienste); leer = Zählerstände werden nicht gelesen.",
               "grid_setpoint": "Regler aus Home Assistant (Zahl) für den ESS-Sollwert am Netz (W); nur für die Steuerung nötig.",
               "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers.",
               "house_total": "Alle Verbraucher zusammen, auch Auto und Wärmepumpe (W oder kW).",
@@ -2170,7 +2195,7 @@
           "grid_meter_host": "Leer lassen, wenn der Zähler über den Wechselrichter gelesen wird.",
           "grid_meter_invert": "Nur einschalten, wenn Bezug und Einspeisung vertauscht angezeigt werden.",
           "grid_meter_port": "0 = derselbe Port wie beim Wechselrichter.",
-          "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter.",
+          "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter. Victron: Unit-ID des Netzzählers im GX (Einstellungen → Modbus TCP → Dienste); leer = Zählerstände werden nicht gelesen.",
           "grid_setpoint": "Regler aus Home Assistant (Zahl) für den ESS-Sollwert am Netz (W); nur für die Steuerung nötig.",
           "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers.",
           "house_total": "Alle Verbraucher zusammen, auch Auto und Wärmepumpe (W oder kW).",
@@ -2337,7 +2362,7 @@
               "grid_meter_host": "Leer lassen, wenn der Zähler über den Wechselrichter gelesen wird.",
               "grid_meter_invert": "Nur einschalten, wenn Bezug und Einspeisung vertauscht angezeigt werden.",
               "grid_meter_port": "0 = derselbe Port wie beim Wechselrichter.",
-              "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter.",
+              "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter. Victron: Unit-ID des Netzzählers im GX (Einstellungen → Modbus TCP → Dienste); leer = Zählerstände werden nicht gelesen.",
               "grid_setpoint": "Regler aus Home Assistant (Zahl) für den ESS-Sollwert am Netz (W); nur für die Steuerung nötig.",
               "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers.",
               "house_total": "Alle Verbraucher zusammen, auch Auto und Wärmepumpe (W oder kW).",
@@ -2551,7 +2576,7 @@
           "grid_meter_host": "Leer lassen, wenn der Zähler über den Wechselrichter gelesen wird.",
           "grid_meter_invert": "Nur einschalten, wenn Bezug und Einspeisung vertauscht angezeigt werden.",
           "grid_meter_port": "0 = derselbe Port wie beim Wechselrichter.",
-          "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter.",
+          "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter. Victron: Unit-ID des Netzzählers im GX (Einstellungen → Modbus TCP → Dienste); leer = Zählerstände werden nicht gelesen.",
           "grid_setpoint": "Regler aus Home Assistant (Zahl) für den ESS-Sollwert am Netz (W); nur für die Steuerung nötig.",
           "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers.",
           "house_total": "Alle Verbraucher zusammen, auch Auto und Wärmepumpe (W oder kW).",
@@ -2717,7 +2742,7 @@
               "grid_meter_host": "Leer lassen, wenn der Zähler über den Wechselrichter gelesen wird.",
               "grid_meter_invert": "Nur einschalten, wenn Bezug und Einspeisung vertauscht angezeigt werden.",
               "grid_meter_port": "0 = derselbe Port wie beim Wechselrichter.",
-              "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter.",
+              "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter. Victron: Unit-ID des Netzzählers im GX (Einstellungen → Modbus TCP → Dienste); leer = Zählerstände werden nicht gelesen.",
               "grid_setpoint": "Regler aus Home Assistant (Zahl) für den ESS-Sollwert am Netz (W); nur für die Steuerung nötig.",
               "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers.",
               "house_total": "Alle Verbraucher zusammen, auch Auto und Wärmepumpe (W oder kW).",
@@ -2840,6 +2865,7 @@
           "tls_cert": "TLS-Zertifikat (optional)",
           "tls_key": "TLS-Schlüssel (optional)",
           "switch": "Schalter der Steckdose",
+          "energy_entity": "Zähler: geladene Energie der Wallbox (kWh, optional)",
           "shared_wallbox": "Wie soll es weitergehen?"
         },
         "data_description": {
@@ -2871,6 +2897,7 @@
           "tls_key": "Pfad zur Datei mit dem privaten Schlüssel.",
           "switch": "Schalter, der die Steckdose an- und ausschaltet.",
           "max_current_a": "11 kW = 16, 22 kW = 32. Weißt du es nicht: 16.",
+          "energy_entity": "Der Gesamtzähler dieser Wallbox, der nur steigt (Wh, kWh oder MWh), nicht der des einzelnen Ladevorgangs. Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Bei mehreren Wallboxen braucht jede ihren eigenen. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
           "shared_wallbox": "Ein weiteres Auto braucht keine eigene Wallbox: Im Panel oder über seinen Stecker-Sensor wird es der Wallbox zugeordnet, an der es steht."
         },
         "sections": {
@@ -3114,6 +3141,7 @@
       "invalid_config": "Das passt noch nicht. Bitte die Angaben prüfen.",
       "victron_host": "GX-Hostname / IP: einen gültigen Hostnamen oder eine IP-Adresse ohne http://, Pfad oder Port eingeben.",
       "victron_port": "GX-Modbus-TCP-Port: eine ganze Zahl von 1 bis 65535 eingeben (Standard: 502).",
+      "victron_grid_meter_unit_id": "Unit-ID des Netzzählers im GX: eine ganze Zahl von 1 bis 247 eingeben oder leer lassen; leer = Zählerstände werden nicht gelesen.",
       "victron_phases": "Systemphasen: 1 oder 3 auswählen.",
       "victron_max_charge_current": "Erlaubter Ladestrom: eine ganze Zahl von 1 bis 32766 A DC eingeben.",
       "victron_max_discharge_power": "Erlaubte Wechselrichterleistung: 10 bis 327660 W in 10-W-Schritten eingeben.",
@@ -3206,6 +3234,7 @@
       "st_needed": "Bitte den Normaltarif (ST) eintragen. Er steht im Preisblatt deines Netzbetreibers.",
       "state_values_needed": "Mit Betriebszustand sind beide Zustandslisten nötig, ohne bleiben beide leer.",
       "program_required": "Bitte ein Programm wählen.",
+      "counter_twice": "Derselbe Zähler ist schon für eine andere Energie oder ein anderes Gerät eingetragen. Jeder Zähler darf nur einmal vorkommen.",
       "address_in_use": "Dieses Gerät ist schon eingerichtet. Sind es wirklich zwei Geräte unter dieser Adresse, sende die Seite noch einmal ab und gib ihnen später verschiedene Ports oder Modbus-Adressen.",
       "address_duplicate": "Ein anderes Gerät ist schon mit dieser Adresse, diesem Port und dieser Modbus-Adresse eingerichtet. Ändere eine der Angaben.",
       "device_configured": "Das gefundene Gerät ist schon eingerichtet. Du findest es auf der Integrationsseite. Willst du ein weiteres hinzufügen, trage seine Adresse ein.",
@@ -3260,10 +3289,20 @@
           "co2_entity": "CO2-Intensität Netzstrom (optional, z. B. Electricity Maps; leer = fester Faktor)",
           "backup_mode_entity": "Notstromstatus (optional; leer = automatisch)",
           "backup_active_state": "Zustand für Notstrombetrieb",
-          "backup_inactive_state": "Zustand für Netzbetrieb"
+          "backup_inactive_state": "Zustand für Netzbetrieb",
+          "pv_energy_entity": "Zähler: erzeugte PV-Energie (kWh, optional)",
+          "grid_import_energy_entity": "Zähler: Netzbezug (kWh, optional)",
+          "grid_export_energy_entity": "Zähler: Netzeinspeisung (kWh, optional)",
+          "heat_energy_entity": "Zähler: Verbrauch der Wärmepumpe (kWh, optional)",
+          "load_energy_entity": "Zähler: Hausverbrauch ohne Auto und Wärmepumpe (kWh, optional)"
         },
         "data_description": {
-          "grid_power_sign": "Vorgabe: Bezug positiv, Einspeisung negativ. Zählt dein Zähler andersherum, wähle „Einspeisung positiv“: Die Energiezentrale dreht den Wert dann selbst um, Anzeige, Regelung und Abrechnung bleiben gleich."
+          "grid_power_sign": "Vorgabe: Bezug positiv, Einspeisung negativ. Zählt dein Zähler andersherum, wähle „Einspeisung positiv“: Die Energiezentrale dreht den Wert dann selbst um, Anzeige, Regelung und Abrechnung bleiben gleich.",
+          "pv_energy_entity": "Der Gesamtzähler, der zu dieser Leistung gehört und nur steigt (Wh, kWh oder MWh), zum Beispiel aus dem Energie-Dashboard. Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
+          "grid_import_energy_entity": "Der Gesamtzähler am Hausanschluss, der nur steigt (Wh, kWh oder MWh). Trag ihn nur an einer Stelle ein. Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
+          "grid_export_energy_entity": "Der Gesamtzähler am Hausanschluss, der nur steigt (Wh, kWh oder MWh). Trag ihn nur an einer Stelle ein. Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
+          "heat_energy_entity": "Der Gesamtzähler, der zu dieser Leistung gehört und nur steigt (Wh, kWh oder MWh), zum Beispiel aus dem Energie-Dashboard. Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
+          "load_energy_entity": "Nur für EOS: ein Gesamtzähler (Wh, kWh oder MWh), der das Auto und die Wärmepumpe nicht mitzählt, denn EOS plant sie getrennt. Plant EOS die Wärmepumpe nicht, gehört sie dazu. Die Energiezentrale sendet ihn als Hausverbrauch an EOS. Leer lassen, wenn du keinen solchen Zähler hast: Dann sendet sie den Wert, den sie berechnet."
         }
       },
       "grid_limits": {
@@ -3407,6 +3446,19 @@
         },
         "data_description": {
           "apply_suggestion": "Nur wenn du den Haken setzt, wird etwas geändert. Die Einstellung bleibt unter Konfigurieren → Messwerte des Hauses erreichbar."
+        }
+      },
+      "meters": {
+        "title": "Energiezähler in EOS",
+        "description": "EOS bekommt diese Energien schon aus einer anderen Quelle, zum Beispiel von einer Automation, aus Node-RED oder über den eigenen Zugriff auf Home Assistant:\n\n{meters}\n\nEOS zählt alle Zähler einer Energie zusammen. Zwei Zähler für dasselbe Haus verdoppeln den Wert, und die Prognosen lernen falsch. Zählt der andere Zähler eine zweite Anlage, die die Energiezentrale nicht kennt, sind beide richtig.\n\nWählst du die Energiezentrale, trägt sie die anderen Zähler in EOS aus. Eine Automation, die sie sendet, kannst du danach löschen.",
+        "data": {
+          "solar": "PV-Erzeugung",
+          "grid_import": "Netzbezug",
+          "grid_export": "Netzeinspeisung",
+          "load": "Hausverbrauch"
+        },
+        "data_description": {
+          "load": "Der Hausverbrauch darf Auto und eine von EOS geplante Wärmepumpe nicht enthalten, sonst zählt EOS sie doppelt. Die Energiezentrale zieht sie ab."
         }
       },
       "summary": {
@@ -3607,6 +3659,7 @@
       "invalid_config": "Adressen, Grenzen und Treiberparameter prüfen",
       "victron_host": "GX-Hostname / IP: einen gültigen Hostnamen oder eine IP-Adresse ohne http://, Pfad oder Port eingeben.",
       "victron_port": "GX-Modbus-TCP-Port: eine ganze Zahl von 1 bis 65535 eingeben (Standard: 502).",
+      "victron_grid_meter_unit_id": "Unit-ID des Netzzählers im GX: eine ganze Zahl von 1 bis 247 eingeben oder leer lassen; leer = Zählerstände werden nicht gelesen.",
       "victron_phases": "Systemphasen: 1 oder 3 auswählen.",
       "victron_max_charge_current": "Erlaubter Ladestrom: eine ganze Zahl von 1 bis 32766 A DC eingeben.",
       "victron_max_discharge_power": "Erlaubte Wechselrichterleistung: 10 bis 327660 W in 10-W-Schritten eingeben.",
@@ -3666,7 +3719,8 @@
       "fee_needed": "Bitte den Aufschlag eintragen. Er steht im Vertrag oder Preisblatt deines Anbieters.",
       "feedin_price_needed": "Bitte die Vergütung je kWh eintragen, z. B. 8,03. Bekommst du nichts, wähle „Keine Vergütung“.",
       "pick_choice": "Bitte einen Eintrag aus der Liste wählen.",
-      "st_needed": "Bitte den Normaltarif (ST) eintragen. Er steht im Preisblatt deines Netzbetreibers."
+      "st_needed": "Bitte den Normaltarif (ST) eintragen. Er steht im Preisblatt deines Netzbetreibers.",
+      "counter_twice": "Derselbe Zähler ist schon für eine andere Energie oder ein anderes Gerät eingetragen. Jeder Zähler darf nur einmal vorkommen."
     },
     "abort": {
       "not_loaded": "Die Integration läuft gerade nicht.",
@@ -4117,6 +4171,51 @@
       },
       "own_tile_battery_cost_year": {
         "name": "Kosten der Entladung dieses Jahr"
+      },
+      "counter_solar_device": {
+        "name": "{device}: PV-Energie (Zähler)"
+      },
+      "counter_solar": {
+        "name": "PV-Energie (Zähler)"
+      },
+      "computed_solar": {
+        "name": "PV-Energie (berechnet){number}"
+      },
+      "computed_grid_import": {
+        "name": "Netzbezug (berechnet){number}"
+      },
+      "computed_grid_export": {
+        "name": "Netzeinspeisung (berechnet){number}"
+      },
+      "computed_load": {
+        "name": "Verbrauch ohne Auto (berechnet){number}"
+      },
+      "computed_house": {
+        "name": "Hausverbrauch ohne Auto und Wärmepumpe (berechnet){number}"
+      },
+      "counter_grid_import": {
+        "name": "Netzbezug (Zähler){number}"
+      },
+      "counter_grid_export": {
+        "name": "Netzeinspeisung (Zähler){number}"
+      },
+      "counter_battery_charge": {
+        "name": "Speicher geladene Energie (Zähler)"
+      },
+      "counter_battery_discharge": {
+        "name": "Speicher entladene Energie (Zähler)"
+      },
+      "counter_heat": {
+        "name": "Wärmepumpe Energie (Zähler)"
+      },
+      "counter_car": {
+        "name": "Geladene Energie (Zähler)"
+      },
+      "own_counter_battery_charge": {
+        "name": "Geladene Energie (Zähler)"
+      },
+      "own_counter_battery_discharge": {
+        "name": "Entladene Energie (Zähler)"
       }
     },
     "switch": {
@@ -4447,7 +4546,8 @@
         "line_grid_sign": "Netzsensor: zählt die Einspeisung positiv, die Energiezentrale dreht das Vorzeichen um.",
         "line_house_none": "Messwerte des Hauses: keine; EOS rechnet mit dem Jahresverbrauch. Du kannst sie später unter „Konfigurieren“ eintragen.",
         "pv_inverter": "{pv}, Wechselrichter {kw} kW",
-        "location_ha": "wie in Home Assistant eingestellt"
+        "location_ha": "wie in Home Assistant eingestellt",
+        "line_meters": "Energiezähler, die künftig nur die Energiezentrale sendet: {names}"
       }
     },
     "measurement_check": {
@@ -4608,6 +4708,28 @@
         "no_wallbox": "Dieses Auto ohne eigene Wallbox speichern",
         "skip": "Es ist dasselbe Auto: nicht noch einmal anlegen"
       }
+    },
+    "meter_source": {
+      "options": {
+        "send": "Energiezentrale sendet den Wert",
+        "keep": "Nur die anderen Zähler",
+        "leave": "So lassen"
+      }
+    },
+    "meter_names": {
+      "options": {
+        "solar": "PV-Erzeugung",
+        "grid_import": "Netzbezug",
+        "grid_export": "Netzeinspeisung",
+        "load": "Hausverbrauch",
+        "parallel": "(doppelt: auch die Energiezentrale sendet)"
+      }
+    }
+  },
+  "issues": {
+    "eos_meters": {
+      "title": "EOS bekommt Energiewerte doppelt oder nicht mehr",
+      "description": "In EOS steht für mindestens eine Energie neben dem Zähler der Energiezentrale ein weiterer, oder EOS wartet auf einen früheren Zähler der Energiezentrale. EOS zählt alle Zähler zusammen und lernt dann falsche Prognosen. Öffne in der Energiezentrale **Einstellungen** und entscheide unter **Energiezähler in EOS**, wer den Wert sendet, oder lass es so, wenn beide Zähler richtig sind. Der Hinweis verschwindet danach."
     }
   },
   "exceptions": {
@@ -4764,6 +4886,9 @@
             "current_step_a": "Kleinste Stromänderung, die geschrieben wird (A)",
             "current_step_percent": "Kleinste Stromänderung, die geschrieben wird (% des Werts)",
             "voltage_max_age_s": "Sekunden, die eine Batteriespannung als aktuell gilt",
+            "counter_battery_charge": "Zähler: geladene Energie (kWh, optional)",
+            "counter_battery_discharge": "Zähler: entladene Energie (kWh, optional)",
+            "counter_solar": "Zähler: erzeugte PV-Energie (kWh, optional)",
             "inverter_dc": "DC-Leistung des Wechselrichters (optional)",
             "grid_power_sign": "Vorzeichen der Netzleistung",
             "storage_control_mode": "Speicher-Steuermodus",
@@ -4780,7 +4905,7 @@
             "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters.",
             "grid_meter_enabled": "An, wenn der Netzzähler am Gerät hängt und kein eigener Netzsensor eingetragen ist.",
             "grid_meter_invert": "Nur einschalten, wenn Bezug und Einspeisung vertauscht angezeigt werden.",
-            "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter.",
+            "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter. Victron: Unit-ID des Netzzählers im GX (Einstellungen → Modbus TCP → Dienste); leer = Zählerstände werden nicht gelesen.",
             "grid_meter_host": "Leer lassen, wenn der Zähler über den Wechselrichter gelesen wird.",
             "grid_meter_port": "0 = derselbe Port wie beim Wechselrichter.",
             "solar": "Ein Messwert aus Home Assistant mit der aktuellen Leistung der Solaranlage (W oder kW), der sich laufend ändert.",
@@ -4843,6 +4968,9 @@
             "current_step_a": "Der Wechselrichter speichert jeden geschriebenen Wert im Flash-Speicher, der sich abnutzt. Ein Lade-, Entlade- oder Netzladestrom wird deshalb nur geschrieben, wenn er um mindestens so viele Ampere oder um den Prozentwert darunter vom gemeldeten Wert abweicht, je nachdem, was größer ist. 0 A, das Maximum und ein Strom, den das Entladen für das Haus braucht, werden immer sofort geschrieben.",
             "current_step_percent": "Anteil des Sollstroms, den eine Änderung erreichen muss, damit sie geschrieben wird, zum Beispiel sind 5 % von 60 A gleich 3 A. So schreibt eine schwankende Batteriespannung die Ströme nicht in jedem Zyklus neu. Mit 0 wird jede Änderung um ein Ampere geschrieben.",
             "voltage_max_age_s": "Wie alt die Messung der Batteriespannung höchstens sein darf, um aus einer Leistung einen Strom zu rechnen. Ein Sensor, der nur bei Änderung meldet, schweigt lange. Dann oder bei „nicht verfügbar“ rechnet EOS mit der zuletzt gemessenen Spannung weiter, damit die Ströme nicht springen. Die Nennspannung gilt nur bis zur ersten Messung.",
+            "counter_battery_charge": "Der Gesamtzähler dieses Geräts, der nur steigt (Wh, kWh oder MWh). Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Bei mehreren Speichern braucht jeder seinen eigenen. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
+            "counter_battery_discharge": "Der Gesamtzähler dieses Geräts, der nur steigt (Wh, kWh oder MWh). Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Bei mehreren Speichern braucht jeder seinen eigenen. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
+            "counter_solar": "Der Gesamtzähler dieses Geräts, der nur steigt (Wh, kWh oder MWh). Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Bei mehreren PV-Geräten braucht jedes seinen eigenen; er zählt nur, wenn die PV-Leistung von den Geräten kommt und nicht aus den Messwerten des Hauses. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
             "inverter_dc": "SolarEdge: der Sensor „DC-Leistung“ des Wechselrichters (W oder kW). EOS rechnet die Ladeleistung des Speichers dazu und erhält so die PV-Leistung.",
             "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
             "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
@@ -4969,7 +5097,7 @@
                 "grid_meter_host": "Leer lassen, wenn der Zähler über den Wechselrichter gelesen wird.",
                 "grid_meter_invert": "Nur einschalten, wenn Bezug und Einspeisung vertauscht angezeigt werden.",
                 "grid_meter_port": "0 = derselbe Port wie beim Wechselrichter.",
-                "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter.",
+                "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter. Victron: Unit-ID des Netzzählers im GX (Einstellungen → Modbus TCP → Dienste); leer = Zählerstände werden nicht gelesen.",
                 "grid_setpoint": "Regler aus Home Assistant (Zahl) für den ESS-Sollwert am Netz (W); nur für die Steuerung nötig.",
                 "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers.",
                 "house_total": "Alle Verbraucher zusammen, auch Auto und Wärmepumpe (W oder kW).",
@@ -5030,13 +5158,19 @@
                 "solar": "PV-Leistung",
                 "inverter_ac": "Aktuelle Leistung des Wechselrichters (optional)",
                 "grid": "Netzleistung",
-                "grid_source": "Misst den Netzanschluss"
+                "grid_source": "Misst den Netzanschluss",
+                "counter_solar": "Zähler: erzeugte PV-Energie (kWh, optional)",
+                "counter_grid_import": "Zähler: Netzbezug (kWh, optional)",
+                "counter_grid_export": "Zähler: Netzeinspeisung (kWh, optional)"
               },
               "data_description": {
                 "solar": "Ein Messwert aus Home Assistant mit der aktuellen Leistung der Solaranlage (W oder kW), der sich laufend ändert.",
                 "inverter_ac": "Ein Messwert aus Home Assistant, der sich laufend ändert (W oder kW, positiv beim Abgeben) – nicht die Nennleistung vom Typenschild. Hast du keinen, lass das Feld leer.",
                 "grid": "Positiv bei Bezug, negativ bei Einspeisung (W oder kW). SolarEdge: Es gilt „Vorzeichen der Netzleistung“ unter „Erweitert“.",
-                "grid_source": "Nur einschalten, wenn dieses Gerät den Zähler am Hausanschluss ausliest."
+                "grid_source": "Nur einschalten, wenn dieses Gerät den Zähler am Hausanschluss ausliest.",
+                "counter_solar": "Der Gesamtzähler dieses Geräts, der nur steigt (Wh, kWh oder MWh). Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Bei mehreren PV-Geräten braucht jedes seinen eigenen; er zählt nur, wenn die PV-Leistung von den Geräten kommt und nicht aus den Messwerten des Hauses. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
+                "counter_grid_import": "Der Gesamtzähler am Hausanschluss, der nur steigt (Wh, kWh oder MWh). Trag ihn nur an einer Stelle ein. Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
+                "counter_grid_export": "Der Gesamtzähler am Hausanschluss, der nur steigt (Wh, kWh oder MWh). Trag ihn nur an einer Stelle ein. Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert."
               }
             }
           }
@@ -5167,7 +5301,7 @@
             "grid_meter_host": "Leer lassen, wenn der Zähler über den Wechselrichter gelesen wird.",
             "grid_meter_invert": "Nur einschalten, wenn Bezug und Einspeisung vertauscht angezeigt werden.",
             "grid_meter_port": "0 = derselbe Port wie beim Wechselrichter.",
-            "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter.",
+            "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter. Victron: Unit-ID des Netzzählers im GX (Einstellungen → Modbus TCP → Dienste); leer = Zählerstände werden nicht gelesen.",
             "grid_setpoint": "Regler aus Home Assistant (Zahl) für den ESS-Sollwert am Netz (W); nur für die Steuerung nötig.",
             "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers.",
             "house_total": "Alle Verbraucher zusammen, auch Auto und Wärmepumpe (W oder kW).",
@@ -5334,7 +5468,7 @@
                 "grid_meter_host": "Leer lassen, wenn der Zähler über den Wechselrichter gelesen wird.",
                 "grid_meter_invert": "Nur einschalten, wenn Bezug und Einspeisung vertauscht angezeigt werden.",
                 "grid_meter_port": "0 = derselbe Port wie beim Wechselrichter.",
-                "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter.",
+                "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter. Victron: Unit-ID des Netzzählers im GX (Einstellungen → Modbus TCP → Dienste); leer = Zählerstände werden nicht gelesen.",
                 "grid_setpoint": "Regler aus Home Assistant (Zahl) für den ESS-Sollwert am Netz (W); nur für die Steuerung nötig.",
                 "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers.",
                 "house_total": "Alle Verbraucher zusammen, auch Auto und Wärmepumpe (W oder kW).",
@@ -5499,7 +5633,7 @@
             "grid_meter_host": "Leer lassen, wenn der Zähler über den Wechselrichter gelesen wird.",
             "grid_meter_invert": "Nur einschalten, wenn Bezug und Einspeisung vertauscht angezeigt werden.",
             "grid_meter_port": "0 = derselbe Port wie beim Wechselrichter.",
-            "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter.",
+            "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter. Victron: Unit-ID des Netzzählers im GX (Einstellungen → Modbus TCP → Dienste); leer = Zählerstände werden nicht gelesen.",
             "grid_setpoint": "Regler aus Home Assistant (Zahl) für den ESS-Sollwert am Netz (W); nur für die Steuerung nötig.",
             "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers.",
             "house_total": "Alle Verbraucher zusammen, auch Auto und Wärmepumpe (W oder kW).",
@@ -5666,7 +5800,7 @@
                 "grid_meter_host": "Leer lassen, wenn der Zähler über den Wechselrichter gelesen wird.",
                 "grid_meter_invert": "Nur einschalten, wenn Bezug und Einspeisung vertauscht angezeigt werden.",
                 "grid_meter_port": "0 = derselbe Port wie beim Wechselrichter.",
-                "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter.",
+                "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter. Victron: Unit-ID des Netzzählers im GX (Einstellungen → Modbus TCP → Dienste); leer = Zählerstände werden nicht gelesen.",
                 "grid_setpoint": "Regler aus Home Assistant (Zahl) für den ESS-Sollwert am Netz (W); nur für die Steuerung nötig.",
                 "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers.",
                 "house_total": "Alle Verbraucher zusammen, auch Auto und Wärmepumpe (W oder kW).",
@@ -5831,7 +5965,7 @@
             "grid_meter_host": "Leer lassen, wenn der Zähler über den Wechselrichter gelesen wird.",
             "grid_meter_invert": "Nur einschalten, wenn Bezug und Einspeisung vertauscht angezeigt werden.",
             "grid_meter_port": "0 = derselbe Port wie beim Wechselrichter.",
-            "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter.",
+            "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter. Victron: Unit-ID des Netzzählers im GX (Einstellungen → Modbus TCP → Dienste); leer = Zählerstände werden nicht gelesen.",
             "grid_setpoint": "Regler aus Home Assistant (Zahl) für den ESS-Sollwert am Netz (W); nur für die Steuerung nötig.",
             "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers.",
             "house_total": "Alle Verbraucher zusammen, auch Auto und Wärmepumpe (W oder kW).",
@@ -5998,7 +6132,7 @@
                 "grid_meter_host": "Leer lassen, wenn der Zähler über den Wechselrichter gelesen wird.",
                 "grid_meter_invert": "Nur einschalten, wenn Bezug und Einspeisung vertauscht angezeigt werden.",
                 "grid_meter_port": "0 = derselbe Port wie beim Wechselrichter.",
-                "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter.",
+                "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter. Victron: Unit-ID des Netzzählers im GX (Einstellungen → Modbus TCP → Dienste); leer = Zählerstände werden nicht gelesen.",
                 "grid_setpoint": "Regler aus Home Assistant (Zahl) für den ESS-Sollwert am Netz (W); nur für die Steuerung nötig.",
                 "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers.",
                 "house_total": "Alle Verbraucher zusammen, auch Auto und Wärmepumpe (W oder kW).",
@@ -6163,7 +6297,7 @@
             "grid_meter_host": "Leer lassen, wenn der Zähler über den Wechselrichter gelesen wird.",
             "grid_meter_invert": "Nur einschalten, wenn Bezug und Einspeisung vertauscht angezeigt werden.",
             "grid_meter_port": "0 = derselbe Port wie beim Wechselrichter.",
-            "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter.",
+            "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter. Victron: Unit-ID des Netzzählers im GX (Einstellungen → Modbus TCP → Dienste); leer = Zählerstände werden nicht gelesen.",
             "grid_setpoint": "Regler aus Home Assistant (Zahl) für den ESS-Sollwert am Netz (W); nur für die Steuerung nötig.",
             "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers.",
             "house_total": "Alle Verbraucher zusammen, auch Auto und Wärmepumpe (W oder kW).",
@@ -6330,7 +6464,7 @@
                 "grid_meter_host": "Leer lassen, wenn der Zähler über den Wechselrichter gelesen wird.",
                 "grid_meter_invert": "Nur einschalten, wenn Bezug und Einspeisung vertauscht angezeigt werden.",
                 "grid_meter_port": "0 = derselbe Port wie beim Wechselrichter.",
-                "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter.",
+                "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter. Victron: Unit-ID des Netzzählers im GX (Einstellungen → Modbus TCP → Dienste); leer = Zählerstände werden nicht gelesen.",
                 "grid_setpoint": "Regler aus Home Assistant (Zahl) für den ESS-Sollwert am Netz (W); nur für die Steuerung nötig.",
                 "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers.",
                 "house_total": "Alle Verbraucher zusammen, auch Auto und Wärmepumpe (W oder kW).",
@@ -6495,7 +6629,7 @@
             "grid_meter_host": "Leer lassen, wenn der Zähler über den Wechselrichter gelesen wird.",
             "grid_meter_invert": "Nur einschalten, wenn Bezug und Einspeisung vertauscht angezeigt werden.",
             "grid_meter_port": "0 = derselbe Port wie beim Wechselrichter.",
-            "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter.",
+            "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter. Victron: Unit-ID des Netzzählers im GX (Einstellungen → Modbus TCP → Dienste); leer = Zählerstände werden nicht gelesen.",
             "grid_setpoint": "Regler aus Home Assistant (Zahl) für den ESS-Sollwert am Netz (W); nur für die Steuerung nötig.",
             "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers.",
             "house_total": "Alle Verbraucher zusammen, auch Auto und Wärmepumpe (W oder kW).",
@@ -6662,7 +6796,7 @@
                 "grid_meter_host": "Leer lassen, wenn der Zähler über den Wechselrichter gelesen wird.",
                 "grid_meter_invert": "Nur einschalten, wenn Bezug und Einspeisung vertauscht angezeigt werden.",
                 "grid_meter_port": "0 = derselbe Port wie beim Wechselrichter.",
-                "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter.",
+                "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter. Victron: Unit-ID des Netzzählers im GX (Einstellungen → Modbus TCP → Dienste); leer = Zählerstände werden nicht gelesen.",
                 "grid_setpoint": "Regler aus Home Assistant (Zahl) für den ESS-Sollwert am Netz (W); nur für die Steuerung nötig.",
                 "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers.",
                 "house_total": "Alle Verbraucher zusammen, auch Auto und Wärmepumpe (W oder kW).",
@@ -6876,7 +7010,7 @@
             "grid_meter_host": "Leer lassen, wenn der Zähler über den Wechselrichter gelesen wird.",
             "grid_meter_invert": "Nur einschalten, wenn Bezug und Einspeisung vertauscht angezeigt werden.",
             "grid_meter_port": "0 = derselbe Port wie beim Wechselrichter.",
-            "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter.",
+            "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter. Victron: Unit-ID des Netzzählers im GX (Einstellungen → Modbus TCP → Dienste); leer = Zählerstände werden nicht gelesen.",
             "grid_setpoint": "Regler aus Home Assistant (Zahl) für den ESS-Sollwert am Netz (W); nur für die Steuerung nötig.",
             "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers.",
             "house_total": "Alle Verbraucher zusammen, auch Auto und Wärmepumpe (W oder kW).",
@@ -7042,7 +7176,7 @@
                 "grid_meter_host": "Leer lassen, wenn der Zähler über den Wechselrichter gelesen wird.",
                 "grid_meter_invert": "Nur einschalten, wenn Bezug und Einspeisung vertauscht angezeigt werden.",
                 "grid_meter_port": "0 = derselbe Port wie beim Wechselrichter.",
-                "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter.",
+                "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter. Victron: Unit-ID des Netzzählers im GX (Einstellungen → Modbus TCP → Dienste); leer = Zählerstände werden nicht gelesen.",
                 "grid_setpoint": "Regler aus Home Assistant (Zahl) für den ESS-Sollwert am Netz (W); nur für die Steuerung nötig.",
                 "host": "Vier Zahlen mit Punkten (wie 192.168.x.x) oder der Name im Netz, ohne http://. Du findest sie in deinem Router bei den verbundenen Geräten. Bei Modbus-Geräten muss am Gerät „Modbus TCP“ eingeschaltet sein; das macht dein Installateur oder die App des Herstellers.",
                 "house_total": "Alle Verbraucher zusammen, auch Auto und Wärmepumpe (W oder kW).",
@@ -7105,6 +7239,7 @@
         "not_loaded": "Die Integration läuft gerade nicht. Bitte später erneut versuchen.",
         "victron_host": "GX-Hostname / IP: einen gültigen Hostnamen oder eine IP-Adresse ohne http://, Pfad oder Port eingeben.",
         "victron_port": "GX-Modbus-TCP-Port: eine ganze Zahl von 1 bis 65535 eingeben (Standard: 502).",
+        "victron_grid_meter_unit_id": "Unit-ID des Netzzählers im GX: eine ganze Zahl von 1 bis 247 eingeben oder leer lassen; leer = Zählerstände werden nicht gelesen.",
         "victron_phases": "Systemphasen: 1 oder 3 auswählen.",
         "victron_max_charge_current": "Erlaubter Ladestrom: eine ganze Zahl von 1 bis 32766 A DC eingeben.",
         "victron_max_discharge_power": "Erlaubte Wechselrichterleistung: 10 bis 327660 W in 10-W-Schritten eingeben.",
@@ -7142,6 +7277,7 @@
         "other_page_invalid": "Dafür fehlt noch ein Wert auf einer anderen Seite (Messwerte oder Steuerung). Bitte dort ergänzen.",
         "capacity_missing": "Bitte die Größe in kWh eintragen. Sie steht im Datenblatt oder in der App des Herstellers.",
         "device_unreachable": "Unter dieser Adresse antwortet das Gerät nicht. Stimmt die Adresse, und ist Modbus TCP am Gerät eingeschaltet? Ist es nur gerade aus, sende die Seite noch einmal ab.",
+        "counter_twice": "Derselbe Zähler ist schon für eine andere Energie oder ein anderes Gerät eingetragen. Jeder Zähler darf nur einmal vorkommen.",
         "address_in_use": "Dieses Gerät ist schon eingerichtet. Sind es wirklich zwei Geräte unter dieser Adresse, sende die Seite noch einmal ab und gib ihnen später verschiedene Ports oder Modbus-Adressen.",
         "address_duplicate": "Ein anderes Gerät ist schon mit dieser Adresse, diesem Port und dieser Modbus-Adresse eingerichtet. Ändere eine der Angaben.",
         "device_configured": "Das gefundene Gerät ist schon eingerichtet. Du findest es auf der Integrationsseite. Willst du ein weiteres hinzufügen, trage seine Adresse ein.",
@@ -7204,7 +7340,10 @@
             "grid_meter_port": "Port des Netzzählers",
             "solar": "PV-Leistung",
             "inverter_ac": "Aktuelle Leistung des Wechselrichters (optional)",
-            "grid": "Netzleistung"
+            "grid": "Netzleistung",
+            "counter_solar": "Zähler: erzeugte PV-Energie (kWh, optional)",
+            "counter_grid_import": "Zähler: Netzbezug (kWh, optional)",
+            "counter_grid_export": "Zähler: Netzeinspeisung (kWh, optional)"
           },
           "data_description": {
             "grid_source": "Nur einschalten, wenn dieses Gerät den Zähler am Hausanschluss ausliest.",
@@ -7213,12 +7352,15 @@
             "unit_id": "Vorgegeben ist die übliche Adresse des Herstellers. Sie steht in den Modbus-Einstellungen des Wechselrichters.",
             "grid_meter_enabled": "An, wenn der Netzzähler am Gerät hängt und kein eigener Netzsensor eingetragen ist.",
             "grid_meter_invert": "Nur einschalten, wenn Bezug und Einspeisung vertauscht angezeigt werden.",
-            "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter.",
+            "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter. Victron: Unit-ID des Netzzählers im GX (Einstellungen → Modbus TCP → Dienste); leer = Zählerstände werden nicht gelesen.",
             "grid_meter_host": "Leer lassen, wenn der Zähler über den Wechselrichter gelesen wird.",
             "grid_meter_port": "0 = derselbe Port wie beim Wechselrichter.",
             "solar": "Ein Messwert aus Home Assistant mit der aktuellen Leistung der Solaranlage (W oder kW), der sich laufend ändert.",
             "inverter_ac": "Ein Messwert aus Home Assistant, der sich laufend ändert (W oder kW, positiv beim Abgeben) – nicht die Nennleistung vom Typenschild. Hast du keinen, lass das Feld leer.",
-            "grid": "Positiv bei Bezug, negativ bei Einspeisung (W oder kW)."
+            "grid": "Positiv bei Bezug, negativ bei Einspeisung (W oder kW).",
+            "counter_solar": "Der Gesamtzähler dieses Geräts, der nur steigt (Wh, kWh oder MWh). Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Bei mehreren PV-Geräten braucht jedes seinen eigenen; er zählt nur, wenn die PV-Leistung von den Geräten kommt und nicht aus den Messwerten des Hauses. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
+            "counter_grid_import": "Der Gesamtzähler am Hausanschluss, der nur steigt (Wh, kWh oder MWh). Trag ihn nur an einer Stelle ein. Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
+            "counter_grid_export": "Der Gesamtzähler am Hausanschluss, der nur steigt (Wh, kWh oder MWh). Trag ihn nur an einer Stelle ein. Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert."
           },
           "sections": {
             "advanced": {
@@ -7243,7 +7385,7 @@
                 "grid_meter_host": "Leer lassen, wenn der Zähler über den Wechselrichter gelesen wird.",
                 "grid_meter_invert": "Nur einschalten, wenn Bezug und Einspeisung vertauscht angezeigt werden.",
                 "grid_meter_port": "0 = derselbe Port wie beim Wechselrichter.",
-                "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter.",
+                "grid_meter_unit_id": "Meist 200 beim Fronius Smart Meter. Victron: Unit-ID des Netzzählers im GX (Einstellungen → Modbus TCP → Dienste); leer = Zählerstände werden nicht gelesen.",
                 "host": "IP-Adresse oder Name im Netz, ohne http:// und ohne Port.",
                 "inverter_ac": "Ein Messwert aus Home Assistant, der sich laufend ändert (W oder kW, positiv beim Abgeben) – nicht die Nennleistung vom Typenschild. Hast du keinen, lass das Feld leer.",
                 "port": "Vorgegeben ist der übliche Port des Herstellers. Nur ändern, wenn das Gerät einen anderen nutzt.",
@@ -7260,6 +7402,7 @@
         "not_loaded": "Die Integration läuft gerade nicht. Bitte später erneut versuchen.",
         "victron_host": "GX-Hostname / IP: einen gültigen Hostnamen oder eine IP-Adresse ohne http://, Pfad oder Port eingeben.",
         "victron_port": "GX-Modbus-TCP-Port: eine ganze Zahl von 1 bis 65535 eingeben (Standard: 502).",
+        "victron_grid_meter_unit_id": "Unit-ID des Netzzählers im GX: eine ganze Zahl von 1 bis 247 eingeben oder leer lassen; leer = Zählerstände werden nicht gelesen.",
         "victron_phases": "Systemphasen: 1 oder 3 auswählen.",
         "victron_max_charge_current": "Erlaubter Ladestrom: eine ganze Zahl von 1 bis 32766 A DC eingeben.",
         "victron_max_discharge_power": "Erlaubte Wechselrichterleistung: 10 bis 327660 W in 10-W-Schritten eingeben.",
@@ -7297,6 +7440,7 @@
         "capacity_missing": "Bitte die Größe in kWh eintragen. Sie steht im Datenblatt oder in der App des Herstellers.",
         "inverter_has_storage": "Dieser Wechselrichter hat einen Akku. Lege ihn stattdessen über „Speicher hinzufügen“ an, sonst plant EOS den Akku nicht ein. Willst du nur die PV-Werte, sende die Seite noch einmal ab.",
         "device_unreachable": "Unter dieser Adresse antwortet das Gerät nicht. Stimmt die Adresse, und ist Modbus TCP am Gerät eingeschaltet? Ist es nur gerade aus, sende die Seite noch einmal ab.",
+        "counter_twice": "Derselbe Zähler ist schon für eine andere Energie oder ein anderes Gerät eingetragen. Jeder Zähler darf nur einmal vorkommen.",
         "address_duplicate": "Ein anderes Gerät ist schon mit dieser Adresse, diesem Port und dieser Modbus-Adresse eingerichtet. Ändere eine der Angaben.",
         "phases_or_no_switching": "Ohne Phasen-Entität bitte „Phasenumschaltung nutzen“ ausschalten. Die Wallbox lädt dann dreiphasig, bei einem einphasigen Fahrzeug einphasig."
       },
@@ -7390,6 +7534,7 @@
             "tls_cert": "TLS-Zertifikat (optional)",
             "tls_key": "TLS-Schlüssel (optional)",
             "switch": "Schalter der Steckdose",
+            "energy_entity": "Zähler: geladene Energie der Wallbox (kWh, optional)",
             "shared_wallbox": "Wie soll es weitergehen?"
           },
           "data_description": {
@@ -7421,6 +7566,7 @@
             "tls_key": "Pfad zur Datei mit dem privaten Schlüssel.",
             "switch": "Schalter, der die Steckdose an- und ausschaltet.",
             "max_current_a": "11 kW = 16, 22 kW = 32. Weißt du es nicht: 16.",
+            "energy_entity": "Der Gesamtzähler dieser Wallbox, der nur steigt (Wh, kWh oder MWh), nicht der des einzelnen Ladevorgangs. Der Vorteil: Damit werden genauere Auswertungen möglich, denn ein Zähler erfasst auch die Energie zwischen zwei Leistungswerten. Bei mehreren Wallboxen braucht jede ihren eigenen. Leer lassen, wenn du keinen hast oder das Gerät ihn selbst liefert.",
             "shared_wallbox": "Ein weiteres Auto braucht keine eigene Wallbox: Im Panel oder über seinen Stecker-Sensor wird es der Wallbox zugeordnet, an der es steht."
           },
           "sections": {
@@ -7547,6 +7693,7 @@
         "not_loaded": "Die Integration läuft gerade nicht. Bitte später erneut versuchen.",
         "victron_host": "GX-Hostname / IP: einen gültigen Hostnamen oder eine IP-Adresse ohne http://, Pfad oder Port eingeben.",
         "victron_port": "GX-Modbus-TCP-Port: eine ganze Zahl von 1 bis 65535 eingeben (Standard: 502).",
+        "victron_grid_meter_unit_id": "Unit-ID des Netzzählers im GX: eine ganze Zahl von 1 bis 247 eingeben oder leer lassen; leer = Zählerstände werden nicht gelesen.",
         "victron_phases": "Systemphasen: 1 oder 3 auswählen.",
         "victron_max_charge_current": "Erlaubter Ladestrom: eine ganze Zahl von 1 bis 32766 A DC eingeben.",
         "victron_max_discharge_power": "Erlaubte Wechselrichterleistung: 10 bis 327660 W in 10-W-Schritten eingeben.",
@@ -7583,6 +7730,7 @@
         "other_page_invalid": "Dafür fehlt noch ein Wert auf einer anderen Seite (Messwerte oder Steuerung). Bitte dort ergänzen.",
         "capacity_missing": "Bitte die Größe in kWh eintragen. Sie steht im Datenblatt oder in der App des Herstellers.",
         "device_unreachable": "Unter dieser Adresse antwortet das Gerät nicht. Stimmt die Adresse, und ist Modbus TCP am Gerät eingeschaltet? Ist es nur gerade aus, sende die Seite noch einmal ab.",
+        "counter_twice": "Derselbe Zähler ist schon für eine andere Energie oder ein anderes Gerät eingetragen. Jeder Zähler darf nur einmal vorkommen.",
         "wallbox_shared": "Diese Wallbox ist schon bei „{other}“ eingetragen. Jede Wallbox gehört nur zu einem E-Auto. Ändere die Felder oder wähle unten, wie es weitergehen soll.",
         "wallbox_shared_advanced": "Ein Wert unter „Erweitert“ gehört schon zur Wallbox von „{other}“. Jede Wallbox gehört nur zu einem E-Auto. Ändere ihn dort oder wähle unten, wie es weitergehen soll.",
         "phases_or_no_switching": "Ohne Phasen-Entität bitte „Phasenumschaltung nutzen“ ausschalten. Die Wallbox lädt dann dreiphasig, bei einem einphasigen Fahrzeug einphasig."

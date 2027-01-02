@@ -29,6 +29,8 @@ from .devices import close_all, discharge_capacity
 from .alignment import ChargeTransitionDisplay, report_times
 from ..sdk.measurements import CAR_SOC_MAX_AGE_S
 from ..measurements.sources import resolve_sources
+from ..measurements.plugin_counters import counter_values, plugin_counters, site_values
+from ..measurements.slice_inputs import slice_inputs
 from ..vehicles.limits import (
     VEHICLE_MAX_W, charging_profile, fixed_phases, optional_charger, plan_power, reported_box, vehicle_box,
     vehicle_phases,
@@ -186,6 +188,9 @@ class Controller:
         self.display = {}
         self.pv_availability = PVAvailability()
         self.flow_display = {}
+        self.energy_inputs = None
+        # Energy counters of the devices themselves (kWh) for their entities, whatever the slices use.
+        self.device_counters = {}
         settings=getattr(config,"options",{})
         self.flow_alignment=ChargeTransitionDisplay(settings.get("display_hold_s",900),settings.get("display_transition_s",30))
         self.display_values = DisplayValues(getattr(config,"options",{}).get("display_hold_s",900))
@@ -1650,6 +1655,14 @@ class Controller:
             samples += device_samples(opts.get('vehicle_resource'), soc=self.soc, charge_w=box.watts)
         return samples
 
+    def car_idle(self, watts):
+        """No car charges at a mobile wallbox that does not answer because it is not in use."""
+        return watts is None and optional_charger(self.config.wallbox) and self.vehicle_connected is False
+
+    def car_unread(self, box):
+        """The wallbox has no reading, and it is known that no car charges at it (also a socket that is off)."""
+        return box.watts is None and (getattr(box, 'switched_off', False) is True or self.car_idle(box.watts))
+
     def measurement_exchange(self, now, clock, battery, box):
         """The call that sends the measurements of one cycle, or None; it uses nothing of the controller anymore.
 
@@ -1989,6 +2002,12 @@ class Controller:
         times=report_times(states,opts,battery_ids if isinstance(battery_ids,Mapping) else {},
                            wallbox_ids if isinstance(wallbox_ids,Mapping) else {},now)
         self.flow_display=self.flow_alignment.update(live,times,now,car_enabled,heat_enabled,self.display,expected_car_w=self.commanded_car_w if 'vehicle' in self.real_domains() else None,command_at=self.last_write)
+        # Accounting on time slices (bridge/energy_slices.py); never read by control.
+        site_counters, box_counters = plugin_counters(self.config.battery, battery), plugin_counters(self.config.wallbox, box)
+        self.device_counters = {**site_values(self.config.battery, battery), 'vehicles': {'': counter_values(box_counters).get('car')}}
+        self.energy_inputs = slice_inputs(live, times, states, opts, now, {
+            'battery_charge': battery.charge_sample, 'battery_discharge': battery.discharge_sample, 'car': box.sample},
+            {**site_counters, **box_counters}, unread_car_w=0. if self.car_unread(box) else None)
         battery_order = self.order_for(opts["battery_resource"], now)
         car_order = self.order_for(opts["vehicle_resource"], now) if car_enabled else None
         live["battery_mode"] = battery_order.mode if battery_order else None
@@ -2781,6 +2800,7 @@ class Controller:
                     "assignment": self.assignment_view(),
                     "vehicle_plan_hold": self.plan_hold_since is not None,
                     "power_reference":power_references(opts,self.live,getattr(self.config.wallbox,"features",None)),
+                    "device_counters": deepcopy(self.device_counters),
                     "heat_load_configured":bool(opts.get("heat_load_entity")), "live": dict(self.live), "display": dict(self.display), "flow_display": dict(self.flow_display), "settings": dict(self.config.daily),
                     "battery_limits": {
                         "managed": self.battery_sync_managed(),

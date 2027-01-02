@@ -59,6 +59,7 @@ class MeasurementSync:
         self.supported = None
         self.missing = frozenset()
         self.sent = {}
+        self.metered = {}  # key -> time of the last meter reading EOS has
         self.sent_at = None
         self.failed_at = None
         self.deferred_at = None
@@ -72,8 +73,11 @@ class MeasurementSync:
             return True
         return sample.key.endswith('-soc-factor') and abs(sample.value - value) >= SOC_STEP
 
-    def sync(self, eos, samples, now, clock, calculating=False):
+    def sync(self, eos, samples, now, clock, calculating=False, meters=None):
         """Return True after sending, False when EOS has no measurement API, None when idle.
+
+        ``meters`` ({key: (time, kWh)}) are the energy meters (``eos/meters.py``). Each goes to EOS with the time
+        its reading belongs to, and only while EOS lists its key: the user may have left the energy to another meter.
 
         Once one value is due, all known values go to EOS in one call. Errors propagate and
         concern the whole call: the next attempt waits one interval, so a failing EOS is not
@@ -91,7 +95,7 @@ class MeasurementSync:
         elif self.failed_at is not None and clock - self.failed_at < SYNC_INTERVAL_S:
             return None
         try:
-            return self._sync(eos, samples, now, clock)
+            return self._sync(eos, samples, now, clock, meters or {})
         except Exception as error:
             if calculating and timed_out(error):
                 self.deferred_at = clock
@@ -100,7 +104,7 @@ class MeasurementSync:
             self.failed_at = clock
             raise
 
-    def _sync(self, eos, samples, now, clock):
+    def _sync(self, eos, samples, now, clock, meters):
         if self.keys_at is None or clock - self.keys_at >= KEYS_INTERVAL_S:
             keys = eos.measurement_keys()
             self.keys_at = clock
@@ -119,14 +123,23 @@ class MeasurementSync:
                 _LOGGER.info('EOS measurement keys not configured in EOS (eos_measurement_keys_missing): %s', ', '.join(sorted(missing)))
             self.missing = missing
         known = [sample for sample in samples if sample.key in self.keys]
-        if not any(self.due(sample, clock) for sample in known):
-            return None
-        eos.put_measurements({sample.key: sample.value for sample in known}, now)
-        self.sent.update((sample.key, (sample.value, clock)) for sample in known)
-        self.sent_at = now
-        return True
+        done = None
+        if any(self.due(sample, clock) for sample in known):
+            eos.put_measurements({sample.key: sample.value for sample in known}, now)
+            self.sent.update((sample.key, (sample.value, clock)) for sample in known)
+            done = True
+        for at in sorted({at for at, _ in meters.values()}):
+            values = {key: kwh for key, (stamp, kwh) in meters.items() if stamp == at and key in self.keys
+                      and (key not in self.metered or abs((at - self.metered[key]).total_seconds()) >= SYNC_INTERVAL_S)}
+            if values:
+                eos.put_measurements(values, at)
+                self.metered.update(dict.fromkeys(values, at))
+                done = True
+        if done:
+            self.sent_at = now
+        return done
 
     def diagnostics(self):
         """Which keys are sent, which EOS does not know; no values."""
-        return {'supported': self.supported, 'keys': sorted(self.sent), 'missing': sorted(self.missing),
+        return {'supported': self.supported, 'keys': sorted({*self.sent, *self.metered}), 'missing': sorted(self.missing),
                 'sent_at': self.sent_at.isoformat() if self.sent_at else None}

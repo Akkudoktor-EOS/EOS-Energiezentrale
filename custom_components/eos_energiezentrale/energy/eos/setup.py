@@ -7,16 +7,21 @@ never enter diagnostics; previews expire and are checked again before writing.
 from collections import Counter
 from hashlib import sha256
 import json
+import logging
 import re
 import secrets
 from time import monotonic
 from urllib.error import HTTPError
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ..sdk.http import request
 from ..sdk.values import number
 from ..sdk.failures import BackendError
 from .battery_profile import confirmed, limits_patch
+from .meters import CHOICES, LEAVE, SETTINGS as METER_SETTINGS, adapter_reads, default_choice, meter_patch, meter_states, unsendable
+
+_LOGGER = logging.getLogger(__name__)
 
 TTL = 600
 NAME = re.compile(r'[A-Za-z0-9_.-]{1,64}\Z')
@@ -26,20 +31,28 @@ PROVIDERS = {
     'weather': ('ClearOutside', 'BrightSky', 'OpenMeteo'),
     'elecprice': ('ElecPriceEnergyCharts', 'ElecPriceAkkudoktor', 'ElecPriceSMARD', 'ElecPriceResidualLoad', 'ElecPriceFixed',
                   'ElecPriceTibber'),
-    'load': ('LoadAkkudoktor',),
+    # The adjusted one is the same yearly profile, adapted by EOS to the consumption of the last seven days.
+    'load': ('LoadAkkudoktorAdjusted', 'LoadAkkudoktor'),
 }
+ADJUSTED_LOAD = 'LoadAkkudoktorAdjusted'
+# EOS can correct this PV forecast by the measured production (``pvforecast.akkudoktor.calibration_enabled``).
+CALIBRATED_PV = 'PVForecastAkkudoktor'
+CALIBRATION = {'pvforecast': {'akkudoktor': {'calibration_enabled': True}}}
 # Feed-in: a fixed tariff, or the exchange price for direct marketing.
 FEEDIN_PROVIDERS = ('FeedInTariffFixed', 'FeedInTariffEnergyCharts', 'FeedInTariffSMARD')
 BIDDING_ZONES = ('DE-LU', 'AT', 'CH', 'FR', 'NL', 'BE', 'DK1', 'DK2', 'PL', 'CZ')
 # The SMARD regions the residual-load price works with (it fills gaps of SMARD from Energy-Charts for DE-LU).
 SMARD_REGIONS = ('DE', 'DE-LU')
 # Draft fields an older panel does not send; build() writes them only when given.
-OPTIONAL_FIELDS = {'feedin_bidding_zone', 'feedin_fee_ct', 'direct_marketing', 'tibber_token', 'tibber_home_id', 'fee_zones'}
+OPTIONAL_FIELDS = {'feedin_bidding_zone', 'feedin_fee_ct', 'direct_marketing', 'tibber_token', 'tibber_home_id', 'fee_zones',
+                   'ha_url', 'ha_token', 'meter_sources', 'pv_calibration'}
 # EOS masks secrets in every configuration response (server/rest/secrets.py).
 MASK = '***'
 SECRET_NAMES = {'token', 'access_token', 'api_key', 'apikey', 'password', 'passwd', 'secret'}
 SECRET_SUFFIXES = ('_token', '_password', '_secret', '_api_key', '_apikey')
 TIBBER_TOKEN = re.compile(r'[A-Za-z0-9_.:+/=-]{8,512}\Z')
+# A long-lived access token of Home Assistant is a JWT.
+HA_TOKEN = re.compile(r'[A-Za-z0-9_.-]{20,2048}\Z')
 TIBBER_HOME = re.compile(r'[A-Za-z0-9-]{0,64}\Z')
 # Rated power [W] a new inverter starts with when neither its power nor a solar system is known.
 START_INVERTER_W = 10000
@@ -323,6 +336,7 @@ class EOSSetup:
     def __init__(self, eos):
         self.eos = eos
         self.pending = None
+        self.meters_unsaved = False  # EOS took a choice for the meters, but did not confirm saving it.
 
     def get(self, path):
         return request(self.eos.url + path)
@@ -358,7 +372,7 @@ class EOSSetup:
         return sorted({row['name'] for row in rows if isinstance(row, dict)
                        and isinstance(row.get('name'), str) and NAME.fullmatch(row['name'])})
 
-    def load(self, hardware, location):
+    def load(self, hardware, location, meters=None):
         with self.eos._configuration_lock:
             self.pending = None
             current = self.configuration()
@@ -430,7 +444,8 @@ class EOSSetup:
                 'direct_marketing': feedin.get('direct_marketing_enabled') is True,
                 **({'fee_zones': [{'start': zone['start'], 'fee_ct': zone['price_ct']} for zone in fee_zones]}
                    if fee_zones and len(fee_zones) > 1 else {}),
-                'load_provider': 'keep' if current.get('load', {}).get('provider') else 'LoadAkkudoktor',
+                'load_provider': ('keep' if current.get('load', {}).get('provider')
+                                  else ADJUSTED_LOAD if ADJUSTED_LOAD in options['load'] else 'LoadAkkudoktor'),
                 'annual_kwh': current.get('load', {}).get('loadakkudoktor', {}).get('loadakkudoktor_year_energy_kwh') or 5000,
                 'devices': rows,
                 'inverter_id': inverter_id,
@@ -438,10 +453,21 @@ class EOSSetup:
                 'inverter_power_w': inverter.get('effective_nominal_power_w') or START_INVERTER_W,
                 **planning_values(current),
             }
+            states = meter_states(current, meters)
+            # Only the energies EOS gets from elsewhere are asked about, and two meters side by side need an answer:
+            # no choice is made for the user. Everything else is decided when it is written, as EOS is then.
+            draft['meter_sources'] = {name: default_choice(row) for name, row in states.items()
+                                      if row['others'] and row['state'] != 'parallel'}
+            if self.supported(CALIBRATION, schema, api):
+                draft['pv_calibration'] = (current.get('pvforecast', {}).get('akkudoktor') or {}).get('calibration_enabled') is True
+            access = self.access(current, schema, api)
+            if access is not None:
+                draft.update(ha_url=access['url'], ha_token='')
             # Whether EOS holds a Tibber token; the token itself never leaves EOS.
             stored_token = tariff.get('tibber', {}).get('access_token') if isinstance(tariff.get('tibber'), dict) else None
             options['feedintariff'] = [name for name in FEEDIN_PROVIDERS if name in feedin.get('providers', FEEDIN_PROVIDERS)]
             return {'draft': draft, 'providers': options, 'tibber_token_stored': bool(stored_token),
+                    'homeassistant': access, 'meters': states,
                     'profiles': {'battery': self.profiles('battery'), 'inverter': self.profiles('inverter')},
                     'current_providers': {key: current.get(key, {}).get('provider') for key in (*PROVIDERS, 'feedintariff')},
                     # None without an inverter in EOS: the draft then only holds the starting value.
@@ -513,6 +539,11 @@ class EOSSetup:
         if [{key: row.get(key) for key in PLANE_FIELDS} for row in d['planes']] != [{key: row.get(key) for key in PLANE_FIELDS} for row in old_planes]:
             patch.setdefault('pvforecast', {}).update(planes=planes, max_planes=len(planes))
         pv_provider = patch.get('pvforecast', {}).get('provider', current.get('pvforecast', {}).get('provider'))
+        calibrated = d.get('pv_calibration')
+        if calibrated is not None and type(calibrated) is not bool:
+            rejected('invalid_type', 'pv_calibration')
+        if calibrated is not None and pv_provider == CALIBRATED_PV:
+            patch.setdefault('pvforecast', {})['akkudoktor'] = {'calibration_enabled': calibrated}
         if pv_provider in PROVIDERS['pvforecast'] and not d['planes']:
             rejected('out_of_range', 'planes')
         if 'elecprice' in patch:
@@ -647,17 +678,156 @@ class EOSSetup:
             fees = patch.setdefault('elecfee', {'provider': 'ElecFeeFixed', 'elecfeefixed': {}})['elecfeefixed']
             fees.update(feedin_amt_kwh=window(amount), feedin_percent_amt=window(0))
 
+    @staticmethod
+    def access(current, schema, api):
+        """How EOS reaches Home Assistant, None for an EOS without these settings; the token never leaves EOS."""
+        try:
+            checked_schema({'adapter': {'homeassistant': {'base_url': 'http://host', 'token': MASK}}}, schema, api)
+        except BackendError:
+            return None
+        settings = current['adapter'].get('homeassistant') or {}
+        return {'url': settings.get('base_url') or '', 'token_stored': bool(settings.get('token')),
+                'connected': bool(settings.get('homeassistant_entity_ids'))}
+
+    @staticmethod
+    def new_access(d, current):
+        """The changed access of EOS to Home Assistant; the token is only passed on, never kept, logged or shown.
+
+        Without any token EOS runs as an add-on or has no access: an address alone would break the first and
+        not help the second."""
+        settings = current['adapter'].get('homeassistant') or {}
+        token, url = d.get('ha_token') or '', d.get('ha_url') or ''
+        if not isinstance(token, str) or token and not HA_TOKEN.fullmatch(token):
+            rejected('invalid_type', 'ha_token')
+        if not token and not settings.get('token'):
+            return {}
+        stored = settings.get('base_url') or ''
+        try:
+            parts = urlsplit(url)
+            valid = (not url or parts.scheme in ('http', 'https') and parts.hostname and parts.port != 0
+                     and parts.path in ('', '/') and not (parts.username or parts.password or parts.query or parts.fragment))
+        except (ValueError, TypeError, AttributeError):
+            valid = False
+        if not valid or token and not (url or stored):
+            rejected('invalid_type', 'ha_url')
+        url = url.rstrip('/')
+        return {**({'base_url': url} if url and url != stored.rstrip('/') else {}), **({'token': token} if token else {})}
+
+    @staticmethod
+    def supported(patch, schema, api):
+        """Whether this EOS knows the settings of ``patch``."""
+        try:
+            checked_schema(patch, schema, api)
+        except BackendError:
+            return False
+        return True
+
+    def meters(self, current, own, schema, api, choices=None):
+        """The energy meters of EOS as the user chose (``eos/meters.py``), and its adapters: all off, except Home
+        Assistant while EOS still reads meters through it. An EOS without these settings is set up without them."""
+        patch = {}
+        if own is not None:
+            states = meter_states(current, own)
+            if unsendable(states, choices or {}):
+                rejected('invalid_type', 'meter_sources')
+            # Without an answer nothing that is there is replaced.
+            patch = meter_patch(current, own, {**{name: default_choice(row) for name, row in states.items()}, **(choices or {})})
+            if not self.supported(patch, schema, api):
+                patch = {}
+        adapter = {'provider': ['HomeAssistant'] if adapter_reads(current, patch) else []}
+        return {**patch, 'adapter': {**adapter, **patch.get('adapter', {})}}
+
+    @staticmethod
+    def meter_choices(d):
+        """The answers for the energies, {} from an older panel."""
+        choices = d.get('meter_sources') or {}
+        if not isinstance(choices, dict) or choices.keys() - METER_SETTINGS.keys() or not all(
+                isinstance(choice, str) and choice in CHOICES for choice in choices.values()):
+            rejected('invalid_type', 'meter_sources')
+        return choices
+
+    def read_meters(self, own):
+        """The meters EOS has now (``meter_states``)."""
+        return meter_states(self.configuration(), own)
+
+    def change_meters(self, own, choices):
+        """Write only who sends the named energies, confirmed and saved. Returns the new ``meter_states``.
+
+        It changes what the forecasts learn from, no device and no plan: control may go on."""
+        self.refuse_external()
+        choices = self.meter_choices({'meter_sources': choices})
+        with self.eos._configuration_lock:
+            current = self.configuration()
+            if unsendable(meter_states(current, own), choices):
+                rejected('invalid_type', 'meter_sources')
+            patch = meter_patch(current, own, choices)
+            if not patch:
+                if self.meters_unsaved or any(choice != LEAVE for choice in choices.values()):
+                    # EOS may hold the choice of a try whose save failed: only the file makes it last. If this
+                    # save fails too, the regular check tries it again.
+                    self.meters_unsaved = True
+                    self.save({})
+                    self.meters_unsaved = False
+                return meter_states(current, own)
+            api, schema = self.schema()
+            checked_schema(patch, schema, api)
+            # A preview made before this would write the former meters again.
+            self.pending = None
+            # From here on EOS may hold the choice, also when it answers too late to tell.
+            unsaved, self.meters_unsaved = self.meters_unsaved, True
+            try:
+                request(self.eos.url + '/v1/config', method='PUT', payload=patch)
+            except HTTPError as error:
+                if 400 <= error.code < 500:
+                    # A clear refusal: EOS took nothing of this choice.
+                    self.meters_unsaved = unsaved
+                raise
+            returned = self.configuration()
+            if not contains(returned, patch):
+                # EOS answered and holds something else: nothing of it is made to last. An earlier choice stays open.
+                self.meters_unsaved = unsaved
+                rejected('settings_unconfirmed', 'meter_sources')
+            self.save(patch)
+            self.meters_unsaved = False
+            return meter_states(returned, own)
+
+    def save_meters(self):
+        """Save a choice for the meters EOS took without confirming that it saved it; the user made it already."""
+        if not self.meters_unsaved:
+            return
+        self.refuse_external()
+        with self.eos._configuration_lock:
+            if not self.meters_unsaved:
+                # A choice that was running meanwhile saved it, or EOS refused it.
+                return
+            self.save({})
+            self.meters_unsaved = False
+
+    def save(self, patch):
+        try:
+            saved = request(self.eos.url + '/v1/config/file', method='PUT')
+        except Exception as error:
+            raise BackendError('EOS configuration persistence was not confirmed', reason='setup_save_failed') from error
+        if not contains(saved, patch):
+            rejected('setup_save_failed')
+
     def refuse_external(self):
         """The setup writes the EOS configuration and starts planning: not for an EOS another tool plans."""
         if getattr(self.eos, 'external', False):
             rejected('eos_external_planning')
 
-    def preview(self, draft, hardware):
+    def preview(self, draft, hardware, meters=None):
         self.refuse_external()
         with self.eos._configuration_lock:
             current = self.configuration()
             api, schema = self.schema()
             patch = self.build(draft, current, hardware, optimization_layout(schema, api))
+            choices = self.meter_choices(draft)
+            patch.update(self.meters(current, meters, schema, api, choices))
+            # EOS gets an address or a token only while it reads meters with them.
+            access = self.new_access(draft, current) if patch['adapter']['provider'] else {}
+            if access:
+                patch['adapter'].setdefault('homeassistant', {}).update(access)
             checked_schema(patch, schema, api)
             for kind, profile_kind in (('batteries', 'battery'), ('electric_vehicles', 'battery'), ('inverters', 'inverter')):
                 rows = patch.get('devices', {}).get(kind, {})
@@ -689,7 +859,8 @@ class EOSSetup:
             collect(patch, current)
             token = secrets.token_urlsafe(32)
             self.pending = {'token': token, 'at': monotonic(), 'patch': patch,
-                            'basis': basis(current, patch), 'hardware': digest(hardware)}
+                            'basis': basis(current, patch), 'hardware': digest(hardware), 'meters': meters,
+                            'left': sorted(name for name, choice in choices.items() if choice == LEAVE)}
             return {'token': token, 'changes': changes, 'expires_seconds': TTL}
 
     def apply(self, token, hardware, before_write=lambda: None):
@@ -717,10 +888,9 @@ class EOSSetup:
             for resource, desired in patch.get('devices', {}).get('inverters', {}).items():
                 if number(returned.get('devices', {}).get('inverters', {}).get(resource, {}).get('effective_nominal_power_w')) != desired['profile_adjustment']['nominal_power_w']:
                     rejected('settings_unconfirmed', 'inverter_power_w')
-            try:
-                saved = request(self.eos.url + '/v1/config/file', method='PUT')
-            except Exception as error:
-                raise BackendError('EOS configuration persistence was not confirmed', reason='setup_save_failed') from error
-            if not contains(saved, patch):
-                rejected('setup_save_failed')
-            return {'ok': True, 'state': 'configured'}
+            self.save(patch)
+            self.meters_unsaved = False
+        own = pending.get('meters')
+        if own is not None and callable(own.applied):
+            own.applied(meter_states(returned, own), pending['left'])
+        return {'ok': True, 'state': 'configured'}

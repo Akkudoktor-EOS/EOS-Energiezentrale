@@ -25,7 +25,11 @@ unverändert verfügbar. Die synchronen Modbus-Abfragen laufen im HA-Executor.
    Für Netz und optional direkten Hausverbrauch den Eintrag als **Netzquelle**
    markieren. Allgemeine Quellsensoren dürfen leer bleiben; konfigurierte
    allgemeine Sensoren haben Vorrang.
-5. Zuerst lesend prüfen. **Enable ESS Mode 2 control** bleibt standardmäßig aus.
+5. Optional: Die Unit-ID des Netzzählers eintragen (Abschnitt **Erweitert**; am GX in der Liste der
+   Modbus-TCP-Dienste). Das Plugin liest dann einmal je Minute die gesamte bezogene und
+   eingespeiste Energie. Das GX selbst hat unter Unit-ID 100 keine Energiezähler. Eine falsche
+   Unit-ID stört die übrigen Messwerte nicht.
+6. Zuerst lesend prüfen. **Enable ESS Mode 2 control** bleibt standardmäßig aus.
 
 ### Firmware-Erkennung und Diagnose
 
@@ -259,6 +263,7 @@ gerade erhöhte Ladegrenze.
 | AC-PV Ausgang / Eingang | 808–810 / 811–813 | W je konfigurierter Phase |
 | Gesamter AC-Verbrauch | 817–819 | W je konfigurierter Phase, einschließlich Auto/Wärmepumpe |
 | Netzleistung | 820–822 | signed W je Phase, positiv Bezug |
+| Bezogene / eingespeiste Energie (optional) | 2634–2635 / 2636–2637 unter der **Unit-ID des Netzzählers** | 0,01 kWh, höchstes Wort zuerst |
 | Aktiver Eingang | 826 | 1 = Netz, vor Steuerbefehlen erforderlich |
 | Entladegrenze / DVCC-Ladestrom | 2704 / 2705 | W = signed Register × 10 / ganze A |
 | Flüchtiger Netzsollwert | 2716–2717 | signed 32-Bit W, höchstes Wort zuerst |
@@ -385,6 +390,8 @@ phases and only the installed DC/AC PV sources. System/ESS Unit-ID is fixed at 1
 No HA sensor entities or other Victron integration are required. Mark the device
 as the common grid source to expose grid/consumption. General sensors take priority.
 Do not count a GX installation or its PV sources twice.
+Optionally enter the unit ID of the grid meter (listed on the GX under the Modbus TCP services): the plugin
+then reads imported and exported energy (registers 2634/2636) once a minute.
 
 Read-only is the default. Control requires optimized ESS Mode 2, DVCC enabled,
 grid-connected operation, working grid measurements and Dynamic ESS disabled.

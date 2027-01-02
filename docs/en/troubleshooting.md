@@ -106,6 +106,89 @@ meter and the wallbox power. If no reports arrive, it pauses after 60 seconds by
 limit, missing required measurements, unplugging and a regular stop are handled immediately. This control
 logic does not depend on the 30-second display delay.
 
+## Energy on time slices (comparison run)
+
+Grid meter, inverter, battery, wallbox and heat pump report at different rates, so their latest values belong
+to different points in time. Besides the existing balance, the Energiezentrale also calculates the energy of
+each source on common time slices of one minute. This comparison run changes neither the cost report nor the
+display nor the control; its result is in the diagnostics of the integration under `energy_slices`. The energy
+meters the Energiezentrale sends to EOS also come from the time slices (see
+[Sending measurements to EOS](setup.md#sending-measurements-to-eos)).
+
+- **A time axis for each source.** PV, grid, charging and discharging of the battery, wallbox, heat pump and the
+  measured house consumption are integrated between their own reports. If two reports are at most 120 seconds
+  apart, a straight line applies between them; after a longer silence the earlier value applies until the new
+  report. Import and export are counted separately.
+- **Closed only when all have reported.** A time slice is closed as soon as every expected source has reported
+  beyond its end, at the latest 3 minutes afterwards.
+- **One balance per time slice.** Consumption = PV + import − export + discharging − charging; the house is what
+  remains after wallbox and heat pump. If a source is missing, the time slice stays incomplete; a missing value
+  never becomes zero.
+- **Gaps.** A gap is bridged with a straight line and counted as estimated: up to 10 minutes after a restart; if
+  a single source fails during operation, as far as the time slices are not closed yet (about 3 minutes).
+  Anything missing for longer stays open.
+- **Restart.** The open time slices are in `energy_slices.json` in the data folder of the integration. The file
+  is written every 15 seconds and on shutdown; after a restart the minute already begun continues. A damaged
+  file is not continued but set aside as `energy_slices.rejected.json` and named in the log.
+
+**Energy counters (optional).** Counters make more accurate evaluations possible, because a counter also covers
+the energy between two power values. For now the comparison run uses them, and so do the energy meters for EOS,
+which become more accurate with them; the cost report and the display still calculate as before. Each counter is entered where the matching power is. It only ever rises
+(Wh, kWh or MWh):
+
+| Counter | Where |
+|---|---|
+| Battery: charged and discharged energy | at the battery under **Reconfigure**, page of the measurements |
+| PV energy of a device | at the PV inverter on the page of the measurements; at the battery there in the section of the battery inverter |
+| Charged energy of the wallbox | at the vehicle on the page of the wallbox, next to the charging power |
+| PV energy, grid import, grid export, heat pump of the house | **Configure → House measurements**, next to the respective power |
+| House consumption without car and heat pump (only for EOS, not in the comparison run) | **Configure → House measurements** |
+
+Every counter is optional; without counters the energy follows from the power values alone. Every battery, PV
+inverter and wallbox has its own. With several devices their sum applies, but only if each has a counter and is
+reporting. PV counters of the devices only count if the PV power also comes from the devices and not from the
+house measurements. A counter of the house takes precedence over that of a device; for grid import and grid
+export there is only one each.
+
+Some device plugins read counters themselves, then the field stays empty. The table shows what they read; a value
+a device does not provide is left out and nothing else changes.
+
+| Plugin | Grid import, grid export | PV energy | Battery charged, discharged | Car |
+| --- | --- | --- | --- | --- |
+| Fronius over Modbus TCP | yes | yes | yes | – |
+| Huawei over Modbus TCP | yes | yes, from the PV inputs | yes | – |
+| Deye over Modbus TCP | yes | yes | yes | – |
+| SMA over Modbus TCP | yes, with an SMA energy meter | PV-only inverters (AC yield) | yes | – |
+| Victron GX over Modbus TCP | yes, if the unit ID of the grid meter is entered | – | – | – |
+| NRGkick local, go-e local | – | – | – | total charged energy |
+| OCPP | – | – | – | if the wallbox reports `Energy.Active.Import.Register` |
+
+The yield counter of an SMA hybrid inverter also contains energy from the battery, so it is not used as a PV
+counter. If the OCPP counter of a wallbox starts again with every charging session, it is not used. Fronius and
+NRGkick have been checked on real devices so far; the others follow the register lists and API descriptions of the
+manufacturers and public implementations.
+
+A sensor you enter takes precedence,
+even while it fails. If the source of a counter changes, the comparison starts again. Sensors that Home Assistant
+calculates from a power (integral helper) are not real counters: they do not check the power value and therefore
+add nothing.
+
+- Between two changes of a counter at least 5 minutes apart, the energy of the time slices is brought to the
+  counter. The power value provides the distribution over time, the counter the total.
+- If the counter kept counting during a gap, this energy is spread evenly over the gap: up to 6 hours across a
+  restart, about 5 minutes if a source fails during operation. The time slices do not wait longer for a counter
+  that does not answer; the energy of a longer gap is then missing in the time slices.
+- A closed time slice waits up to 10 minutes for a counter that is changing; it does not wait for one that
+  stands still.
+- If a counter does not fit the power value (less than half or more than double), it corrects nothing; the
+  diagnostics name `counter_mismatch`, after a reset counter `counter_reset`. The same sensor cannot stand for
+  two energies.
+
+For each full hour of the last 24 hours, the diagnostics give the number of time slices, of complete and of
+estimated ones, the share of energy that did not fit the balance (`fitted_share`), the share and the correction
+by counters, and, compared with the existing balance, the ratio of total consumption, house, car and heat pump
+and their shares "without a known source" and "estimated". Amounts of energy are not included.
+
 ## EOS temporarily unavailable
 
 If fetching the plan fails or the plan is incomplete for a vehicle, EOS-dependent charging continues with

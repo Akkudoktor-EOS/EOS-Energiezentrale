@@ -99,12 +99,15 @@ class Measurement:
 @dataclass(frozen=True)
 class InverterReading:
     measurements: Mapping[str, Measurement] = field(default_factory=dict)
+    #: Optional cumulative energy (kWh) per name in ``counter_keys``, see ``sdk/energy_counters.py``.
+    counters: Mapping[str, Measurement] = field(default_factory=dict)
 
 
 class InverterDriver(ABC):
     """Read-only generation device, with the same measurement safety boundary."""
     provides_site_consumption: ClassVar[bool] = False
     measurement_keys: ClassVar[tuple[str, ...]] = ("solar", "inverter_ac")
+    counter_keys: ClassVar[tuple[str, ...]] = ()
     info: ClassVar[PluginInfo]
     configuration: ClassVar[tuple[PluginField, ...]]
     ids: Mapping[str, str]
@@ -113,13 +116,15 @@ class InverterDriver(ABC):
         """Close connections of the plugin once control has ended; by default there are none."""
 
     def read(self, states: dict, now: datetime) -> InverterReading:
+        from .energy_counters import checked_counters
         from .measurements import checked_measurements
         from .diagnostics import checked_plugin_read
         def collect():
             value = self._read(states, now)
             if not isinstance(value, InverterReading):
                 raise PluginContractError("Inverter plugin must return InverterReading")
-            return replace(value, measurements=checked_measurements(value.measurements, self.measurement_keys, now)), value
+            return replace(value, measurements=checked_measurements(value.measurements, self.measurement_keys, now),
+                           counters=checked_counters(value.counters, self.counter_keys, now)), value
         return checked_plugin_read(self, now, collect)
 
     def has_storage(self) -> bool:
@@ -149,6 +154,8 @@ class BatteryReading:
     power_supply: PowerSupplyReading | None = None
     #: 'measured', 'held' (last value kept, see BatteryDriver.read) or 'none'; set by the driver.
     soc_source: str | None = None
+    #: Optional cumulative energy (kWh) per name in ``counter_keys``, see ``sdk/energy_counters.py``.
+    counters: Mapping[str, Measurement] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -164,6 +171,8 @@ class WallboxReading:
     measurements: Mapping[str, Measurement] = field(default_factory=dict)
     max_phases: int | None = None
     nominal_voltage: float | None = None
+    #: Optional cumulative energy (kWh) per name in ``counter_keys``, see ``sdk/energy_counters.py``.
+    counters: Mapping[str, Measurement] = field(default_factory=dict)
     # The device cannot draw power now (its supply is confirmed off), even if ``watts`` is
     # missing. Only for consumption and display: control still sees a missing reading.
     switched_off: bool = False
@@ -207,6 +216,7 @@ class BatteryDriver(ABC):
     #: Seconds a SoC entity that reports only on change stays valid (0: off); set by control.
     soc_hold_s: float = SOC_HOLD_S
     measurement_keys: ClassVar[tuple[str, ...]] = ("battery_soc", "battery_charge", "battery_discharge")
+    counter_keys: ClassVar[tuple[str, ...]] = ()
     info: ClassVar[PluginInfo]
     configuration: ClassVar[tuple[PluginField, ...]]
     features: BatteryFeatures
@@ -263,6 +273,7 @@ class BatteryDriver(ABC):
 
     def read(self, states: dict, now: datetime) -> BatteryReading:
         from .sanitiser import battery_reading
+        from .energy_counters import checked_counters
         from .measurements import checked_measurements
         from .diagnostics import checked_plugin_read
         from .issues import DEVICE_READ_GRACE_S
@@ -278,7 +289,8 @@ class BatteryDriver(ABC):
                 hold = min(max(limit, self.soc_max_age + DEVICE_READ_GRACE_S), SOC_HOLD_MAX_S)
             result = battery_reading(raw,now,soc_max_age=self.soc_max_age,soc_hold_s=hold)
             result = replace(result, soc_source='none' if result.soc is None else 'held' if held else 'measured')
-            return replace(result, measurements=checked_measurements(result.measurements, self.measurement_keys, now)), raw
+            return replace(result, measurements=checked_measurements(result.measurements, self.measurement_keys, now),
+                           counters=checked_counters(result.counters, self.counter_keys, now)), raw
         return checked_plugin_read(self, now, collect)
 
     def apply(self, command: BatteryCommand, states: dict) -> None:
@@ -316,6 +328,7 @@ class WallboxDriver(ABC):
     shadow_capable: ClassVar[bool] = False
     device_key: ClassVar[str | None] = None
     measurement_keys: ClassVar[tuple[str, ...]] = ("car",)
+    counter_keys: ClassVar[tuple[str, ...]] = ()
     info: ClassVar[PluginInfo]
     configuration: ClassVar[tuple[PluginField, ...]]
     features: WallboxFeatures
@@ -338,12 +351,14 @@ class WallboxDriver(ABC):
 
     def read(self, states: dict, now: datetime) -> WallboxReading:
         from .sanitiser import wallbox_reading
+        from .energy_counters import checked_counters
         from .measurements import checked_measurements
         from .diagnostics import checked_plugin_read
         def collect():
             raw = self._read(states,now)
             result = wallbox_reading(raw,now)
-            return replace(result, measurements=checked_measurements(result.measurements, self.measurement_keys, now)), raw
+            return replace(result, measurements=checked_measurements(result.measurements, self.measurement_keys, now),
+                           counters=checked_counters(result.counters, self.counter_keys, now)), raw
         return checked_plugin_read(self, now, collect)
 
     #: (monotonic time, shadow mode) of a successful stop with no other command since.

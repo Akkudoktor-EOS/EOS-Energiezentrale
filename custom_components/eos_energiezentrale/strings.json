@@ -107,6 +107,19 @@
           "apply_suggestion": "Nothing is changed unless you tick this box. The setting stays under Configure → House measurements."
         }
       },
+      "meters": {
+        "title": "Energy meters in EOS",
+        "description": "EOS already gets these energies from another source, for example an automation, Node-RED or its own access to Home Assistant:\n\n{meters}\n\nEOS adds up all meters of an energy. Two meters for the same house double the value, and the forecasts learn wrongly. If the other meter counts a second system the Energiezentrale does not know, both are right.\n\nIf you choose the Energiezentrale, it removes the other meters from EOS. You can then delete an automation that sends them.",
+        "data": {
+          "solar": "PV production",
+          "grid_import": "Grid import",
+          "grid_export": "Grid export",
+          "load": "House consumption"
+        },
+        "data_description": {
+          "load": "The house consumption must not contain the car or a heat pump EOS plans, or EOS counts them twice. The Energiezentrale subtracts them."
+        }
+      },
       "summary": {
         "title": "Summary",
         "description": "This is written to EOS:\n\n{summary}\n\n**Submit** writes the settings to EOS and lets EOS plan once. This takes up to three minutes. Nothing is switched."
@@ -439,6 +452,9 @@
           "current_step_a": "Smallest current change that is written (A)",
           "current_step_percent": "Smallest current change that is written (% of the value)",
           "voltage_max_age_s": "Seconds a battery voltage counts as current",
+          "counter_battery_charge": "Counter: energy charged (kWh, optional)",
+          "counter_battery_discharge": "Counter: energy discharged (kWh, optional)",
+          "counter_solar": "Counter: PV energy produced (kWh, optional)",
           "inverter_dc": "DC power of the inverter (optional)",
           "grid_power_sign": "Sign of the grid power",
           "storage_control_mode": "Storage control mode",
@@ -455,7 +471,7 @@
           "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter.",
           "grid_meter_enabled": "On if the grid meter is connected to the device and no grid sensor of your own is set.",
           "grid_meter_invert": "Only turn on if import and export are shown the wrong way round.",
-          "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter.",
+          "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter. Victron: unit ID of the grid meter in the GX (Settings → Modbus TCP → Services); empty = its energy counters are not read.",
           "grid_meter_host": "Leave empty if the meter is read through the inverter.",
           "grid_meter_port": "0 = the same port as the inverter.",
           "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
@@ -518,6 +534,9 @@
           "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
           "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
           "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement.",
+          "counter_battery_charge": "The total counter of this device, which only ever rises (Wh, kWh or MWh). The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. With several batteries each one needs its own. Leave empty if you have none or the device provides it itself.",
+          "counter_battery_discharge": "The total counter of this device, which only ever rises (Wh, kWh or MWh). The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. With several batteries each one needs its own. Leave empty if you have none or the device provides it itself.",
+          "counter_solar": "The total counter of this device, which only ever rises (Wh, kWh or MWh). The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. With several PV devices each one needs its own; it only counts if the PV power comes from the devices and not from the house measurements. Leave empty if you have none or the device provides it itself.",
           "inverter_dc": "SolarEdge: the sensor \"DC power\" of the inverter (W or kW). EOS adds the power that charges the battery and gets the PV power.",
           "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
           "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
@@ -644,7 +663,7 @@
               "grid_meter_host": "Leave empty if the meter is read through the inverter.",
               "grid_meter_invert": "Only turn on if import and export are shown the wrong way round.",
               "grid_meter_port": "0 = the same port as the inverter.",
-              "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter.",
+              "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter. Victron: unit ID of the grid meter in the GX (Settings → Modbus TCP → Services); empty = its energy counters are not read.",
               "grid_setpoint": "Control from Home Assistant (a number) for the ESS grid setpoint (W); needed for control only.",
               "host": "Four numbers with dots (like 192.168.x.x) or the name in the network, without http://. You find it in your router among the connected devices. Modbus devices need \"Modbus TCP\" switched on at the device; your installer or the app of the maker does that.",
               "house_total": "All consumers together, including car and heat pump (W or kW).",
@@ -705,13 +724,19 @@
               "solar": "PV power",
               "inverter_ac": "Current power of the inverter (optional)",
               "grid": "Grid power",
-              "grid_source": "Measures the grid connection"
+              "grid_source": "Measures the grid connection",
+              "counter_solar": "Counter: PV energy produced (kWh, optional)",
+              "counter_grid_import": "Counter: grid import (kWh, optional)",
+              "counter_grid_export": "Counter: grid export (kWh, optional)"
             },
             "data_description": {
               "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
               "inverter_ac": "A reading from Home Assistant that changes all the time (W or kW, positive when supplying) – not the rated power on the type plate. If you have none, leave the field empty.",
               "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
-              "grid_source": "Only turn on if this device reads the meter at the house connection."
+              "grid_source": "Only turn on if this device reads the meter at the house connection.",
+              "counter_solar": "The total counter of this device, which only ever rises (Wh, kWh or MWh). The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. With several PV devices each one needs its own; it only counts if the PV power comes from the devices and not from the house measurements. Leave empty if you have none or the device provides it itself.",
+              "counter_grid_import": "The total counter at the house connection, which only ever rises (Wh, kWh or MWh). Enter it in one place only. The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. Leave empty if you have none or the device provides it itself.",
+              "counter_grid_export": "The total counter at the house connection, which only ever rises (Wh, kWh or MWh). Enter it in one place only. The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. Leave empty if you have none or the device provides it itself."
             }
           }
         }
@@ -842,7 +867,7 @@
           "grid_meter_host": "Leave empty if the meter is read through the inverter.",
           "grid_meter_invert": "Only turn on if import and export are shown the wrong way round.",
           "grid_meter_port": "0 = the same port as the inverter.",
-          "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter.",
+          "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter. Victron: unit ID of the grid meter in the GX (Settings → Modbus TCP → Services); empty = its energy counters are not read.",
           "grid_setpoint": "Control from Home Assistant (a number) for the ESS grid setpoint (W); needed for control only.",
           "host": "Four numbers with dots (like 192.168.x.x) or the name in the network, without http://. You find it in your router among the connected devices. Modbus devices need \"Modbus TCP\" switched on at the device; your installer or the app of the maker does that.",
           "house_total": "All consumers together, including car and heat pump (W or kW).",
@@ -1009,7 +1034,7 @@
               "grid_meter_host": "Leave empty if the meter is read through the inverter.",
               "grid_meter_invert": "Only turn on if import and export are shown the wrong way round.",
               "grid_meter_port": "0 = the same port as the inverter.",
-              "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter.",
+              "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter. Victron: unit ID of the grid meter in the GX (Settings → Modbus TCP → Services); empty = its energy counters are not read.",
               "grid_setpoint": "Control from Home Assistant (a number) for the ESS grid setpoint (W); needed for control only.",
               "host": "Four numbers with dots (like 192.168.x.x) or the name in the network, without http://. You find it in your router among the connected devices. Modbus devices need \"Modbus TCP\" switched on at the device; your installer or the app of the maker does that.",
               "house_total": "All consumers together, including car and heat pump (W or kW).",
@@ -1174,7 +1199,7 @@
           "grid_meter_host": "Leave empty if the meter is read through the inverter.",
           "grid_meter_invert": "Only turn on if import and export are shown the wrong way round.",
           "grid_meter_port": "0 = the same port as the inverter.",
-          "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter.",
+          "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter. Victron: unit ID of the grid meter in the GX (Settings → Modbus TCP → Services); empty = its energy counters are not read.",
           "grid_setpoint": "Control from Home Assistant (a number) for the ESS grid setpoint (W); needed for control only.",
           "host": "Four numbers with dots (like 192.168.x.x) or the name in the network, without http://. You find it in your router among the connected devices. Modbus devices need \"Modbus TCP\" switched on at the device; your installer or the app of the maker does that.",
           "house_total": "All consumers together, including car and heat pump (W or kW).",
@@ -1341,7 +1366,7 @@
               "grid_meter_host": "Leave empty if the meter is read through the inverter.",
               "grid_meter_invert": "Only turn on if import and export are shown the wrong way round.",
               "grid_meter_port": "0 = the same port as the inverter.",
-              "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter.",
+              "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter. Victron: unit ID of the grid meter in the GX (Settings → Modbus TCP → Services); empty = its energy counters are not read.",
               "grid_setpoint": "Control from Home Assistant (a number) for the ESS grid setpoint (W); needed for control only.",
               "host": "Four numbers with dots (like 192.168.x.x) or the name in the network, without http://. You find it in your router among the connected devices. Modbus devices need \"Modbus TCP\" switched on at the device; your installer or the app of the maker does that.",
               "house_total": "All consumers together, including car and heat pump (W or kW).",
@@ -1506,7 +1531,7 @@
           "grid_meter_host": "Leave empty if the meter is read through the inverter.",
           "grid_meter_invert": "Only turn on if import and export are shown the wrong way round.",
           "grid_meter_port": "0 = the same port as the inverter.",
-          "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter.",
+          "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter. Victron: unit ID of the grid meter in the GX (Settings → Modbus TCP → Services); empty = its energy counters are not read.",
           "grid_setpoint": "Control from Home Assistant (a number) for the ESS grid setpoint (W); needed for control only.",
           "host": "Four numbers with dots (like 192.168.x.x) or the name in the network, without http://. You find it in your router among the connected devices. Modbus devices need \"Modbus TCP\" switched on at the device; your installer or the app of the maker does that.",
           "house_total": "All consumers together, including car and heat pump (W or kW).",
@@ -1673,7 +1698,7 @@
               "grid_meter_host": "Leave empty if the meter is read through the inverter.",
               "grid_meter_invert": "Only turn on if import and export are shown the wrong way round.",
               "grid_meter_port": "0 = the same port as the inverter.",
-              "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter.",
+              "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter. Victron: unit ID of the grid meter in the GX (Settings → Modbus TCP → Services); empty = its energy counters are not read.",
               "grid_setpoint": "Control from Home Assistant (a number) for the ESS grid setpoint (W); needed for control only.",
               "host": "Four numbers with dots (like 192.168.x.x) or the name in the network, without http://. You find it in your router among the connected devices. Modbus devices need \"Modbus TCP\" switched on at the device; your installer or the app of the maker does that.",
               "house_total": "All consumers together, including car and heat pump (W or kW).",
@@ -1838,7 +1863,7 @@
           "grid_meter_host": "Leave empty if the meter is read through the inverter.",
           "grid_meter_invert": "Only turn on if import and export are shown the wrong way round.",
           "grid_meter_port": "0 = the same port as the inverter.",
-          "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter.",
+          "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter. Victron: unit ID of the grid meter in the GX (Settings → Modbus TCP → Services); empty = its energy counters are not read.",
           "grid_setpoint": "Control from Home Assistant (a number) for the ESS grid setpoint (W); needed for control only.",
           "host": "Four numbers with dots (like 192.168.x.x) or the name in the network, without http://. You find it in your router among the connected devices. Modbus devices need \"Modbus TCP\" switched on at the device; your installer or the app of the maker does that.",
           "house_total": "All consumers together, including car and heat pump (W or kW).",
@@ -2005,7 +2030,7 @@
               "grid_meter_host": "Leave empty if the meter is read through the inverter.",
               "grid_meter_invert": "Only turn on if import and export are shown the wrong way round.",
               "grid_meter_port": "0 = the same port as the inverter.",
-              "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter.",
+              "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter. Victron: unit ID of the grid meter in the GX (Settings → Modbus TCP → Services); empty = its energy counters are not read.",
               "grid_setpoint": "Control from Home Assistant (a number) for the ESS grid setpoint (W); needed for control only.",
               "host": "Four numbers with dots (like 192.168.x.x) or the name in the network, without http://. You find it in your router among the connected devices. Modbus devices need \"Modbus TCP\" switched on at the device; your installer or the app of the maker does that.",
               "house_total": "All consumers together, including car and heat pump (W or kW).",
@@ -2170,7 +2195,7 @@
           "grid_meter_host": "Leave empty if the meter is read through the inverter.",
           "grid_meter_invert": "Only turn on if import and export are shown the wrong way round.",
           "grid_meter_port": "0 = the same port as the inverter.",
-          "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter.",
+          "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter. Victron: unit ID of the grid meter in the GX (Settings → Modbus TCP → Services); empty = its energy counters are not read.",
           "grid_setpoint": "Control from Home Assistant (a number) for the ESS grid setpoint (W); needed for control only.",
           "host": "Four numbers with dots (like 192.168.x.x) or the name in the network, without http://. You find it in your router among the connected devices. Modbus devices need \"Modbus TCP\" switched on at the device; your installer or the app of the maker does that.",
           "house_total": "All consumers together, including car and heat pump (W or kW).",
@@ -2337,7 +2362,7 @@
               "grid_meter_host": "Leave empty if the meter is read through the inverter.",
               "grid_meter_invert": "Only turn on if import and export are shown the wrong way round.",
               "grid_meter_port": "0 = the same port as the inverter.",
-              "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter.",
+              "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter. Victron: unit ID of the grid meter in the GX (Settings → Modbus TCP → Services); empty = its energy counters are not read.",
               "grid_setpoint": "Control from Home Assistant (a number) for the ESS grid setpoint (W); needed for control only.",
               "host": "Four numbers with dots (like 192.168.x.x) or the name in the network, without http://. You find it in your router among the connected devices. Modbus devices need \"Modbus TCP\" switched on at the device; your installer or the app of the maker does that.",
               "house_total": "All consumers together, including car and heat pump (W or kW).",
@@ -2551,7 +2576,7 @@
           "grid_meter_host": "Leave empty if the meter is read through the inverter.",
           "grid_meter_invert": "Only turn on if import and export are shown the wrong way round.",
           "grid_meter_port": "0 = the same port as the inverter.",
-          "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter.",
+          "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter. Victron: unit ID of the grid meter in the GX (Settings → Modbus TCP → Services); empty = its energy counters are not read.",
           "grid_setpoint": "Control from Home Assistant (a number) for the ESS grid setpoint (W); needed for control only.",
           "host": "Four numbers with dots (like 192.168.x.x) or the name in the network, without http://. You find it in your router among the connected devices. Modbus devices need \"Modbus TCP\" switched on at the device; your installer or the app of the maker does that.",
           "house_total": "All consumers together, including car and heat pump (W or kW).",
@@ -2717,7 +2742,7 @@
               "grid_meter_host": "Leave empty if the meter is read through the inverter.",
               "grid_meter_invert": "Only turn on if import and export are shown the wrong way round.",
               "grid_meter_port": "0 = the same port as the inverter.",
-              "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter.",
+              "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter. Victron: unit ID of the grid meter in the GX (Settings → Modbus TCP → Services); empty = its energy counters are not read.",
               "grid_setpoint": "Control from Home Assistant (a number) for the ESS grid setpoint (W); needed for control only.",
               "host": "Four numbers with dots (like 192.168.x.x) or the name in the network, without http://. You find it in your router among the connected devices. Modbus devices need \"Modbus TCP\" switched on at the device; your installer or the app of the maker does that.",
               "house_total": "All consumers together, including car and heat pump (W or kW).",
@@ -2840,6 +2865,7 @@
           "tls_cert": "TLS certificate (optional)",
           "tls_key": "TLS key (optional)",
           "switch": "Socket switch",
+          "energy_entity": "Counter: energy charged by the wallbox (kWh, optional)",
           "shared_wallbox": "How to continue"
         },
         "data_description": {
@@ -2871,6 +2897,7 @@
           "tls_key": "Path to the file with the private key.",
           "switch": "Switch that turns the socket on and off.",
           "max_current_a": "11 kW = 16, 22 kW = 32. If you do not know: 16.",
+          "energy_entity": "The total counter of this wallbox, which only ever rises (Wh, kWh or MWh), not that of a single charging session. The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. With several wallboxes each one needs its own. Leave empty if you have none or the device provides it itself.",
           "shared_wallbox": "Another car needs no wallbox of its own: the panel or its plug sensor assigns it to the wallbox it is at."
         },
         "sections": {
@@ -3114,6 +3141,7 @@
       "invalid_config": "This does not fit yet. Please check the values.",
       "victron_host": "GX hostname / IP: enter a valid hostname or IP address, without http://, path or port.",
       "victron_port": "GX Modbus TCP port: enter an integer from 1 to 65535 (default: 502).",
+      "victron_grid_meter_unit_id": "Unit ID of the grid meter in the GX: enter an integer from 1 to 247 or leave it empty; empty = its energy counters are not read.",
       "victron_phases": "System phases: select 1 or 3.",
       "victron_max_charge_current": "Allowed charge current: enter a whole number from 1 to 32766 A DC.",
       "victron_max_discharge_power": "Allowed inverter power: enter 10 to 327660 W in steps of 10 W.",
@@ -3206,6 +3234,7 @@
       "st_needed": "Please enter the standard tariff (ST). It is in the price sheet of your grid operator.",
       "state_values_needed": "With an operating state both lists of states are needed; without one both stay empty.",
       "program_required": "Please choose a program.",
+      "counter_twice": "The same counter is already entered for another energy or another device. Each counter may be used only once.",
       "address_in_use": "This device is already set up. If there really are two devices at this address, submit the page again and give them different ports or Modbus addresses later.",
       "address_duplicate": "Another device is already set up with this address, port and Modbus address. Change one of them.",
       "device_configured": "The device found is already set up. You find it on the integration page. To add another one, enter its address.",
@@ -3260,10 +3289,20 @@
           "co2_entity": "Grid CO2 intensity (optional, e.g. Electricity Maps; empty = fixed factor)",
           "backup_mode_entity": "Backup-mode status (optional; empty = automatic)",
           "backup_active_state": "State for backup power",
-          "backup_inactive_state": "State for grid operation"
+          "backup_inactive_state": "State for grid operation",
+          "pv_energy_entity": "Counter: PV energy produced (kWh, optional)",
+          "grid_import_energy_entity": "Counter: grid import (kWh, optional)",
+          "grid_export_energy_entity": "Counter: grid export (kWh, optional)",
+          "heat_energy_entity": "Counter: heat pump consumption (kWh, optional)",
+          "load_energy_entity": "Counter: house consumption without car and heat pump (kWh, optional)"
         },
         "data_description": {
-          "grid_power_sign": "Default: import is positive, export negative. If your meter counts the other way round, choose \"Export positive\": the Energiezentrale then turns the value itself, and display, control and accounting stay as they are."
+          "grid_power_sign": "Default: import is positive, export negative. If your meter counts the other way round, choose \"Export positive\": the Energiezentrale then turns the value itself, and display, control and accounting stay as they are.",
+          "pv_energy_entity": "The total counter that belongs to this power and only ever rises (Wh, kWh or MWh), for example from the energy dashboard. The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. Leave empty if you have none or the device provides it itself.",
+          "grid_import_energy_entity": "The total counter at the house connection, which only ever rises (Wh, kWh or MWh). Enter it in one place only. The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. Leave empty if you have none or the device provides it itself.",
+          "grid_export_energy_entity": "The total counter at the house connection, which only ever rises (Wh, kWh or MWh). Enter it in one place only. The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. Leave empty if you have none or the device provides it itself.",
+          "heat_energy_entity": "The total counter that belongs to this power and only ever rises (Wh, kWh or MWh), for example from the energy dashboard. The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. Leave empty if you have none or the device provides it itself.",
+          "load_energy_entity": "Only for EOS: a total counter (Wh, kWh or MWh) that leaves out the car and the heat pump, because EOS plans them separately. If EOS does not plan the heat pump, it belongs to the counter. The Energiezentrale sends it to EOS as the house consumption. Leave empty if you have no such counter: it then sends the value it computes."
         }
       },
       "grid_limits": {
@@ -3407,6 +3446,19 @@
         },
         "data_description": {
           "apply_suggestion": "Nothing is changed unless you tick this box. The setting stays under Configure → House measurements."
+        }
+      },
+      "meters": {
+        "title": "Energy meters in EOS",
+        "description": "EOS already gets these energies from another source, for example an automation, Node-RED or its own access to Home Assistant:\n\n{meters}\n\nEOS adds up all meters of an energy. Two meters for the same house double the value, and the forecasts learn wrongly. If the other meter counts a second system the Energiezentrale does not know, both are right.\n\nIf you choose the Energiezentrale, it removes the other meters from EOS. You can then delete an automation that sends them.",
+        "data": {
+          "solar": "PV production",
+          "grid_import": "Grid import",
+          "grid_export": "Grid export",
+          "load": "House consumption"
+        },
+        "data_description": {
+          "load": "The house consumption must not contain the car or a heat pump EOS plans, or EOS counts them twice. The Energiezentrale subtracts them."
         }
       },
       "summary": {
@@ -3607,6 +3659,7 @@
       "invalid_config": "Check URLs, limits and driver parameters",
       "victron_host": "GX hostname / IP: enter a valid hostname or IP address, without http://, path or port.",
       "victron_port": "GX Modbus TCP port: enter an integer from 1 to 65535 (default: 502).",
+      "victron_grid_meter_unit_id": "Unit ID of the grid meter in the GX: enter an integer from 1 to 247 or leave it empty; empty = its energy counters are not read.",
       "victron_phases": "System phases: select 1 or 3.",
       "victron_max_charge_current": "Allowed charge current: enter a whole number from 1 to 32766 A DC.",
       "victron_max_discharge_power": "Allowed inverter power: enter 10 to 327660 W in steps of 10 W.",
@@ -3666,7 +3719,8 @@
       "fee_needed": "Please enter the surcharge. It is in the contract or price sheet of your supplier.",
       "feedin_price_needed": "Please enter the payment per kWh, e.g. 8.03. If you get nothing, choose \"No payment\".",
       "pick_choice": "Please pick an entry from the list.",
-      "st_needed": "Please enter the standard tariff (ST). It is in the price sheet of your grid operator."
+      "st_needed": "Please enter the standard tariff (ST). It is in the price sheet of your grid operator.",
+      "counter_twice": "The same counter is already entered for another energy or another device. Each counter may be used only once."
     },
     "abort": {
       "not_loaded": "The integration is not running right now.",
@@ -4117,6 +4171,51 @@
       },
       "own_tile_battery_cost_year": {
         "name": "Discharge cost this year"
+      },
+      "counter_solar_device": {
+        "name": "{device}: PV energy (counter)"
+      },
+      "counter_solar": {
+        "name": "PV energy (counter)"
+      },
+      "computed_solar": {
+        "name": "PV energy (computed){number}"
+      },
+      "computed_grid_import": {
+        "name": "Grid import (computed){number}"
+      },
+      "computed_grid_export": {
+        "name": "Grid export (computed){number}"
+      },
+      "computed_load": {
+        "name": "Consumption without car (computed){number}"
+      },
+      "computed_house": {
+        "name": "House consumption without car and heat pump (computed){number}"
+      },
+      "counter_grid_import": {
+        "name": "Grid import (counter){number}"
+      },
+      "counter_grid_export": {
+        "name": "Grid export (counter){number}"
+      },
+      "counter_battery_charge": {
+        "name": "Battery energy charged (counter)"
+      },
+      "counter_battery_discharge": {
+        "name": "Battery energy discharged (counter)"
+      },
+      "counter_heat": {
+        "name": "Heat pump energy (counter)"
+      },
+      "counter_car": {
+        "name": "Energy charged (counter)"
+      },
+      "own_counter_battery_charge": {
+        "name": "Energy charged (counter)"
+      },
+      "own_counter_battery_discharge": {
+        "name": "Energy discharged (counter)"
       }
     },
     "switch": {
@@ -4447,7 +4546,8 @@
         "line_grid_sign": "Grid sensor: it counts export as positive; the Energiezentrale turns the sign.",
         "line_house_none": "Measurements of the home: none; EOS works with the yearly consumption. You can enter them later under \"Configure\".",
         "pv_inverter": "{pv}, inverter {kw} kW",
-        "location_ha": "as set in Home Assistant"
+        "location_ha": "as set in Home Assistant",
+        "line_meters": "Energy meters only the Energiezentrale sends from now on: {names}"
       }
     },
     "measurement_check": {
@@ -4608,6 +4708,28 @@
         "no_wallbox": "Save this car without a wallbox of its own",
         "skip": "It is the same car: do not add it again"
       }
+    },
+    "meter_source": {
+      "options": {
+        "send": "The Energiezentrale sends the value",
+        "keep": "Only the other meters",
+        "leave": "Leave as it is"
+      }
+    },
+    "meter_names": {
+      "options": {
+        "solar": "PV production",
+        "grid_import": "Grid import",
+        "grid_export": "Grid export",
+        "load": "House consumption",
+        "parallel": "(twice: the Energiezentrale sends it too)"
+      }
+    }
+  },
+  "issues": {
+    "eos_meters": {
+      "title": "EOS gets energy values twice or no longer",
+      "description": "For at least one energy EOS lists another meter next to the one of the Energiezentrale, or EOS waits for a former meter of the Energiezentrale. EOS adds up all meters and then learns wrong forecasts. Open **Settings** in the Energiezentrale and decide under **Energy meters in EOS** who sends the value, or leave it as it is if both meters are right. This notice then disappears."
     }
   },
   "exceptions": {
@@ -4764,6 +4886,9 @@
             "current_step_a": "Smallest current change that is written (A)",
             "current_step_percent": "Smallest current change that is written (% of the value)",
             "voltage_max_age_s": "Seconds a battery voltage counts as current",
+            "counter_battery_charge": "Counter: energy charged (kWh, optional)",
+            "counter_battery_discharge": "Counter: energy discharged (kWh, optional)",
+            "counter_solar": "Counter: PV energy produced (kWh, optional)",
             "inverter_dc": "DC power of the inverter (optional)",
             "grid_power_sign": "Sign of the grid power",
             "storage_control_mode": "Storage control mode",
@@ -4780,7 +4905,7 @@
             "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter.",
             "grid_meter_enabled": "On if the grid meter is connected to the device and no grid sensor of your own is set.",
             "grid_meter_invert": "Only turn on if import and export are shown the wrong way round.",
-            "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter.",
+            "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter. Victron: unit ID of the grid meter in the GX (Settings → Modbus TCP → Services); empty = its energy counters are not read.",
             "grid_meter_host": "Leave empty if the meter is read through the inverter.",
             "grid_meter_port": "0 = the same port as the inverter.",
             "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
@@ -4843,6 +4968,9 @@
             "current_step_a": "The inverter keeps every written setting in flash memory, which wears out. A charge, discharge or grid charge current is therefore written only if it differs from the reported one by this many amperes or by the percentage below, whichever is larger. 0 A, the maximum and a current that discharging for the house needs are always written at once.",
             "current_step_percent": "Share of the wanted current that a change must reach to be written, for example 5 % of 60 A is 3 A. This keeps a drifting battery voltage from rewriting the currents every cycle. 0 writes every change of one ampere.",
             "voltage_max_age_s": "How old the reading of the battery voltage may be and still be used to turn a power into a current. A sensor that reports only when its value changes is silent for a long time. Then, or when it is unavailable, EOS goes on with the last voltage it measured, so that the currents do not jump. The nominal voltage is used only until a first measurement.",
+            "counter_battery_charge": "The total counter of this device, which only ever rises (Wh, kWh or MWh). The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. With several batteries each one needs its own. Leave empty if you have none or the device provides it itself.",
+            "counter_battery_discharge": "The total counter of this device, which only ever rises (Wh, kWh or MWh). The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. With several batteries each one needs its own. Leave empty if you have none or the device provides it itself.",
+            "counter_solar": "The total counter of this device, which only ever rises (Wh, kWh or MWh). The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. With several PV devices each one needs its own; it only counts if the PV power comes from the devices and not from the house measurements. Leave empty if you have none or the device provides it itself.",
             "inverter_dc": "SolarEdge: the sensor \"DC power\" of the inverter (W or kW). EOS adds the power that charges the battery and gets the PV power.",
             "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
             "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
@@ -4969,7 +5097,7 @@
                 "grid_meter_host": "Leave empty if the meter is read through the inverter.",
                 "grid_meter_invert": "Only turn on if import and export are shown the wrong way round.",
                 "grid_meter_port": "0 = the same port as the inverter.",
-                "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter.",
+                "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter. Victron: unit ID of the grid meter in the GX (Settings → Modbus TCP → Services); empty = its energy counters are not read.",
                 "grid_setpoint": "Control from Home Assistant (a number) for the ESS grid setpoint (W); needed for control only.",
                 "host": "Four numbers with dots (like 192.168.x.x) or the name in the network, without http://. You find it in your router among the connected devices. Modbus devices need \"Modbus TCP\" switched on at the device; your installer or the app of the maker does that.",
                 "house_total": "All consumers together, including car and heat pump (W or kW).",
@@ -5030,13 +5158,19 @@
                 "solar": "PV power",
                 "inverter_ac": "Current power of the inverter (optional)",
                 "grid": "Grid power",
-                "grid_source": "Measures the grid connection"
+                "grid_source": "Measures the grid connection",
+                "counter_solar": "Counter: PV energy produced (kWh, optional)",
+                "counter_grid_import": "Counter: grid import (kWh, optional)",
+                "counter_grid_export": "Counter: grid export (kWh, optional)"
               },
               "data_description": {
                 "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
                 "inverter_ac": "A reading from Home Assistant that changes all the time (W or kW, positive when supplying) – not the rated power on the type plate. If you have none, leave the field empty.",
                 "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
-                "grid_source": "Only turn on if this device reads the meter at the house connection."
+                "grid_source": "Only turn on if this device reads the meter at the house connection.",
+                "counter_solar": "The total counter of this device, which only ever rises (Wh, kWh or MWh). The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. With several PV devices each one needs its own; it only counts if the PV power comes from the devices and not from the house measurements. Leave empty if you have none or the device provides it itself.",
+                "counter_grid_import": "The total counter at the house connection, which only ever rises (Wh, kWh or MWh). Enter it in one place only. The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. Leave empty if you have none or the device provides it itself.",
+                "counter_grid_export": "The total counter at the house connection, which only ever rises (Wh, kWh or MWh). Enter it in one place only. The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. Leave empty if you have none or the device provides it itself."
               }
             }
           }
@@ -5167,7 +5301,7 @@
             "grid_meter_host": "Leave empty if the meter is read through the inverter.",
             "grid_meter_invert": "Only turn on if import and export are shown the wrong way round.",
             "grid_meter_port": "0 = the same port as the inverter.",
-            "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter.",
+            "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter. Victron: unit ID of the grid meter in the GX (Settings → Modbus TCP → Services); empty = its energy counters are not read.",
             "grid_setpoint": "Control from Home Assistant (a number) for the ESS grid setpoint (W); needed for control only.",
             "host": "Four numbers with dots (like 192.168.x.x) or the name in the network, without http://. You find it in your router among the connected devices. Modbus devices need \"Modbus TCP\" switched on at the device; your installer or the app of the maker does that.",
             "house_total": "All consumers together, including car and heat pump (W or kW).",
@@ -5334,7 +5468,7 @@
                 "grid_meter_host": "Leave empty if the meter is read through the inverter.",
                 "grid_meter_invert": "Only turn on if import and export are shown the wrong way round.",
                 "grid_meter_port": "0 = the same port as the inverter.",
-                "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter.",
+                "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter. Victron: unit ID of the grid meter in the GX (Settings → Modbus TCP → Services); empty = its energy counters are not read.",
                 "grid_setpoint": "Control from Home Assistant (a number) for the ESS grid setpoint (W); needed for control only.",
                 "host": "Four numbers with dots (like 192.168.x.x) or the name in the network, without http://. You find it in your router among the connected devices. Modbus devices need \"Modbus TCP\" switched on at the device; your installer or the app of the maker does that.",
                 "house_total": "All consumers together, including car and heat pump (W or kW).",
@@ -5499,7 +5633,7 @@
             "grid_meter_host": "Leave empty if the meter is read through the inverter.",
             "grid_meter_invert": "Only turn on if import and export are shown the wrong way round.",
             "grid_meter_port": "0 = the same port as the inverter.",
-            "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter.",
+            "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter. Victron: unit ID of the grid meter in the GX (Settings → Modbus TCP → Services); empty = its energy counters are not read.",
             "grid_setpoint": "Control from Home Assistant (a number) for the ESS grid setpoint (W); needed for control only.",
             "host": "Four numbers with dots (like 192.168.x.x) or the name in the network, without http://. You find it in your router among the connected devices. Modbus devices need \"Modbus TCP\" switched on at the device; your installer or the app of the maker does that.",
             "house_total": "All consumers together, including car and heat pump (W or kW).",
@@ -5666,7 +5800,7 @@
                 "grid_meter_host": "Leave empty if the meter is read through the inverter.",
                 "grid_meter_invert": "Only turn on if import and export are shown the wrong way round.",
                 "grid_meter_port": "0 = the same port as the inverter.",
-                "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter.",
+                "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter. Victron: unit ID of the grid meter in the GX (Settings → Modbus TCP → Services); empty = its energy counters are not read.",
                 "grid_setpoint": "Control from Home Assistant (a number) for the ESS grid setpoint (W); needed for control only.",
                 "host": "Four numbers with dots (like 192.168.x.x) or the name in the network, without http://. You find it in your router among the connected devices. Modbus devices need \"Modbus TCP\" switched on at the device; your installer or the app of the maker does that.",
                 "house_total": "All consumers together, including car and heat pump (W or kW).",
@@ -5831,7 +5965,7 @@
             "grid_meter_host": "Leave empty if the meter is read through the inverter.",
             "grid_meter_invert": "Only turn on if import and export are shown the wrong way round.",
             "grid_meter_port": "0 = the same port as the inverter.",
-            "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter.",
+            "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter. Victron: unit ID of the grid meter in the GX (Settings → Modbus TCP → Services); empty = its energy counters are not read.",
             "grid_setpoint": "Control from Home Assistant (a number) for the ESS grid setpoint (W); needed for control only.",
             "host": "Four numbers with dots (like 192.168.x.x) or the name in the network, without http://. You find it in your router among the connected devices. Modbus devices need \"Modbus TCP\" switched on at the device; your installer or the app of the maker does that.",
             "house_total": "All consumers together, including car and heat pump (W or kW).",
@@ -5998,7 +6132,7 @@
                 "grid_meter_host": "Leave empty if the meter is read through the inverter.",
                 "grid_meter_invert": "Only turn on if import and export are shown the wrong way round.",
                 "grid_meter_port": "0 = the same port as the inverter.",
-                "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter.",
+                "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter. Victron: unit ID of the grid meter in the GX (Settings → Modbus TCP → Services); empty = its energy counters are not read.",
                 "grid_setpoint": "Control from Home Assistant (a number) for the ESS grid setpoint (W); needed for control only.",
                 "host": "Four numbers with dots (like 192.168.x.x) or the name in the network, without http://. You find it in your router among the connected devices. Modbus devices need \"Modbus TCP\" switched on at the device; your installer or the app of the maker does that.",
                 "house_total": "All consumers together, including car and heat pump (W or kW).",
@@ -6163,7 +6297,7 @@
             "grid_meter_host": "Leave empty if the meter is read through the inverter.",
             "grid_meter_invert": "Only turn on if import and export are shown the wrong way round.",
             "grid_meter_port": "0 = the same port as the inverter.",
-            "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter.",
+            "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter. Victron: unit ID of the grid meter in the GX (Settings → Modbus TCP → Services); empty = its energy counters are not read.",
             "grid_setpoint": "Control from Home Assistant (a number) for the ESS grid setpoint (W); needed for control only.",
             "host": "Four numbers with dots (like 192.168.x.x) or the name in the network, without http://. You find it in your router among the connected devices. Modbus devices need \"Modbus TCP\" switched on at the device; your installer or the app of the maker does that.",
             "house_total": "All consumers together, including car and heat pump (W or kW).",
@@ -6330,7 +6464,7 @@
                 "grid_meter_host": "Leave empty if the meter is read through the inverter.",
                 "grid_meter_invert": "Only turn on if import and export are shown the wrong way round.",
                 "grid_meter_port": "0 = the same port as the inverter.",
-                "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter.",
+                "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter. Victron: unit ID of the grid meter in the GX (Settings → Modbus TCP → Services); empty = its energy counters are not read.",
                 "grid_setpoint": "Control from Home Assistant (a number) for the ESS grid setpoint (W); needed for control only.",
                 "host": "Four numbers with dots (like 192.168.x.x) or the name in the network, without http://. You find it in your router among the connected devices. Modbus devices need \"Modbus TCP\" switched on at the device; your installer or the app of the maker does that.",
                 "house_total": "All consumers together, including car and heat pump (W or kW).",
@@ -6495,7 +6629,7 @@
             "grid_meter_host": "Leave empty if the meter is read through the inverter.",
             "grid_meter_invert": "Only turn on if import and export are shown the wrong way round.",
             "grid_meter_port": "0 = the same port as the inverter.",
-            "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter.",
+            "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter. Victron: unit ID of the grid meter in the GX (Settings → Modbus TCP → Services); empty = its energy counters are not read.",
             "grid_setpoint": "Control from Home Assistant (a number) for the ESS grid setpoint (W); needed for control only.",
             "host": "Four numbers with dots (like 192.168.x.x) or the name in the network, without http://. You find it in your router among the connected devices. Modbus devices need \"Modbus TCP\" switched on at the device; your installer or the app of the maker does that.",
             "house_total": "All consumers together, including car and heat pump (W or kW).",
@@ -6662,7 +6796,7 @@
                 "grid_meter_host": "Leave empty if the meter is read through the inverter.",
                 "grid_meter_invert": "Only turn on if import and export are shown the wrong way round.",
                 "grid_meter_port": "0 = the same port as the inverter.",
-                "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter.",
+                "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter. Victron: unit ID of the grid meter in the GX (Settings → Modbus TCP → Services); empty = its energy counters are not read.",
                 "grid_setpoint": "Control from Home Assistant (a number) for the ESS grid setpoint (W); needed for control only.",
                 "host": "Four numbers with dots (like 192.168.x.x) or the name in the network, without http://. You find it in your router among the connected devices. Modbus devices need \"Modbus TCP\" switched on at the device; your installer or the app of the maker does that.",
                 "house_total": "All consumers together, including car and heat pump (W or kW).",
@@ -6876,7 +7010,7 @@
             "grid_meter_host": "Leave empty if the meter is read through the inverter.",
             "grid_meter_invert": "Only turn on if import and export are shown the wrong way round.",
             "grid_meter_port": "0 = the same port as the inverter.",
-            "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter.",
+            "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter. Victron: unit ID of the grid meter in the GX (Settings → Modbus TCP → Services); empty = its energy counters are not read.",
             "grid_setpoint": "Control from Home Assistant (a number) for the ESS grid setpoint (W); needed for control only.",
             "host": "Four numbers with dots (like 192.168.x.x) or the name in the network, without http://. You find it in your router among the connected devices. Modbus devices need \"Modbus TCP\" switched on at the device; your installer or the app of the maker does that.",
             "house_total": "All consumers together, including car and heat pump (W or kW).",
@@ -7042,7 +7176,7 @@
                 "grid_meter_host": "Leave empty if the meter is read through the inverter.",
                 "grid_meter_invert": "Only turn on if import and export are shown the wrong way round.",
                 "grid_meter_port": "0 = the same port as the inverter.",
-                "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter.",
+                "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter. Victron: unit ID of the grid meter in the GX (Settings → Modbus TCP → Services); empty = its energy counters are not read.",
                 "grid_setpoint": "Control from Home Assistant (a number) for the ESS grid setpoint (W); needed for control only.",
                 "host": "Four numbers with dots (like 192.168.x.x) or the name in the network, without http://. You find it in your router among the connected devices. Modbus devices need \"Modbus TCP\" switched on at the device; your installer or the app of the maker does that.",
                 "house_total": "All consumers together, including car and heat pump (W or kW).",
@@ -7105,6 +7239,7 @@
         "not_loaded": "The integration is not running right now. Try again later.",
         "victron_host": "GX hostname / IP: enter a valid hostname or IP address, without http://, path or port.",
         "victron_port": "GX Modbus TCP port: enter an integer from 1 to 65535 (default: 502).",
+        "victron_grid_meter_unit_id": "Unit ID of the grid meter in the GX: enter an integer from 1 to 247 or leave it empty; empty = its energy counters are not read.",
         "victron_phases": "System phases: select 1 or 3.",
         "victron_max_charge_current": "Allowed charge current: enter a whole number from 1 to 32766 A DC.",
         "victron_max_discharge_power": "Allowed inverter power: enter 10 to 327660 W in steps of 10 W.",
@@ -7142,6 +7277,7 @@
         "other_page_invalid": "A value on another page (measurements or control) is still missing. Please add it there.",
         "capacity_missing": "Please enter the size in kWh. It is on the data sheet or in the app of the maker.",
         "device_unreachable": "The device does not answer at this address. Is the address right, and is Modbus TCP switched on at the device? If it is just off right now, submit the page again.",
+        "counter_twice": "The same counter is already entered for another energy or another device. Each counter may be used only once.",
         "address_in_use": "This device is already set up. If there really are two devices at this address, submit the page again and give them different ports or Modbus addresses later.",
         "address_duplicate": "Another device is already set up with this address, port and Modbus address. Change one of them.",
         "device_configured": "The device found is already set up. You find it on the integration page. To add another one, enter its address.",
@@ -7204,7 +7340,10 @@
             "grid_meter_port": "Grid meter port",
             "solar": "PV power",
             "inverter_ac": "Current power of the inverter (optional)",
-            "grid": "Grid power"
+            "grid": "Grid power",
+            "counter_solar": "Counter: PV energy produced (kWh, optional)",
+            "counter_grid_import": "Counter: grid import (kWh, optional)",
+            "counter_grid_export": "Counter: grid export (kWh, optional)"
           },
           "data_description": {
             "grid_source": "Only turn on if this device reads the meter at the house connection.",
@@ -7213,12 +7352,15 @@
             "unit_id": "The maker's usual address is filled in. It is shown in the Modbus settings of the inverter.",
             "grid_meter_enabled": "On if the grid meter is connected to the device and no grid sensor of your own is set.",
             "grid_meter_invert": "Only turn on if import and export are shown the wrong way round.",
-            "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter.",
+            "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter. Victron: unit ID of the grid meter in the GX (Settings → Modbus TCP → Services); empty = its energy counters are not read.",
             "grid_meter_host": "Leave empty if the meter is read through the inverter.",
             "grid_meter_port": "0 = the same port as the inverter.",
             "solar": "A reading from Home Assistant with the current power of the solar system (W or kW); it changes all the time.",
             "inverter_ac": "A reading from Home Assistant that changes all the time (W or kW, positive when supplying) – not the rated power on the type plate. If you have none, leave the field empty.",
-            "grid": "Positive when importing, negative when exporting (W or kW)."
+            "grid": "Positive when importing, negative when exporting (W or kW).",
+            "counter_solar": "The total counter of this device, which only ever rises (Wh, kWh or MWh). The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. With several PV devices each one needs its own; it only counts if the PV power comes from the devices and not from the house measurements. Leave empty if you have none or the device provides it itself.",
+            "counter_grid_import": "The total counter at the house connection, which only ever rises (Wh, kWh or MWh). Enter it in one place only. The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. Leave empty if you have none or the device provides it itself.",
+            "counter_grid_export": "The total counter at the house connection, which only ever rises (Wh, kWh or MWh). Enter it in one place only. The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. Leave empty if you have none or the device provides it itself."
           },
           "sections": {
             "advanced": {
@@ -7243,7 +7385,7 @@
                 "grid_meter_host": "Leave empty if the meter is read through the inverter.",
                 "grid_meter_invert": "Only turn on if import and export are shown the wrong way round.",
                 "grid_meter_port": "0 = the same port as the inverter.",
-                "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter.",
+                "grid_meter_unit_id": "Usually 200 for the Fronius Smart Meter. Victron: unit ID of the grid meter in the GX (Settings → Modbus TCP → Services); empty = its energy counters are not read.",
                 "host": "IP address or network name, without http:// and without port.",
                 "inverter_ac": "A reading from Home Assistant that changes all the time (W or kW, positive when supplying) – not the rated power on the type plate. If you have none, leave the field empty.",
                 "port": "The maker's usual port is filled in. Change it only if the device uses another one.",
@@ -7260,6 +7402,7 @@
         "not_loaded": "The integration is not running right now. Try again later.",
         "victron_host": "GX hostname / IP: enter a valid hostname or IP address, without http://, path or port.",
         "victron_port": "GX Modbus TCP port: enter an integer from 1 to 65535 (default: 502).",
+        "victron_grid_meter_unit_id": "Unit ID of the grid meter in the GX: enter an integer from 1 to 247 or leave it empty; empty = its energy counters are not read.",
         "victron_phases": "System phases: select 1 or 3.",
         "victron_max_charge_current": "Allowed charge current: enter a whole number from 1 to 32766 A DC.",
         "victron_max_discharge_power": "Allowed inverter power: enter 10 to 327660 W in steps of 10 W.",
@@ -7297,6 +7440,7 @@
         "capacity_missing": "Please enter the size in kWh. It is on the data sheet or in the app of the maker.",
         "inverter_has_storage": "This inverter has a battery. Add it with \"Add storage\" instead, otherwise EOS does not plan with the battery. If you only want the PV values, submit the page again.",
         "device_unreachable": "The device does not answer at this address. Is the address right, and is Modbus TCP switched on at the device? If it is just off right now, submit the page again.",
+        "counter_twice": "The same counter is already entered for another energy or another device. Each counter may be used only once.",
         "address_duplicate": "Another device is already set up with this address, port and Modbus address. Change one of them.",
         "phases_or_no_switching": "Without a phase entity, please turn off \"Use phase switching\". The wallbox then charges on three phases, or on one for a single-phase vehicle."
       },
@@ -7390,6 +7534,7 @@
             "tls_cert": "TLS certificate (optional)",
             "tls_key": "TLS key (optional)",
             "switch": "Socket switch",
+            "energy_entity": "Counter: energy charged by the wallbox (kWh, optional)",
             "shared_wallbox": "How to continue"
           },
           "data_description": {
@@ -7421,6 +7566,7 @@
             "tls_key": "Path to the file with the private key.",
             "switch": "Switch that turns the socket on and off.",
             "max_current_a": "11 kW = 16, 22 kW = 32. If you do not know: 16.",
+            "energy_entity": "The total counter of this wallbox, which only ever rises (Wh, kWh or MWh), not that of a single charging session. The benefit: it makes more accurate evaluations possible, because a counter also captures the energy between two power readings. With several wallboxes each one needs its own. Leave empty if you have none or the device provides it itself.",
             "shared_wallbox": "Another car needs no wallbox of its own: the panel or its plug sensor assigns it to the wallbox it is at."
           },
           "sections": {
@@ -7547,6 +7693,7 @@
         "not_loaded": "The integration is not running right now. Try again later.",
         "victron_host": "GX hostname / IP: enter a valid hostname or IP address, without http://, path or port.",
         "victron_port": "GX Modbus TCP port: enter an integer from 1 to 65535 (default: 502).",
+        "victron_grid_meter_unit_id": "Unit ID of the grid meter in the GX: enter an integer from 1 to 247 or leave it empty; empty = its energy counters are not read.",
         "victron_phases": "System phases: select 1 or 3.",
         "victron_max_charge_current": "Allowed charge current: enter a whole number from 1 to 32766 A DC.",
         "victron_max_discharge_power": "Allowed inverter power: enter 10 to 327660 W in steps of 10 W.",
@@ -7583,6 +7730,7 @@
         "other_page_invalid": "A value on another page (measurements or control) is still missing. Please add it there.",
         "capacity_missing": "Please enter the size in kWh. It is on the data sheet or in the app of the maker.",
         "device_unreachable": "The device does not answer at this address. Is the address right, and is Modbus TCP switched on at the device? If it is just off right now, submit the page again.",
+        "counter_twice": "The same counter is already entered for another energy or another device. Each counter may be used only once.",
         "wallbox_shared": "This wallbox is already set up for “{other}”. A wallbox belongs to one electric car only. Change the fields or choose below how to continue.",
         "wallbox_shared_advanced": "A value under \"Advanced\" already belongs to the wallbox of “{other}”. A wallbox belongs to one electric car only. Change it there or choose below how to continue.",
         "phases_or_no_switching": "Without a phase entity, please turn off \"Use phase switching\". The wallbox then charges on three phases, or on one for a single-phase vehicle."

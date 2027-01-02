@@ -32,6 +32,14 @@ Konfigurationskonflikte sowie fehlende Schreib-/Speicherbestätigungen werden do
 mit festen Ursachenkennungen erfasst und dedupliziert. Koordinaten, vollständige
 Konfigurationen, Vorschauwerte, Tokens und Anbieterzugangsdaten werden nicht
 protokolliert. Ein Smartphone-Ortungsfehler bleibt ausschließlich im Browser.
+Steht in EOS neben dem Energiezähler der Energiezentrale ein weiterer (`parallel`) oder noch ihr
+früherer (`outdated`), warnt `eos_meters_conflict` einmal je Änderung mit Energie und Zustand, nie mit dem
+Namen des Zählers. Ist EOS bei der Prüfung nicht erreichbar, erscheint `eos_meters_unchecked` (INFO) einmal
+je Ausfall, mit beschädigter `eos_meters.json` `eos_meters_rejected` (Warnung). Lässt sich nach einer Einrichtung
+nicht speichern, welche Zähler nebeneinander bleiben sollen, warnt `eos_meters_unsaved`; die Frage kommt dann
+noch einmal. Hat EOS eine Auswahl übernommen, aber nicht gespeichert, erscheint `eos_meters_choice_unsaved` (INFO)
+einmal; die Prüfung versucht das Speichern weiter. Die Diagnose nennt unter
+`eos_meters` nur die Zustände.
 Die Plansperre nach einer Änderung wird als `setup_plan_pending` im bestehenden
 EOS-Planfehler erfasst und mit einem neuen gültigen Plan behoben.
 
@@ -594,6 +602,23 @@ Speicher ohne Batterieprofil, erscheint einmalig eine Warnung
 `profile_api_missing`, `battery_profile_invalid`, `inverter_unassigned` oder
 `inverter_profile_unavailable`. Derselbe Grund steht in den Kosteneinstellungen.
 
+Der Vergleichslauf der Energie auf Zeitscheiben (siehe
+[Messwerte prüfen](de/troubleshooting.md#energie-auf-zeitscheiben-vergleichslauf)) protokolliert beim
+Start `Energy slices restored: open=… hours=…` (INFO), wenn er einen gespeicherten Stand
+fortsetzt. Eine beschädigte `energy_slices.json` wird einmalig mit
+`energy_slices_state_rejected` gewarnt und als `energy_slices.rejected.json` beiseitegelegt.
+Haben sich die Quellen eines Gesamtzählers geändert, nennt `energy_total_sources_changed` (INFO)
+die Energien, die als neue Sensoren bei null beginnen, ohne Geräte oder Entitäten.
+Schlägt das Rechnen oder Speichern fehl, erscheint das Problem `energy_slices` einmal als
+Warnung und bei Behebung als erledigt; Regelung, Kostenbilanz und Panel laufen weiter, und
+das Panel zeigt dafür keinen Hinweis. Die Diagnose enthält unter `energy_slices` den
+Vergleich je Stunde in Anteilen und Verhältnissen und je Zähler dessen letztes Verhältnis
+zum Leistungswert (`ratio`), seine Herkunft (`source`: `sensor` oder `plugin`) sowie einen festen Grund (`counter_mismatch`, `counter_reset`,
+`counter_jump`, `span_too_long`), wenn er nicht korrigiert hat; Energiemengen und
+Entitätsnamen stehen dort nicht. Kann ein Plugin seinen Zähler nicht lesen, steht einmal
+`Energy counters not readable: plugin=… exception=…` (INFO) im Protokoll und einmal, wenn es
+wieder gelingt; das ist kein Gerätefehler und kein Hinweis im Panel.
+
 ## Browser- und Verbindungsfehler
 
 Ladefehler von UI-Dateien, Darstellungsfehler und fehlgeschlagene Verbindungen sind
@@ -618,6 +643,18 @@ change: `EOS efficiency model for accounting: battery_inverter`, `battery` or
 log one warning `EOS efficiency curves incomplete for accounting` with a fixed reason
 such as `profile_api_missing`, `battery_profile_invalid`, `inverter_unassigned` or
 `inverter_profile_unavailable`; the cost settings show the same reason.
+The comparison run of the energy on time slices logs `Energy slices restored: open=… hours=…`
+(INFO) when it continues a saved state. A damaged `energy_slices.json` is warned about once
+with `energy_slices_state_rejected` and set aside as `energy_slices.rejected.json`. When the
+sources of a total changed, `energy_total_sources_changed` (INFO) names the energies that start
+at zero as new sensors, without devices or entities. A failing
+calculation or save appears once as the issue `energy_slices` and as resolved afterwards;
+control, accounting and the panel go on, and the panel shows no notice for it. The diagnostics
+hold under `energy_slices` the comparison per hour as shares and ratios and, per counter, its
+last ratio to the measured power, its origin (`source`: `sensor` or `plugin`) and a fixed reason (`counter_mismatch`, `counter_reset`,
+`counter_jump`, `span_too_long`) when it corrected nothing; no energy amounts or entity names.
+A plugin that cannot read its counter logs `Energy counters not readable: plugin=… exception=…`
+(INFO) once and once more when it works again; that is no device failure and no panel notice.
 Local departure input uses the installation timezone. The frontend handles input,
 translation, formatting and drawing, and consumes backend notices/statuses directly.
 

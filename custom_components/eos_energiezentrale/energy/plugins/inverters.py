@@ -16,6 +16,7 @@ class FroniusInverter(InverterDriver):
         self.driver = FroniusModbus(ha, values)
         self.ids = {}
         self.measurement_keys = ('solar', 'inverter_ac') + (('grid',) if values['grid_meter_enabled'] else ())
+        self.counter_keys = tuple(key for key in self.driver.counter_keys if not key.startswith('battery_'))
 
     def _read(self, states, now):
         solar, ac = self.driver._generation()
@@ -29,7 +30,7 @@ class FroniusInverter(InverterDriver):
                 self.driver.grid_model = None
                 grid = None
             result['grid'] = Measurement(grid, now)
-        return InverterReading(result)
+        return InverterReading(result, {**self.driver._grid_counters(now), **self.driver._device_counters(now, storage=False)})
 
     @property
     def device_key(self):

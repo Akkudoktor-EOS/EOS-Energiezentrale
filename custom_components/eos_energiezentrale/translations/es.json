@@ -107,6 +107,19 @@
           "apply_suggestion": "Solo se cambia algo si marcas esta casilla. El ajuste sigue en Configurar → Mediciones de la casa."
         }
       },
+      "meters": {
+        "title": "Contadores de energía en EOS",
+        "description": "EOS ya recibe estas energías de otra fuente, por ejemplo de una automatización, de Node-RED o por su propio acceso a Home Assistant:\n\n{meters}\n\nEOS suma todos los contadores de una energía. Dos contadores de la misma casa duplican el valor y las previsiones aprenden mal. Si el otro contador mide una segunda instalación que la Energiezentrale no conoce, ambos son correctos.\n\nSi eliges la Energiezentrale, esta quita los demás contadores de EOS. Después puedes borrar la automatización que los envía.",
+        "data": {
+          "solar": "Producción FV",
+          "grid_import": "Consumo de red",
+          "grid_export": "Inyección a la red",
+          "load": "Consumo de la casa"
+        },
+        "data_description": {
+          "load": "El consumo de la casa no debe incluir el coche ni una bomba de calor que planifique EOS; de lo contrario, EOS los cuenta dos veces. La Energiezentrale los resta."
+        }
+      },
       "summary": {
         "title": "Resumen",
         "description": "Esto se escribe en EOS:\n\n{summary}\n\n**Enviar** escribe los ajustes en EOS y hace que EOS planifique una vez. Tarda hasta tres minutos. No se conmuta nada."
@@ -439,6 +452,9 @@
           "current_step_a": "Menor cambio de corriente que se escribe (A)",
           "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)",
           "voltage_max_age_s": "Segundos que una tensión de batería cuenta como actual",
+          "counter_battery_charge": "Contador: energía cargada (kWh, opcional)",
+          "counter_battery_discharge": "Contador: energía descargada (kWh, opcional)",
+          "counter_solar": "Contador: energía FV producida (kWh, opcional)",
           "inverter_dc": "Potencia CC del inversor (opcional)",
           "grid_power_sign": "Signo de la potencia de red",
           "storage_control_mode": "Modo de control de la batería",
@@ -455,7 +471,7 @@
           "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor.",
           "grid_meter_enabled": "Activado si el contador de red está conectado al equipo y no hay sensor de red propio.",
           "grid_meter_invert": "Actívalo solo si consumo e inyección aparecen al revés.",
-          "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter.",
+          "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter. Victron: ID de unidad del contador de red en el GX (Ajustes → Modbus TCP → Servicios); vacío = no se leen sus contadores de energía.",
           "grid_meter_host": "Déjalo vacío si el contador se lee a través del inversor.",
           "grid_meter_port": "0 = el mismo puerto que el inversor.",
           "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
@@ -518,6 +534,9 @@
           "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
           "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio.",
           "voltage_max_age_s": "Qué antigüedad puede tener la lectura de la tensión de la batería para convertir una potencia en una corriente. Un sensor que solo notifica cuando cambia su valor calla durante mucho tiempo. Entonces, o si no está disponible, EOS sigue con la última tensión medida para que las corrientes no salten. La tensión nominal solo se usa hasta la primera medición.",
+          "counter_battery_charge": "El contador total de este equipo, que solo aumenta (Wh, kWh o MWh). La ventaja: permite evaluaciones más precisas, porque un contador también registra la energía entre dos lecturas de potencia. Con varias baterías, cada una necesita el suyo. Déjalo vacío si no tienes ninguno o si el equipo lo proporciona él mismo.",
+          "counter_battery_discharge": "El contador total de este equipo, que solo aumenta (Wh, kWh o MWh). La ventaja: permite evaluaciones más precisas, porque un contador también registra la energía entre dos lecturas de potencia. Con varias baterías, cada una necesita el suyo. Déjalo vacío si no tienes ninguno o si el equipo lo proporciona él mismo.",
+          "counter_solar": "El contador total de este equipo, que solo aumenta (Wh, kWh o MWh). La ventaja: permite evaluaciones más precisas, porque un contador también registra la energía entre dos lecturas de potencia. Con varios equipos FV, cada uno necesita el suyo; solo cuenta si la potencia FV viene de los equipos y no de las mediciones de la casa. Déjalo vacío si no tienes ninguno o si el equipo lo proporciona él mismo.",
           "inverter_dc": "SolarEdge: el sensor «Potencia CC» del inversor (W o kW). EOS le suma la potencia que carga la batería y obtiene así la potencia fotovoltaica.",
           "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
           "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
@@ -644,7 +663,7 @@
               "grid_meter_host": "Déjalo vacío si el contador se lee a través del inversor.",
               "grid_meter_invert": "Actívalo solo si consumo e inyección aparecen al revés.",
               "grid_meter_port": "0 = el mismo puerto que el inversor.",
-              "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter.",
+              "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter. Victron: ID de unidad del contador de red en el GX (Ajustes → Modbus TCP → Servicios); vacío = no se leen sus contadores de energía.",
               "grid_setpoint": "Regulador de Home Assistant (número) para la consigna de red ESS (W); solo necesario para el control.",
               "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante.",
               "house_total": "Todos los consumidores juntos, incluidos coche y bomba de calor (W o kW).",
@@ -705,13 +724,19 @@
               "solar": "Potencia FV",
               "inverter_ac": "Potencia actual del inversor (opcional)",
               "grid": "Potencia de red",
-              "grid_source": "Mide la conexión a la red"
+              "grid_source": "Mide la conexión a la red",
+              "counter_solar": "Contador: energía FV producida (kWh, opcional)",
+              "counter_grid_import": "Contador: importación de la red (kWh, opcional)",
+              "counter_grid_export": "Contador: exportación a la red (kWh, opcional)"
             },
             "data_description": {
               "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
               "inverter_ac": "Una medición de Home Assistant que cambia continuamente (W o kW, positiva al entregar), no la potencia nominal de la placa. Si no tienes ninguna, deja el campo vacío.",
               "grid": "Positiva al consumir de la red, negativa al inyectar (W o kW). SolarEdge: decide el campo «Signo de la potencia de red» de «Avanzado».",
-              "grid_source": "Actívalo solo si este equipo lee el contador de la acometida."
+              "grid_source": "Actívalo solo si este equipo lee el contador de la acometida.",
+              "counter_solar": "El contador total de este equipo, que solo aumenta (Wh, kWh o MWh). La ventaja: permite evaluaciones más precisas, porque un contador también registra la energía entre dos lecturas de potencia. Con varios equipos FV, cada uno necesita el suyo; solo cuenta si la potencia FV viene de los equipos y no de las mediciones de la casa. Déjalo vacío si no tienes ninguno o si el equipo lo proporciona él mismo.",
+              "counter_grid_import": "El contador total de la acometida, que solo aumenta (Wh, kWh o MWh). Indícalo en un solo lugar. La ventaja: permite evaluaciones más precisas, porque un contador también registra la energía entre dos lecturas de potencia. Déjalo vacío si no tienes ninguno o si el equipo lo proporciona él mismo.",
+              "counter_grid_export": "El contador total de la acometida, que solo aumenta (Wh, kWh o MWh). Indícalo en un solo lugar. La ventaja: permite evaluaciones más precisas, porque un contador también registra la energía entre dos lecturas de potencia. Déjalo vacío si no tienes ninguno o si el equipo lo proporciona él mismo."
             }
           }
         }
@@ -842,7 +867,7 @@
           "grid_meter_host": "Déjalo vacío si el contador se lee a través del inversor.",
           "grid_meter_invert": "Actívalo solo si consumo e inyección aparecen al revés.",
           "grid_meter_port": "0 = el mismo puerto que el inversor.",
-          "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter.",
+          "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter. Victron: ID de unidad del contador de red en el GX (Ajustes → Modbus TCP → Servicios); vacío = no se leen sus contadores de energía.",
           "grid_setpoint": "Regulador de Home Assistant (número) para la consigna de red ESS (W); solo necesario para el control.",
           "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante.",
           "house_total": "Todos los consumidores juntos, incluidos coche y bomba de calor (W o kW).",
@@ -1009,7 +1034,7 @@
               "grid_meter_host": "Déjalo vacío si el contador se lee a través del inversor.",
               "grid_meter_invert": "Actívalo solo si consumo e inyección aparecen al revés.",
               "grid_meter_port": "0 = el mismo puerto que el inversor.",
-              "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter.",
+              "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter. Victron: ID de unidad del contador de red en el GX (Ajustes → Modbus TCP → Servicios); vacío = no se leen sus contadores de energía.",
               "grid_setpoint": "Regulador de Home Assistant (número) para la consigna de red ESS (W); solo necesario para el control.",
               "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante.",
               "house_total": "Todos los consumidores juntos, incluidos coche y bomba de calor (W o kW).",
@@ -1174,7 +1199,7 @@
           "grid_meter_host": "Déjalo vacío si el contador se lee a través del inversor.",
           "grid_meter_invert": "Actívalo solo si consumo e inyección aparecen al revés.",
           "grid_meter_port": "0 = el mismo puerto que el inversor.",
-          "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter.",
+          "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter. Victron: ID de unidad del contador de red en el GX (Ajustes → Modbus TCP → Servicios); vacío = no se leen sus contadores de energía.",
           "grid_setpoint": "Regulador de Home Assistant (número) para la consigna de red ESS (W); solo necesario para el control.",
           "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante.",
           "house_total": "Todos los consumidores juntos, incluidos coche y bomba de calor (W o kW).",
@@ -1341,7 +1366,7 @@
               "grid_meter_host": "Déjalo vacío si el contador se lee a través del inversor.",
               "grid_meter_invert": "Actívalo solo si consumo e inyección aparecen al revés.",
               "grid_meter_port": "0 = el mismo puerto que el inversor.",
-              "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter.",
+              "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter. Victron: ID de unidad del contador de red en el GX (Ajustes → Modbus TCP → Servicios); vacío = no se leen sus contadores de energía.",
               "grid_setpoint": "Regulador de Home Assistant (número) para la consigna de red ESS (W); solo necesario para el control.",
               "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante.",
               "house_total": "Todos los consumidores juntos, incluidos coche y bomba de calor (W o kW).",
@@ -1506,7 +1531,7 @@
           "grid_meter_host": "Déjalo vacío si el contador se lee a través del inversor.",
           "grid_meter_invert": "Actívalo solo si consumo e inyección aparecen al revés.",
           "grid_meter_port": "0 = el mismo puerto que el inversor.",
-          "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter.",
+          "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter. Victron: ID de unidad del contador de red en el GX (Ajustes → Modbus TCP → Servicios); vacío = no se leen sus contadores de energía.",
           "grid_setpoint": "Regulador de Home Assistant (número) para la consigna de red ESS (W); solo necesario para el control.",
           "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante.",
           "house_total": "Todos los consumidores juntos, incluidos coche y bomba de calor (W o kW).",
@@ -1673,7 +1698,7 @@
               "grid_meter_host": "Déjalo vacío si el contador se lee a través del inversor.",
               "grid_meter_invert": "Actívalo solo si consumo e inyección aparecen al revés.",
               "grid_meter_port": "0 = el mismo puerto que el inversor.",
-              "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter.",
+              "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter. Victron: ID de unidad del contador de red en el GX (Ajustes → Modbus TCP → Servicios); vacío = no se leen sus contadores de energía.",
               "grid_setpoint": "Regulador de Home Assistant (número) para la consigna de red ESS (W); solo necesario para el control.",
               "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante.",
               "house_total": "Todos los consumidores juntos, incluidos coche y bomba de calor (W o kW).",
@@ -1838,7 +1863,7 @@
           "grid_meter_host": "Déjalo vacío si el contador se lee a través del inversor.",
           "grid_meter_invert": "Actívalo solo si consumo e inyección aparecen al revés.",
           "grid_meter_port": "0 = el mismo puerto que el inversor.",
-          "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter.",
+          "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter. Victron: ID de unidad del contador de red en el GX (Ajustes → Modbus TCP → Servicios); vacío = no se leen sus contadores de energía.",
           "grid_setpoint": "Regulador de Home Assistant (número) para la consigna de red ESS (W); solo necesario para el control.",
           "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante.",
           "house_total": "Todos los consumidores juntos, incluidos coche y bomba de calor (W o kW).",
@@ -2005,7 +2030,7 @@
               "grid_meter_host": "Déjalo vacío si el contador se lee a través del inversor.",
               "grid_meter_invert": "Actívalo solo si consumo e inyección aparecen al revés.",
               "grid_meter_port": "0 = el mismo puerto que el inversor.",
-              "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter.",
+              "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter. Victron: ID de unidad del contador de red en el GX (Ajustes → Modbus TCP → Servicios); vacío = no se leen sus contadores de energía.",
               "grid_setpoint": "Regulador de Home Assistant (número) para la consigna de red ESS (W); solo necesario para el control.",
               "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante.",
               "house_total": "Todos los consumidores juntos, incluidos coche y bomba de calor (W o kW).",
@@ -2170,7 +2195,7 @@
           "grid_meter_host": "Déjalo vacío si el contador se lee a través del inversor.",
           "grid_meter_invert": "Actívalo solo si consumo e inyección aparecen al revés.",
           "grid_meter_port": "0 = el mismo puerto que el inversor.",
-          "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter.",
+          "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter. Victron: ID de unidad del contador de red en el GX (Ajustes → Modbus TCP → Servicios); vacío = no se leen sus contadores de energía.",
           "grid_setpoint": "Regulador de Home Assistant (número) para la consigna de red ESS (W); solo necesario para el control.",
           "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante.",
           "house_total": "Todos los consumidores juntos, incluidos coche y bomba de calor (W o kW).",
@@ -2337,7 +2362,7 @@
               "grid_meter_host": "Déjalo vacío si el contador se lee a través del inversor.",
               "grid_meter_invert": "Actívalo solo si consumo e inyección aparecen al revés.",
               "grid_meter_port": "0 = el mismo puerto que el inversor.",
-              "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter.",
+              "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter. Victron: ID de unidad del contador de red en el GX (Ajustes → Modbus TCP → Servicios); vacío = no se leen sus contadores de energía.",
               "grid_setpoint": "Regulador de Home Assistant (número) para la consigna de red ESS (W); solo necesario para el control.",
               "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante.",
               "house_total": "Todos los consumidores juntos, incluidos coche y bomba de calor (W o kW).",
@@ -2551,7 +2576,7 @@
           "grid_meter_host": "Déjalo vacío si el contador se lee a través del inversor.",
           "grid_meter_invert": "Actívalo solo si consumo e inyección aparecen al revés.",
           "grid_meter_port": "0 = el mismo puerto que el inversor.",
-          "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter.",
+          "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter. Victron: ID de unidad del contador de red en el GX (Ajustes → Modbus TCP → Servicios); vacío = no se leen sus contadores de energía.",
           "grid_setpoint": "Regulador de Home Assistant (número) para la consigna de red ESS (W); solo necesario para el control.",
           "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante.",
           "house_total": "Todos los consumidores juntos, incluidos coche y bomba de calor (W o kW).",
@@ -2717,7 +2742,7 @@
               "grid_meter_host": "Déjalo vacío si el contador se lee a través del inversor.",
               "grid_meter_invert": "Actívalo solo si consumo e inyección aparecen al revés.",
               "grid_meter_port": "0 = el mismo puerto que el inversor.",
-              "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter.",
+              "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter. Victron: ID de unidad del contador de red en el GX (Ajustes → Modbus TCP → Servicios); vacío = no se leen sus contadores de energía.",
               "grid_setpoint": "Regulador de Home Assistant (número) para la consigna de red ESS (W); solo necesario para el control.",
               "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante.",
               "house_total": "Todos los consumidores juntos, incluidos coche y bomba de calor (W o kW).",
@@ -2840,6 +2865,7 @@
           "tls_cert": "Certificado TLS (opcional)",
           "tls_key": "Clave TLS (opcional)",
           "switch": "Interruptor del enchufe",
+          "energy_entity": "Contador: energía cargada por el cargador (kWh, opcional)",
           "shared_wallbox": "Cómo continuar"
         },
         "data_description": {
@@ -2871,6 +2897,7 @@
           "tls_key": "Ruta del archivo con la clave privada.",
           "switch": "Interruptor que enciende y apaga el enchufe.",
           "max_current_a": "11 kW = 16, 22 kW = 32. Si no lo sabes: 16.",
+          "energy_entity": "El contador total de este cargador, que solo aumenta (Wh, kWh o MWh), no el de una sola carga. La ventaja: permite evaluaciones más precisas, porque un contador también registra la energía entre dos lecturas de potencia. Con varios cargadores, cada uno necesita el suyo. Déjalo vacío si no tienes ninguno o si el equipo lo proporciona él mismo.",
           "shared_wallbox": "Otro coche no necesita un cargador propio: el panel o su sensor de enchufado lo asignan al cargador en el que está."
         },
         "sections": {
@@ -3114,6 +3141,7 @@
       "invalid_config": "Esto aún no encaja. Revisa los datos.",
       "victron_host": "Nombre de host / IP del GX: introduce un nombre de host o una dirección IP válidos, sin http://, ruta ni puerto.",
       "victron_port": "Puerto Modbus TCP del GX: introduce un número entero de 1 a 65535 (predeterminado: 502).",
+      "victron_grid_meter_unit_id": "ID de unidad del contador de red en el GX: introduce un número entero de 1 a 247 o déjalo vacío; vacío = no se leen sus contadores de energía.",
       "victron_phases": "Fases del sistema: selecciona 1 o 3.",
       "victron_max_charge_current": "Corriente de carga permitida: introduce un número entero de 1 a 32766 A CC.",
       "victron_max_discharge_power": "Potencia de inversor permitida: introduce de 10 a 327660 W en pasos de 10 W.",
@@ -3206,6 +3234,7 @@
       "st_needed": "Introduce la tarifa normal (ST). Figura en la hoja de precios de tu operador de red.",
       "state_values_needed": "Con un estado de funcionamiento se necesitan ambas listas de estados; sin él, ambas quedan vacías.",
       "program_required": "Elige un programa.",
+      "counter_twice": "El mismo contador ya está indicado para otra energía u otro equipo. Cada contador solo puede usarse una vez.",
       "address_in_use": "Este equipo ya está configurado. Si de verdad hay dos equipos en esta dirección, envía la página otra vez y dales después puertos o direcciones Modbus distintos.",
       "address_duplicate": "Ya hay otro equipo configurado con esta dirección, este puerto y esta dirección Modbus. Cambia uno de estos datos.",
       "device_configured": "El equipo encontrado ya está configurado. Lo encuentras en la página de la integración. Para añadir otro, introduce su dirección.",
@@ -3260,10 +3289,20 @@
           "co2_entity": "Intensidad de CO2 de la red (opcional, p. ej. Electricity Maps; vacío = factor fijo)",
           "backup_mode_entity": "Estado del modo de respaldo (opcional; vacío = automático)",
           "backup_active_state": "Estado para alimentación de respaldo",
-          "backup_inactive_state": "Estado para funcionamiento en red"
+          "backup_inactive_state": "Estado para funcionamiento en red",
+          "pv_energy_entity": "Contador: energía FV producida (kWh, opcional)",
+          "grid_import_energy_entity": "Contador: importación de la red (kWh, opcional)",
+          "grid_export_energy_entity": "Contador: exportación a la red (kWh, opcional)",
+          "heat_energy_entity": "Contador: consumo de la bomba de calor (kWh, opcional)",
+          "load_energy_entity": "Contador: consumo de la casa sin coche ni bomba de calor (kWh, opcional)"
         },
         "data_description": {
-          "grid_power_sign": "Por defecto: consumo de red positivo, inyección negativa. Si tu contador cuenta al revés, elige «Inyección positiva»: la Energiezentrale invierte entonces el valor por sí misma, y la visualización, el control y la contabilidad siguen igual."
+          "grid_power_sign": "Por defecto: consumo de red positivo, inyección negativa. Si tu contador cuenta al revés, elige «Inyección positiva»: la Energiezentrale invierte entonces el valor por sí misma, y la visualización, el control y la contabilidad siguen igual.",
+          "pv_energy_entity": "El contador total que corresponde a esta potencia y solo aumenta (Wh, kWh o MWh), por ejemplo del panel de energía. La ventaja: permite evaluaciones más precisas, porque un contador también registra la energía entre dos lecturas de potencia. Déjalo vacío si no tienes ninguno o si el equipo lo proporciona él mismo.",
+          "grid_import_energy_entity": "El contador total de la acometida, que solo aumenta (Wh, kWh o MWh). Indícalo en un solo lugar. La ventaja: permite evaluaciones más precisas, porque un contador también registra la energía entre dos lecturas de potencia. Déjalo vacío si no tienes ninguno o si el equipo lo proporciona él mismo.",
+          "grid_export_energy_entity": "El contador total de la acometida, que solo aumenta (Wh, kWh o MWh). Indícalo en un solo lugar. La ventaja: permite evaluaciones más precisas, porque un contador también registra la energía entre dos lecturas de potencia. Déjalo vacío si no tienes ninguno o si el equipo lo proporciona él mismo.",
+          "heat_energy_entity": "El contador total que corresponde a esta potencia y solo aumenta (Wh, kWh o MWh), por ejemplo del panel de energía. La ventaja: permite evaluaciones más precisas, porque un contador también registra la energía entre dos lecturas de potencia. Déjalo vacío si no tienes ninguno o si el equipo lo proporciona él mismo.",
+          "load_energy_entity": "Solo para EOS: un contador total (Wh, kWh o MWh) que no incluye el coche ni la bomba de calor, porque EOS los planifica por separado. Si EOS no planifica la bomba de calor, esta debe estar incluida. La Energiezentrale lo envía a EOS como consumo de la casa. Déjalo vacío si no tienes un contador así: entonces envía el valor que calcula."
         }
       },
       "grid_limits": {
@@ -3407,6 +3446,19 @@
         },
         "data_description": {
           "apply_suggestion": "Solo se cambia algo si marcas esta casilla. El ajuste sigue en Configurar → Mediciones de la casa."
+        }
+      },
+      "meters": {
+        "title": "Contadores de energía en EOS",
+        "description": "EOS ya recibe estas energías de otra fuente, por ejemplo de una automatización, de Node-RED o por su propio acceso a Home Assistant:\n\n{meters}\n\nEOS suma todos los contadores de una energía. Dos contadores de la misma casa duplican el valor y las previsiones aprenden mal. Si el otro contador mide una segunda instalación que la Energiezentrale no conoce, ambos son correctos.\n\nSi eliges la Energiezentrale, esta quita los demás contadores de EOS. Después puedes borrar la automatización que los envía.",
+        "data": {
+          "solar": "Producción FV",
+          "grid_import": "Consumo de red",
+          "grid_export": "Inyección a la red",
+          "load": "Consumo de la casa"
+        },
+        "data_description": {
+          "load": "El consumo de la casa no debe incluir el coche ni una bomba de calor que planifique EOS; de lo contrario, EOS los cuenta dos veces. La Energiezentrale los resta."
         }
       },
       "summary": {
@@ -3607,6 +3659,7 @@
       "invalid_config": "Comprueba las URL, los límites y los parámetros del controlador",
       "victron_host": "Nombre de host / IP del GX: introduce un nombre de host o una dirección IP válidos, sin http://, ruta ni puerto.",
       "victron_port": "Puerto Modbus TCP del GX: introduce un número entero de 1 a 65535 (predeterminado: 502).",
+      "victron_grid_meter_unit_id": "ID de unidad del contador de red en el GX: introduce un número entero de 1 a 247 o déjalo vacío; vacío = no se leen sus contadores de energía.",
       "victron_phases": "Fases del sistema: selecciona 1 o 3.",
       "victron_max_charge_current": "Corriente de carga permitida: introduce un número entero de 1 a 32766 A CC.",
       "victron_max_discharge_power": "Potencia de inversor permitida: introduce de 10 a 327660 W en pasos de 10 W.",
@@ -3666,7 +3719,8 @@
       "fee_needed": "Introduce el recargo. Está en el contrato o la hoja de precios de tu comercializadora.",
       "feedin_price_needed": "Introduce la compensación por kWh, p. ej. 8,03. Si no recibes nada, elige «Sin compensación».",
       "pick_choice": "Elige una entrada de la lista.",
-      "st_needed": "Introduce la tarifa normal (ST). Figura en la hoja de precios de tu operador de red."
+      "st_needed": "Introduce la tarifa normal (ST). Figura en la hoja de precios de tu operador de red.",
+      "counter_twice": "El mismo contador ya está indicado para otra energía u otro equipo. Cada contador solo puede usarse una vez."
     },
     "abort": {
       "not_loaded": "La integración no está en marcha.",
@@ -4117,6 +4171,51 @@
       },
       "own_tile_battery_cost_year": {
         "name": "Coste de descarga este año"
+      },
+      "counter_solar_device": {
+        "name": "{device}: energía FV (contador)"
+      },
+      "counter_solar": {
+        "name": "Energía FV (contador)"
+      },
+      "computed_solar": {
+        "name": "Energía FV (calculada){number}"
+      },
+      "computed_grid_import": {
+        "name": "Importación de la red (calculada){number}"
+      },
+      "computed_grid_export": {
+        "name": "Exportación a la red (calculada){number}"
+      },
+      "computed_load": {
+        "name": "Consumo sin coche (calculado){number}"
+      },
+      "computed_house": {
+        "name": "Consumo de la casa sin coche ni bomba de calor (calculado){number}"
+      },
+      "counter_grid_import": {
+        "name": "Importación de la red (contador){number}"
+      },
+      "counter_grid_export": {
+        "name": "Exportación a la red (contador){number}"
+      },
+      "counter_battery_charge": {
+        "name": "Energía cargada en la batería (contador)"
+      },
+      "counter_battery_discharge": {
+        "name": "Energía descargada de la batería (contador)"
+      },
+      "counter_heat": {
+        "name": "Energía de la bomba de calor (contador)"
+      },
+      "counter_car": {
+        "name": "Energía cargada (contador)"
+      },
+      "own_counter_battery_charge": {
+        "name": "Energía cargada (contador)"
+      },
+      "own_counter_battery_discharge": {
+        "name": "Energía descargada (contador)"
       }
     },
     "switch": {
@@ -4447,7 +4546,8 @@
         "line_grid_sign": "Sensor de red: cuenta la inyección como positiva; la Energiezentrale invierte el signo.",
         "line_house_none": "Mediciones de la casa: ninguna; EOS calcula con el consumo anual. Puedes introducirlas después en «Configurar».",
         "pv_inverter": "{pv}, inversor {kw} kW",
-        "location_ha": "como en Home Assistant"
+        "location_ha": "como en Home Assistant",
+        "line_meters": "Contadores de energía que a partir de ahora solo envía la Energiezentrale: {names}"
       }
     },
     "measurement_check": {
@@ -4608,6 +4708,28 @@
         "no_wallbox": "Guardar este coche sin cargador propio",
         "skip": "Es el mismo coche: no añadirlo otra vez"
       }
+    },
+    "meter_source": {
+      "options": {
+        "send": "La Energiezentrale envía el valor",
+        "keep": "Solo los otros contadores",
+        "leave": "Dejarlo así"
+      }
+    },
+    "meter_names": {
+      "options": {
+        "solar": "Producción FV",
+        "grid_import": "Consumo de red",
+        "grid_export": "Inyección a la red",
+        "load": "Consumo de la casa",
+        "parallel": "(doble: la Energiezentrale también lo envía)"
+      }
+    }
+  },
+  "issues": {
+    "eos_meters": {
+      "title": "EOS recibe valores de energía dobles o ya no los recibe",
+      "description": "En EOS hay para al menos una energía otro contador junto al de la Energiezentrale, o EOS espera un contador anterior de la Energiezentrale. EOS suma todos los contadores y aprende previsiones erróneas. Abre **Ajustes** en la Energiezentrale y decide en **Contadores de energía en EOS** quién envía el valor, o déjalo así si ambos contadores son correctos. Después desaparece este aviso."
     }
   },
   "exceptions": {
@@ -4764,6 +4886,9 @@
             "current_step_a": "Menor cambio de corriente que se escribe (A)",
             "current_step_percent": "Menor cambio de corriente que se escribe (% del valor)",
             "voltage_max_age_s": "Segundos que una tensión de batería cuenta como actual",
+            "counter_battery_charge": "Contador: energía cargada (kWh, opcional)",
+            "counter_battery_discharge": "Contador: energía descargada (kWh, opcional)",
+            "counter_solar": "Contador: energía FV producida (kWh, opcional)",
             "inverter_dc": "Potencia CC del inversor (opcional)",
             "grid_power_sign": "Signo de la potencia de red",
             "storage_control_mode": "Modo de control de la batería",
@@ -4780,7 +4905,7 @@
             "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor.",
             "grid_meter_enabled": "Activado si el contador de red está conectado al equipo y no hay sensor de red propio.",
             "grid_meter_invert": "Actívalo solo si consumo e inyección aparecen al revés.",
-            "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter.",
+            "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter. Victron: ID de unidad del contador de red en el GX (Ajustes → Modbus TCP → Servicios); vacío = no se leen sus contadores de energía.",
             "grid_meter_host": "Déjalo vacío si el contador se lee a través del inversor.",
             "grid_meter_port": "0 = el mismo puerto que el inversor.",
             "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
@@ -4843,6 +4968,9 @@
             "current_step_a": "El inversor guarda cada ajuste escrito en una memoria flash que se desgasta. Por eso una corriente de carga, de descarga o de carga desde la red solo se escribe si difiere de la notificada en al menos tantos amperios o en el porcentaje de abajo, lo que sea mayor. 0 A, el máximo y una corriente que la descarga para la casa necesita se escriben siempre de inmediato.",
             "current_step_percent": "Parte de la corriente deseada que un cambio debe alcanzar para escribirse; por ejemplo, el 5 % de 60 A son 3 A. Así una tensión de batería que fluctúa no reescribe las corrientes en cada ciclo. Con 0 se escribe cada cambio de un amperio.",
             "voltage_max_age_s": "Qué antigüedad puede tener la lectura de la tensión de la batería para convertir una potencia en una corriente. Un sensor que solo notifica cuando cambia su valor calla durante mucho tiempo. Entonces, o si no está disponible, EOS sigue con la última tensión medida para que las corrientes no salten. La tensión nominal solo se usa hasta la primera medición.",
+            "counter_battery_charge": "El contador total de este equipo, que solo aumenta (Wh, kWh o MWh). La ventaja: permite evaluaciones más precisas, porque un contador también registra la energía entre dos lecturas de potencia. Con varias baterías, cada una necesita el suyo. Déjalo vacío si no tienes ninguno o si el equipo lo proporciona él mismo.",
+            "counter_battery_discharge": "El contador total de este equipo, que solo aumenta (Wh, kWh o MWh). La ventaja: permite evaluaciones más precisas, porque un contador también registra la energía entre dos lecturas de potencia. Con varias baterías, cada una necesita el suyo. Déjalo vacío si no tienes ninguno o si el equipo lo proporciona él mismo.",
+            "counter_solar": "El contador total de este equipo, que solo aumenta (Wh, kWh o MWh). La ventaja: permite evaluaciones más precisas, porque un contador también registra la energía entre dos lecturas de potencia. Con varios equipos FV, cada uno necesita el suyo; solo cuenta si la potencia FV viene de los equipos y no de las mediciones de la casa. Déjalo vacío si no tienes ninguno o si el equipo lo proporciona él mismo.",
             "inverter_dc": "SolarEdge: el sensor «Potencia CC» del inversor (W o kW). EOS le suma la potencia que carga la batería y obtiene así la potencia fotovoltaica.",
             "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
             "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
@@ -4969,7 +5097,7 @@
                 "grid_meter_host": "Déjalo vacío si el contador se lee a través del inversor.",
                 "grid_meter_invert": "Actívalo solo si consumo e inyección aparecen al revés.",
                 "grid_meter_port": "0 = el mismo puerto que el inversor.",
-                "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter.",
+                "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter. Victron: ID de unidad del contador de red en el GX (Ajustes → Modbus TCP → Servicios); vacío = no se leen sus contadores de energía.",
                 "grid_setpoint": "Regulador de Home Assistant (número) para la consigna de red ESS (W); solo necesario para el control.",
                 "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante.",
                 "house_total": "Todos los consumidores juntos, incluidos coche y bomba de calor (W o kW).",
@@ -5030,13 +5158,19 @@
                 "solar": "Potencia FV",
                 "inverter_ac": "Potencia actual del inversor (opcional)",
                 "grid": "Potencia de red",
-                "grid_source": "Mide la conexión a la red"
+                "grid_source": "Mide la conexión a la red",
+                "counter_solar": "Contador: energía FV producida (kWh, opcional)",
+                "counter_grid_import": "Contador: importación de la red (kWh, opcional)",
+                "counter_grid_export": "Contador: exportación a la red (kWh, opcional)"
               },
               "data_description": {
                 "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
                 "inverter_ac": "Una medición de Home Assistant que cambia continuamente (W o kW, positiva al entregar), no la potencia nominal de la placa. Si no tienes ninguna, deja el campo vacío.",
                 "grid": "Positiva al consumir de la red, negativa al inyectar (W o kW). SolarEdge: decide el campo «Signo de la potencia de red» de «Avanzado».",
-                "grid_source": "Actívalo solo si este equipo lee el contador de la acometida."
+                "grid_source": "Actívalo solo si este equipo lee el contador de la acometida.",
+                "counter_solar": "El contador total de este equipo, que solo aumenta (Wh, kWh o MWh). La ventaja: permite evaluaciones más precisas, porque un contador también registra la energía entre dos lecturas de potencia. Con varios equipos FV, cada uno necesita el suyo; solo cuenta si la potencia FV viene de los equipos y no de las mediciones de la casa. Déjalo vacío si no tienes ninguno o si el equipo lo proporciona él mismo.",
+                "counter_grid_import": "El contador total de la acometida, que solo aumenta (Wh, kWh o MWh). Indícalo en un solo lugar. La ventaja: permite evaluaciones más precisas, porque un contador también registra la energía entre dos lecturas de potencia. Déjalo vacío si no tienes ninguno o si el equipo lo proporciona él mismo.",
+                "counter_grid_export": "El contador total de la acometida, que solo aumenta (Wh, kWh o MWh). Indícalo en un solo lugar. La ventaja: permite evaluaciones más precisas, porque un contador también registra la energía entre dos lecturas de potencia. Déjalo vacío si no tienes ninguno o si el equipo lo proporciona él mismo."
               }
             }
           }
@@ -5167,7 +5301,7 @@
             "grid_meter_host": "Déjalo vacío si el contador se lee a través del inversor.",
             "grid_meter_invert": "Actívalo solo si consumo e inyección aparecen al revés.",
             "grid_meter_port": "0 = el mismo puerto que el inversor.",
-            "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter.",
+            "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter. Victron: ID de unidad del contador de red en el GX (Ajustes → Modbus TCP → Servicios); vacío = no se leen sus contadores de energía.",
             "grid_setpoint": "Regulador de Home Assistant (número) para la consigna de red ESS (W); solo necesario para el control.",
             "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante.",
             "house_total": "Todos los consumidores juntos, incluidos coche y bomba de calor (W o kW).",
@@ -5334,7 +5468,7 @@
                 "grid_meter_host": "Déjalo vacío si el contador se lee a través del inversor.",
                 "grid_meter_invert": "Actívalo solo si consumo e inyección aparecen al revés.",
                 "grid_meter_port": "0 = el mismo puerto que el inversor.",
-                "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter.",
+                "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter. Victron: ID de unidad del contador de red en el GX (Ajustes → Modbus TCP → Servicios); vacío = no se leen sus contadores de energía.",
                 "grid_setpoint": "Regulador de Home Assistant (número) para la consigna de red ESS (W); solo necesario para el control.",
                 "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante.",
                 "house_total": "Todos los consumidores juntos, incluidos coche y bomba de calor (W o kW).",
@@ -5499,7 +5633,7 @@
             "grid_meter_host": "Déjalo vacío si el contador se lee a través del inversor.",
             "grid_meter_invert": "Actívalo solo si consumo e inyección aparecen al revés.",
             "grid_meter_port": "0 = el mismo puerto que el inversor.",
-            "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter.",
+            "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter. Victron: ID de unidad del contador de red en el GX (Ajustes → Modbus TCP → Servicios); vacío = no se leen sus contadores de energía.",
             "grid_setpoint": "Regulador de Home Assistant (número) para la consigna de red ESS (W); solo necesario para el control.",
             "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante.",
             "house_total": "Todos los consumidores juntos, incluidos coche y bomba de calor (W o kW).",
@@ -5666,7 +5800,7 @@
                 "grid_meter_host": "Déjalo vacío si el contador se lee a través del inversor.",
                 "grid_meter_invert": "Actívalo solo si consumo e inyección aparecen al revés.",
                 "grid_meter_port": "0 = el mismo puerto que el inversor.",
-                "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter.",
+                "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter. Victron: ID de unidad del contador de red en el GX (Ajustes → Modbus TCP → Servicios); vacío = no se leen sus contadores de energía.",
                 "grid_setpoint": "Regulador de Home Assistant (número) para la consigna de red ESS (W); solo necesario para el control.",
                 "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante.",
                 "house_total": "Todos los consumidores juntos, incluidos coche y bomba de calor (W o kW).",
@@ -5831,7 +5965,7 @@
             "grid_meter_host": "Déjalo vacío si el contador se lee a través del inversor.",
             "grid_meter_invert": "Actívalo solo si consumo e inyección aparecen al revés.",
             "grid_meter_port": "0 = el mismo puerto que el inversor.",
-            "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter.",
+            "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter. Victron: ID de unidad del contador de red en el GX (Ajustes → Modbus TCP → Servicios); vacío = no se leen sus contadores de energía.",
             "grid_setpoint": "Regulador de Home Assistant (número) para la consigna de red ESS (W); solo necesario para el control.",
             "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante.",
             "house_total": "Todos los consumidores juntos, incluidos coche y bomba de calor (W o kW).",
@@ -5998,7 +6132,7 @@
                 "grid_meter_host": "Déjalo vacío si el contador se lee a través del inversor.",
                 "grid_meter_invert": "Actívalo solo si consumo e inyección aparecen al revés.",
                 "grid_meter_port": "0 = el mismo puerto que el inversor.",
-                "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter.",
+                "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter. Victron: ID de unidad del contador de red en el GX (Ajustes → Modbus TCP → Servicios); vacío = no se leen sus contadores de energía.",
                 "grid_setpoint": "Regulador de Home Assistant (número) para la consigna de red ESS (W); solo necesario para el control.",
                 "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante.",
                 "house_total": "Todos los consumidores juntos, incluidos coche y bomba de calor (W o kW).",
@@ -6163,7 +6297,7 @@
             "grid_meter_host": "Déjalo vacío si el contador se lee a través del inversor.",
             "grid_meter_invert": "Actívalo solo si consumo e inyección aparecen al revés.",
             "grid_meter_port": "0 = el mismo puerto que el inversor.",
-            "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter.",
+            "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter. Victron: ID de unidad del contador de red en el GX (Ajustes → Modbus TCP → Servicios); vacío = no se leen sus contadores de energía.",
             "grid_setpoint": "Regulador de Home Assistant (número) para la consigna de red ESS (W); solo necesario para el control.",
             "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante.",
             "house_total": "Todos los consumidores juntos, incluidos coche y bomba de calor (W o kW).",
@@ -6330,7 +6464,7 @@
                 "grid_meter_host": "Déjalo vacío si el contador se lee a través del inversor.",
                 "grid_meter_invert": "Actívalo solo si consumo e inyección aparecen al revés.",
                 "grid_meter_port": "0 = el mismo puerto que el inversor.",
-                "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter.",
+                "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter. Victron: ID de unidad del contador de red en el GX (Ajustes → Modbus TCP → Servicios); vacío = no se leen sus contadores de energía.",
                 "grid_setpoint": "Regulador de Home Assistant (número) para la consigna de red ESS (W); solo necesario para el control.",
                 "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante.",
                 "house_total": "Todos los consumidores juntos, incluidos coche y bomba de calor (W o kW).",
@@ -6495,7 +6629,7 @@
             "grid_meter_host": "Déjalo vacío si el contador se lee a través del inversor.",
             "grid_meter_invert": "Actívalo solo si consumo e inyección aparecen al revés.",
             "grid_meter_port": "0 = el mismo puerto que el inversor.",
-            "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter.",
+            "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter. Victron: ID de unidad del contador de red en el GX (Ajustes → Modbus TCP → Servicios); vacío = no se leen sus contadores de energía.",
             "grid_setpoint": "Regulador de Home Assistant (número) para la consigna de red ESS (W); solo necesario para el control.",
             "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante.",
             "house_total": "Todos los consumidores juntos, incluidos coche y bomba de calor (W o kW).",
@@ -6662,7 +6796,7 @@
                 "grid_meter_host": "Déjalo vacío si el contador se lee a través del inversor.",
                 "grid_meter_invert": "Actívalo solo si consumo e inyección aparecen al revés.",
                 "grid_meter_port": "0 = el mismo puerto que el inversor.",
-                "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter.",
+                "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter. Victron: ID de unidad del contador de red en el GX (Ajustes → Modbus TCP → Servicios); vacío = no se leen sus contadores de energía.",
                 "grid_setpoint": "Regulador de Home Assistant (número) para la consigna de red ESS (W); solo necesario para el control.",
                 "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante.",
                 "house_total": "Todos los consumidores juntos, incluidos coche y bomba de calor (W o kW).",
@@ -6876,7 +7010,7 @@
             "grid_meter_host": "Déjalo vacío si el contador se lee a través del inversor.",
             "grid_meter_invert": "Actívalo solo si consumo e inyección aparecen al revés.",
             "grid_meter_port": "0 = el mismo puerto que el inversor.",
-            "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter.",
+            "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter. Victron: ID de unidad del contador de red en el GX (Ajustes → Modbus TCP → Servicios); vacío = no se leen sus contadores de energía.",
             "grid_setpoint": "Regulador de Home Assistant (número) para la consigna de red ESS (W); solo necesario para el control.",
             "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante.",
             "house_total": "Todos los consumidores juntos, incluidos coche y bomba de calor (W o kW).",
@@ -7042,7 +7176,7 @@
                 "grid_meter_host": "Déjalo vacío si el contador se lee a través del inversor.",
                 "grid_meter_invert": "Actívalo solo si consumo e inyección aparecen al revés.",
                 "grid_meter_port": "0 = el mismo puerto que el inversor.",
-                "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter.",
+                "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter. Victron: ID de unidad del contador de red en el GX (Ajustes → Modbus TCP → Servicios); vacío = no se leen sus contadores de energía.",
                 "grid_setpoint": "Regulador de Home Assistant (número) para la consigna de red ESS (W); solo necesario para el control.",
                 "host": "Cuatro números con puntos (como 192.168.x.x) o el nombre en la red, sin http://. La encuentras en tu router, entre los dispositivos conectados. En los equipos Modbus debe estar activado «Modbus TCP»; lo hace tu instalador o la app del fabricante.",
                 "house_total": "Todos los consumidores juntos, incluidos coche y bomba de calor (W o kW).",
@@ -7105,6 +7239,7 @@
         "not_loaded": "La integración no está en marcha. Inténtalo más tarde.",
         "victron_host": "Nombre de host / IP del GX: introduce un nombre de host o una dirección IP válidos, sin http://, ruta ni puerto.",
         "victron_port": "Puerto Modbus TCP del GX: introduce un número entero de 1 a 65535 (predeterminado: 502).",
+        "victron_grid_meter_unit_id": "ID de unidad del contador de red en el GX: introduce un número entero de 1 a 247 o déjalo vacío; vacío = no se leen sus contadores de energía.",
         "victron_phases": "Fases del sistema: selecciona 1 o 3.",
         "victron_max_charge_current": "Corriente de carga permitida: introduce un número entero de 1 a 32766 A CC.",
         "victron_max_discharge_power": "Potencia de inversor permitida: introduce de 10 a 327660 W en pasos de 10 W.",
@@ -7142,6 +7277,7 @@
         "other_page_invalid": "Falta un valor en otra página (mediciones o control). Añádelo allí.",
         "capacity_missing": "Introduce el tamaño en kWh. Está en la ficha técnica o en la app del fabricante.",
         "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y está activado Modbus TCP en el equipo? Si solo está apagado ahora, envía la página otra vez.",
+        "counter_twice": "El mismo contador ya está indicado para otra energía u otro equipo. Cada contador solo puede usarse una vez.",
         "address_in_use": "Este equipo ya está configurado. Si de verdad hay dos equipos en esta dirección, envía la página otra vez y dales después puertos o direcciones Modbus distintos.",
         "address_duplicate": "Ya hay otro equipo configurado con esta dirección, este puerto y esta dirección Modbus. Cambia uno de estos datos.",
         "device_configured": "El equipo encontrado ya está configurado. Lo encuentras en la página de la integración. Para añadir otro, introduce su dirección.",
@@ -7204,7 +7340,10 @@
             "grid_meter_port": "Puerto del contador de red",
             "solar": "Potencia FV",
             "inverter_ac": "Potencia actual del inversor (opcional)",
-            "grid": "Potencia de red"
+            "grid": "Potencia de red",
+            "counter_solar": "Contador: energía FV producida (kWh, opcional)",
+            "counter_grid_import": "Contador: importación de la red (kWh, opcional)",
+            "counter_grid_export": "Contador: exportación a la red (kWh, opcional)"
           },
           "data_description": {
             "grid_source": "Actívalo solo si este equipo lee el contador de la acometida.",
@@ -7213,12 +7352,15 @@
             "unit_id": "Ya está puesta la dirección habitual del fabricante. Aparece en los ajustes Modbus del inversor.",
             "grid_meter_enabled": "Activado si el contador de red está conectado al equipo y no hay sensor de red propio.",
             "grid_meter_invert": "Actívalo solo si consumo e inyección aparecen al revés.",
-            "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter.",
+            "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter. Victron: ID de unidad del contador de red en el GX (Ajustes → Modbus TCP → Servicios); vacío = no se leen sus contadores de energía.",
             "grid_meter_host": "Déjalo vacío si el contador se lee a través del inversor.",
             "grid_meter_port": "0 = el mismo puerto que el inversor.",
             "solar": "Una medición de Home Assistant con la potencia actual de la instalación solar (W o kW); cambia continuamente.",
             "inverter_ac": "Una medición de Home Assistant que cambia continuamente (W o kW, positiva al entregar), no la potencia nominal de la placa. Si no tienes ninguna, deja el campo vacío.",
-            "grid": "Positiva al consumir de la red, negativa al inyectar (W o kW)."
+            "grid": "Positiva al consumir de la red, negativa al inyectar (W o kW).",
+            "counter_solar": "El contador total de este equipo, que solo aumenta (Wh, kWh o MWh). La ventaja: permite evaluaciones más precisas, porque un contador también registra la energía entre dos lecturas de potencia. Con varios equipos FV, cada uno necesita el suyo; solo cuenta si la potencia FV viene de los equipos y no de las mediciones de la casa. Déjalo vacío si no tienes ninguno o si el equipo lo proporciona él mismo.",
+            "counter_grid_import": "El contador total de la acometida, que solo aumenta (Wh, kWh o MWh). Indícalo en un solo lugar. La ventaja: permite evaluaciones más precisas, porque un contador también registra la energía entre dos lecturas de potencia. Déjalo vacío si no tienes ninguno o si el equipo lo proporciona él mismo.",
+            "counter_grid_export": "El contador total de la acometida, que solo aumenta (Wh, kWh o MWh). Indícalo en un solo lugar. La ventaja: permite evaluaciones más precisas, porque un contador también registra la energía entre dos lecturas de potencia. Déjalo vacío si no tienes ninguno o si el equipo lo proporciona él mismo."
           },
           "sections": {
             "advanced": {
@@ -7243,7 +7385,7 @@
                 "grid_meter_host": "Déjalo vacío si el contador se lee a través del inversor.",
                 "grid_meter_invert": "Actívalo solo si consumo e inyección aparecen al revés.",
                 "grid_meter_port": "0 = el mismo puerto que el inversor.",
-                "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter.",
+                "grid_meter_unit_id": "Normalmente 200 en el Fronius Smart Meter. Victron: ID de unidad del contador de red en el GX (Ajustes → Modbus TCP → Servicios); vacío = no se leen sus contadores de energía.",
                 "host": "Dirección IP o nombre en la red, sin http:// ni puerto.",
                 "inverter_ac": "Una medición de Home Assistant que cambia continuamente (W o kW, positiva al entregar), no la potencia nominal de la placa. Si no tienes ninguna, deja el campo vacío.",
                 "port": "Ya está puesto el puerto habitual del fabricante. Cámbialo solo si el equipo usa otro.",
@@ -7260,6 +7402,7 @@
         "not_loaded": "La integración no está en marcha. Inténtalo más tarde.",
         "victron_host": "Nombre de host / IP del GX: introduce un nombre de host o una dirección IP válidos, sin http://, ruta ni puerto.",
         "victron_port": "Puerto Modbus TCP del GX: introduce un número entero de 1 a 65535 (predeterminado: 502).",
+        "victron_grid_meter_unit_id": "ID de unidad del contador de red en el GX: introduce un número entero de 1 a 247 o déjalo vacío; vacío = no se leen sus contadores de energía.",
         "victron_phases": "Fases del sistema: selecciona 1 o 3.",
         "victron_max_charge_current": "Corriente de carga permitida: introduce un número entero de 1 a 32766 A CC.",
         "victron_max_discharge_power": "Potencia de inversor permitida: introduce de 10 a 327660 W en pasos de 10 W.",
@@ -7297,6 +7440,7 @@
         "capacity_missing": "Introduce el tamaño en kWh. Está en la ficha técnica o en la app del fabricante.",
         "inverter_has_storage": "Este inversor tiene una batería. Añádelo con «Añadir batería»; si no, EOS no planifica la batería. Si solo quieres los valores fotovoltaicos, envía la página otra vez.",
         "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y está activado Modbus TCP en el equipo? Si solo está apagado ahora, envía la página otra vez.",
+        "counter_twice": "El mismo contador ya está indicado para otra energía u otro equipo. Cada contador solo puede usarse una vez.",
         "address_duplicate": "Ya hay otro equipo configurado con esta dirección, este puerto y esta dirección Modbus. Cambia uno de estos datos.",
         "phases_or_no_switching": "Sin una entidad de fases, desactiva «Usar conmutación de fases». La wallbox carga entonces con tres fases, o con una para un vehículo monofásico."
       },
@@ -7390,6 +7534,7 @@
             "tls_cert": "Certificado TLS (opcional)",
             "tls_key": "Clave TLS (opcional)",
             "switch": "Interruptor del enchufe",
+            "energy_entity": "Contador: energía cargada por el cargador (kWh, opcional)",
             "shared_wallbox": "Cómo continuar"
           },
           "data_description": {
@@ -7421,6 +7566,7 @@
             "tls_key": "Ruta del archivo con la clave privada.",
             "switch": "Interruptor que enciende y apaga el enchufe.",
             "max_current_a": "11 kW = 16, 22 kW = 32. Si no lo sabes: 16.",
+            "energy_entity": "El contador total de este cargador, que solo aumenta (Wh, kWh o MWh), no el de una sola carga. La ventaja: permite evaluaciones más precisas, porque un contador también registra la energía entre dos lecturas de potencia. Con varios cargadores, cada uno necesita el suyo. Déjalo vacío si no tienes ninguno o si el equipo lo proporciona él mismo.",
             "shared_wallbox": "Otro coche no necesita un cargador propio: el panel o su sensor de enchufado lo asignan al cargador en el que está."
           },
           "sections": {
@@ -7547,6 +7693,7 @@
         "not_loaded": "La integración no está en marcha. Inténtalo más tarde.",
         "victron_host": "Nombre de host / IP del GX: introduce un nombre de host o una dirección IP válidos, sin http://, ruta ni puerto.",
         "victron_port": "Puerto Modbus TCP del GX: introduce un número entero de 1 a 65535 (predeterminado: 502).",
+        "victron_grid_meter_unit_id": "ID de unidad del contador de red en el GX: introduce un número entero de 1 a 247 o déjalo vacío; vacío = no se leen sus contadores de energía.",
         "victron_phases": "Fases del sistema: selecciona 1 o 3.",
         "victron_max_charge_current": "Corriente de carga permitida: introduce un número entero de 1 a 32766 A CC.",
         "victron_max_discharge_power": "Potencia de inversor permitida: introduce de 10 a 327660 W en pasos de 10 W.",
@@ -7583,6 +7730,7 @@
         "other_page_invalid": "Falta un valor en otra página (mediciones o control). Añádelo allí.",
         "capacity_missing": "Introduce el tamaño en kWh. Está en la ficha técnica o en la app del fabricante.",
         "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y está activado Modbus TCP en el equipo? Si solo está apagado ahora, envía la página otra vez.",
+        "counter_twice": "El mismo contador ya está indicado para otra energía u otro equipo. Cada contador solo puede usarse una vez.",
         "wallbox_shared": "Este cargador ya está asignado a «{other}». Cada cargador pertenece a un solo coche eléctrico. Cambia los campos o elige abajo cómo continuar.",
         "wallbox_shared_advanced": "Un valor en «Avanzado» ya pertenece al cargador de «{other}». Cada cargador pertenece a un solo coche eléctrico. Cámbialo allí o elige abajo cómo continuar.",
         "phases_or_no_switching": "Sin una entidad de fases, desactiva «Usar conmutación de fases». La wallbox carga entonces con tres fases, o con una para un vehículo monofásico."

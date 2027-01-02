@@ -131,6 +131,9 @@ class EOSSync:
         pending = [(app, app.eos_measurements, exchange) for app in self.coordinator.vehicle_controllers()
                    if (exchange := app.take_measurement_exchange()) is not None]
         if pending:
+            # The energies of the house go once, with the first vehicle.
+            app, sync, exchange = pending[0]
+            pending[0] = app, sync, partial(exchange, meters=self.coordinator.energy_slices.meters())
             self.measurement_task = self.coordinator.hass.async_create_background_task(
                 self._sync_measurements(pending), 'EOS measurements')
 

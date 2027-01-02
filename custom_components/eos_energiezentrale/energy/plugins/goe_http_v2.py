@@ -2,6 +2,7 @@
 
 https://github.com/goecharger/go-eCharger-API-v2/blob/main/http-en.md
 """
+from dataclasses import replace
 from datetime import datetime, timezone
 from http.client import HTTPException
 import json
@@ -13,7 +14,7 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, ProxyHandler, build_opener
 
 from ..sdk import (
-    DeviceReadError, HardwareAPIError, NoRedirect, PluginField, PluginInfo, RequestDeadline,
+    CounterPoll, DeviceReadError, HardwareAPIError, NoRedirect, PluginField, PluginInfo, RequestDeadline,
     WallboxDriver, WallboxFeatures, WallboxReading, base_url, bounded, parameters, report_write,
 )
 
@@ -46,9 +47,10 @@ IDLE_REASONS={1:'charger_overtemperature',2:'access_control',5:'charger_logic',6
     31:'grid_monitoring',32:'unbalanced_load',34:'grid_monitoring',35:'ocpp'}
 RELEASE_CONFIRM_S=10
 CONFIRM_S=4
-# modelStatus, acs, lmo, sua and fwv only explain the charger's own decision (diagnostics).
+# modelStatus, acs, lmo, sua and fwv only explain the charger's own decision (diagnostics);
+# eto is the energy charged over the life of the charger.
 STATUS_KEYS=('car','err','frc','alw','amp','ama','adi','cbl','var','nrg','psm','pnp','pha','fsp','mca',
-             'modelStatus','acs','lmo','sua','fwv')
+             'modelStatus','acs','lmo','sua','fwv','eto')
 _LOGGER=logging.getLogger(__name__)
 # Names from the go-e API v2 key reference (API_KEYS_FIRMWARE/apikeys-en.md).
 CAR_STATES={0:'Unknown',1:'Idle',2:'Charging',3:'WaitCar',4:'Complete',5:'Error'}
@@ -99,6 +101,12 @@ def power(value):
     return None if watts is None else max(0.,watts)
 
 
+def charged_energy(data):
+    """kWh charged over the life of the charger (eto, Wh); ``wh`` starts again with every vehicle."""
+    total=bounded(data.get('eto'),0,1e12)
+    return total/1000 if total is not None else None
+
+
 def integer(value,minimum,maximum):
     return value if type(value) is int and minimum<=value<=maximum else None
 
@@ -107,6 +115,7 @@ class GoEHTTPv2(WallboxDriver):
     info=PluginInfo('goe_http_v2','go-e Charger – lokale HTTP-API v2','wallbox')
     # Shadow mode: every write is handed to ``self.ha.hold`` first, see ``_set``.
     shadow_capable=True
+    counter_keys=('car',)
     configuration=(
         PluginField('url','Local HTTP API v2 base URL','text',default='http://go-echarger.local'),
         PluginField('phase_switching','Enable supported 1-/3-phase switching','boolean',default=False),
@@ -140,6 +149,7 @@ class GoEHTTPv2(WallboxDriver):
         # Last charger decision for diagnostics; each change is logged at INFO.
         self.charger_status=None
         self._source_problems={}
+        self.energy=CounterPoll(self.info.identifier)
 
     def _request(self,path,timeout=None):
         timeout=REQUEST_TIMEOUT_S if timeout is None else timeout
@@ -314,7 +324,9 @@ class GoEHTTPv2(WallboxDriver):
 
     def _read(self,states,now):
         self._source_problems={}
-        try: return self._observe(now)[0]
+        try:
+            sample,data,_,_=self._observe(now)
+            return replace(sample,counters=self.energy.read(now,lambda:{'car':charged_energy(data)}))
         except GoEAPIError as error:
             from ..sdk import partial_read_failure
             partial_read_failure(self, error, 'telemetry')

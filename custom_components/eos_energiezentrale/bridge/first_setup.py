@@ -22,13 +22,14 @@ class _Offline:
 
 
 def setup_hardware(options):
-    """EOS device rows (``Commissioning.hardware``) of ``options`` (blocking, executor)."""
+    """EOS device rows and energy meters (``Commissioning.hardware``, ``.meters``) of ``options`` (blocking, executor)."""
     with TemporaryDirectory(prefix='eos-setup-') as directory:
         app = create_controller(_Offline(), options, Path(directory))
         vehicles = tuple(child for _, child, _ in app.controllers) if hasattr(app, 'controllers') else (app,)
         coordinator = SimpleNamespace(app=app, vehicle_controllers=lambda: vehicles)
         try:
-            return Commissioning(coordinator).hardware()
+            commissioning = Commissioning(coordinator)
+            return commissioning.hardware(), commissioning.meters()
         finally:
             for controller in {app, *vehicles}:
                 close = getattr(getattr(controller, 'history', None), 'close', None)

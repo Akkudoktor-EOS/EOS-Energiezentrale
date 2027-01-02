@@ -58,6 +58,19 @@ function open(snapshot: object = {}, options: { code?: 'de' | 'en'; request?: (a
 }
 
 describe('settings', () => {
+  it('show a doubled energy meter in every section, and the others only next to the EOS wizard', async () => {
+    const row = { name: 'load', state: 'parallel', others: ['sensor.house'], available: true, problem: true }
+    const first = open({ eos_meters: [row] })
+    await flush()
+    expect(first.$('[data-meter-problem]')).not.toBeNull()
+    reset()
+    const second = open({ eos_meters: [{ ...row, state: 'own', others: [], problem: false }] })
+    await flush()
+    expect(second.$('[data-eos-meters]')).toBeNull()
+    await second.click('[data-section="wizard"]')
+    expect(second.$('[data-eos-meters]')).not.toBeNull()
+  })
+
   it('fill from the backend and save only after a change, with typed values', async () => {
     const { $, text, input, set, click, calls, page, refresh, messages } = open()
     await flush()

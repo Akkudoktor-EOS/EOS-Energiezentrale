@@ -456,6 +456,7 @@ dabei gleich; Verlauf, Statistiken und Automationen bleiben erhalten.
 | Kachelsensoren Energie und Kosten aus dem Speicher, „Speicher voll oder leer um“ (`tile_…`) | der Speicher; bei mehreren Speichern EOS Energiezentrale |
 | Kachelsensoren Verbrauch, Kosten und Ersparnis eines Fahrzeugs und die Werte „E-Auto“ (`tile_…`) | dieses Fahrzeug; die „E-Auto“-Werte beim einzigen Fahrzeug, sonst EOS Energiezentrale |
 | Je Haushaltsgerät: Automatik erlauben, Status, Nächster geplanter Start, Verbrauch je Lauf, Laufzeit (`appliance_<id>_<schlüssel>`) | dieses Haushaltsgerät |
+| Zähler der Geräte (`counter_<name>`, je Fahrzeug der Fahrzeugliste `vehicle_<id>_counter_car`), siehe unten | geladene Energie der Wallbox am Fahrzeug, Energie des Speichers am Speicher, Netz und PV an EOS Energiezentrale |
 | Solarleistung, Haus ohne Auto und Wärmepumpe, Wärmepumpenleistung, Netzbezug / Einspeisung, Haus gesamt, Bezugspreis, Energiesteuerung (`control`), PV-Einspeisereserve (`reserve_w`), Regelintervall (`regulation_interval_s`), EOS-Plan aktuell, Reglerstörung, Gerätefreigabe ausstehend, Notstrombetrieb, alle übrigen Kachelsensoren | EOS Energiezentrale |
 
 Ohne Wallbox bleiben die Fahrzeugentitäten an EOS Energiezentrale, ohne Speicher in der Geräteliste
@@ -480,6 +481,17 @@ bleiben Steuerelemente, ebenso **Automatik erlauben** eines Haushaltsgeräts, da
 der Energiesteuerung zurückgesetzt wird; Reglerstörung bleibt ein Sensor. Home Assistant zeigt Entitäten unter
 Konfiguration und Diagnose nicht im automatisch erstellten Dashboard; in eigenen Dashboards und
 Automationen bleiben sie nutzbar.
+
+### Zähler der Geräte als Sensoren
+
+Liest ein Geräte-Plugin Energiezähler (welche das sind, zeigt die Tabelle unter
+[Energie auf Zeitscheiben](troubleshooting.md#energie-auf-zeitscheiben-vergleichslauf)), gibt es dafür je einen Sensor in kWh (`total_increasing`), der
+sich für das Energie-Dashboard eignet. Diese Sensoren sind **deaktiviert** angelegt, weil viele
+Anlagen denselben Zähler schon über eine andere Integration haben; aktiviert werden sie unter
+**Einstellungen → Geräte & Dienste → Entitäten**. Sie zeigen immer den Zähler des Geräts, auch wenn
+für die Auswertung ein anderer Sensor eingetragen ist. Jeder Speicher und jede Wallbox hat eigene
+Sensoren an ihrem Gerät, ein PV-Wechselrichter einen mit seinem Namen. Ist das Gerät nicht erreichbar, bleibt
+der letzte Stand stehen, auch über einen Neustart; ein Gerät ohne Zähler bleibt „unbekannt“.
 
 ### Kachelwerte als Sensoren
 
