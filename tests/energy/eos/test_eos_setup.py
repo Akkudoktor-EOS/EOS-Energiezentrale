@@ -808,6 +808,31 @@ def test_a_renewed_key_whose_save_failed_is_saved_by_leaving_the_meters_again(se
     assert not any(method == 'PUT' for method, _, _ in backend.calls)
 
 
+@pytest.mark.parametrize('earlier', [False, True])
+@pytest.mark.parametrize('answer', ['refused', 'something else', 'silence'])
+def test_only_a_choice_eos_may_hold_is_saved_later(setup_backend, earlier, answer):
+    """A choice EOS refused or did not take leaves nothing to save, and does not forget an earlier one that is."""
+    setup, backend = setup_backend
+    if earlier:
+        backend.fail_save = True
+        with pytest.raises(BackendError):
+            setup.change_meters(OWN, {'load': SEND})
+        backend.fail_save = False
+
+    def other(url, method='GET', payload=None, **more):
+        if method == 'PUT' and url.endswith('/v1/config'):
+            if answer == 'refused':
+                raise backend.problem(url, 422, 'refused')
+            if answer == 'silence':
+                raise TimeoutError
+            payload = {}
+        return backend.request(url, method, payload, **more)
+    with patch('custom_components.eos_energiezentrale.energy.eos.setup.request', side_effect=other), pytest.raises(Exception):
+        setup.change_meters(OWN, {'solar': SEND})
+    setup.save_meters()
+    assert backend.saved is (earlier or answer == 'silence')
+
+
 def test_a_choice_eos_took_without_saving_it_can_be_saved_later(setup_backend):
     setup, backend = setup_backend
     setup.save_meters()

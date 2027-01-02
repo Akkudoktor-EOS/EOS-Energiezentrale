@@ -15,8 +15,9 @@ _LOGGER = logging.getLogger(__name__)
 
 COUNTER_KEYS = frozenset(('solar', 'grid_import', 'grid_export', 'battery_charge', 'battery_discharge', 'car', 'heat'))
 COUNTER_INTERVAL_S = 60
-# A failed read may have cost a control cycle its time; the next attempt waits longer, and twice as long after
-# each further failure: a device that never answers for its counters is asked once an hour in the end.
+# A failed read may have cost a control cycle its time. A single missed answer is tried again with the next regular
+# read; after a second failure in a row the next attempt waits longer, and twice as long after each further one: a
+# device that never answers for its counters is asked once an hour in the end.
 COUNTER_RETRY_S = 900
 COUNTER_RETRY_MAX_S = 3600
 COUNTER_MAX_AGE_S = 600
@@ -53,7 +54,7 @@ class CounterPoll:
         self.values = {}
         self.at = self.wait = None
         self.failed = False
-        self.retry = COUNTER_RETRY_S
+        self.retry = COUNTER_INTERVAL_S
 
     def missed(self, now):
         """Whether the read of this cycle failed: further counters of the same device then wait for the next one,
@@ -69,12 +70,12 @@ class CounterPoll:
             self.values = {key: Measurement(value, now) for key, value in collect().items() if value is not None}
         except (OSError, ValueError) as error:
             self.values, self.wait = {}, timedelta(seconds=self.retry)
-            self.retry = min(2 * self.retry, COUNTER_RETRY_MAX_S)
+            self.retry = min(max(2 * self.retry, COUNTER_RETRY_S), COUNTER_RETRY_MAX_S)
             if not self.failed:
                 _LOGGER.info('Energy counters not readable: plugin=%s exception=%s', self.name, type(error).__name__)
             self.failed = True
         else:
             if self.failed:
                 _LOGGER.info('Energy counters readable again: plugin=%s', self.name)
-            self.failed, self.retry = False, COUNTER_RETRY_S
+            self.failed, self.retry = False, COUNTER_INTERVAL_S
         return self.values

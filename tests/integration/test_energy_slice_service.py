@@ -307,6 +307,38 @@ class ChangedSourceTest(HomeAssistantCase):
             await coordinator.async_stop()
 
 
+    async def heated(self, seconds, base=T0, **options):
+        """A start with the heat pump measured, its polls, and the totals they showed."""
+        coordinator, app = self.site('sensor.pv')
+        app.config.options.update({'heat_entity': 'sensor.heat', **options})
+        seen = []
+        for second in seconds:
+            stamp = (base + timedelta(seconds=second)).isoformat()
+            watts = {'solar': 1200, 'grid': 600, 'battery_charge': 0, 'battery_discharge': 0, 'car': 0, 'heat': 300}
+            app.energy_inputs = {'time': stamp, 'counters': {}, 'expected': list(watts),
+                                 'readings': {**{key: [value, stamp] for key, value in watts.items()}, 'house_total': None}}
+            seen.append((await self.poll(coordinator))['energy_totals'])
+        await coordinator.async_stop()
+        return coordinator.energy_slices, seen
+
+    async def test_another_heat_pump_sensor_leaves_the_load_as_it_is(self):
+        """The load contains the heat pump either way; only the house without it is another meter."""
+        _, before = await self.heated(range(0, 905, 5))
+        service, after = await self.heated(range(925, 1300, 5), heat_entity='sensor.other_heat')
+        self.assertEqual((service.edition('load'), service.edition('house')), (1, 2))
+        load = [values['load'] for values in after if 'load' in values]
+        self.assertGreaterEqual(min(load), before[-1]['load'])
+        self.assertEqual(load, sorted(load))
+
+    async def test_a_changed_total_goes_on_after_the_clock_was_set_back(self):
+        ahead = T0 + timedelta(days=1)
+        await self.heated(range(0, 300, 5), ahead, pv_entity='sensor.wrong_pv')
+        # The source changed while the clock was a day ahead; then it is corrected.
+        await self.heated(range(310, 320, 5), ahead)
+        _, seen = await self.heated(range(330, 1200, 5))
+        self.assertLessEqual({'solar', 'load', 'house', 'grid_import'}, set(seen[-1]))
+
+
 class EnergyCounterOptionsTest(HomeAssistantCase):
     def flow(self):
         flow = OptionsFlow()

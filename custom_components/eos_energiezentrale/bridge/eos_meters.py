@@ -45,6 +45,7 @@ class EOSMeters:
         self.task = None
         self.due = float('-inf')
         self.failed = False
+        self.unsaved = False  # a choice EOS took but did not save, at the last check
         self.revision = 0  # Rises with every write to EOS: what a check read before it is out of date.
 
     @property
@@ -103,8 +104,14 @@ class EOSMeters:
         revision = self.revision
 
         def read():
-            # A choice of the user EOS holds only in memory would be gone with its next restart.
-            setup.save_meters()
+            # A choice of the user EOS holds only in memory would be gone with its next restart. While EOS cannot
+            # save it, the meters are still looked at.
+            try:
+                setup.save_meters()
+            except Exception as error:
+                _LOGGER.log(logging.DEBUG if self.unsaved else logging.INFO,
+                            'EOS did not save the choice of the energy meters (eos_meters_choice_unsaved): %s', type(error).__name__)
+            self.unsaved = setup.meters_unsaved
             states = setup.read_meters(self.own())
             if revision == self.revision:
                 self.remember(states)
@@ -118,6 +125,8 @@ class EOSMeters:
             self.failed, self.due = True, monotonic() + RETRY_S
             return
         self.failed = False
+        if self.unsaved:
+            self.due = monotonic() + RETRY_S
         if revision != self.revision:
             # A setup or the user changed the meters meanwhile: what was read is the past.
             self.due = float('-inf')

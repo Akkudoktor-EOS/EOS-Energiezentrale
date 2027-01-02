@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 import asyncio
 import json
 import threading
+from time import monotonic
 from unittest.mock import Mock, patch
 
 from homeassistant.auth.models import TOKEN_TYPE_LONG_LIVED_ACCESS_TOKEN
@@ -10,6 +11,7 @@ from homeassistant.core_config import async_process_ha_core_config
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
 
 from custom_components.eos_energiezentrale.const import DOMAIN
+from custom_components.eos_energiezentrale.bridge import eos_meters
 from custom_components.eos_energiezentrale.bridge.first_setup import setup_hardware
 from custom_components.eos_energiezentrale.coordinator import EnergyCoordinator
 from custom_components.eos_energiezentrale.diagnostics import async_get_config_entry_diagnostics
@@ -296,9 +298,14 @@ class Commissioning(HomeAssistantCase):
         # EOS holds the choice in memory only; the next cycle looks again instead of waiting a quarter of an hour.
         self.assertEqual(self.backend.current['measurement']['pv_production_emr_keys'], [own])
         self.assertEqual(self.coordinator.eos_meters.due, float('-inf'))
-        # While EOS still cannot save, the check tries again soon.
-        await self.check()
+        # While EOS still cannot save, the check tries again soon, and goes on finding meters side by side.
+        grid = self.coordinator.energy_slices.own_keys()['grid_import']
+        self.backend.current['measurement']['grid_import_emr_keys'] = [grid, 'node_red']
+        states = await self.check()
+        self.assertEqual((states['solar'], states['grid_import']), ('own', 'parallel'))
+        self.assertLessEqual(self.coordinator.eos_meters.due, monotonic() + eos_meters.RETRY_S)
         self.assertFalse(self.backend.saved)
+        self.backend.current['measurement']['grid_import_emr_keys'] = [grid]
         self.backend.fail_save = False
         self.assertEqual((await self.check())['solar'], 'own')
         self.assertTrue(self.backend.saved)

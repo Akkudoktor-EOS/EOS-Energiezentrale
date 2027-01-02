@@ -313,14 +313,8 @@ class FleetController(Controller):
         """One cycle of every vehicle, then their exchange with EOS that control does not wait for."""
         for _,app,_ in self.controllers:
             app.begin_cycle(now)
-        whole=self.energy_inputs
         try:
             self.fleet_tick(now,clock)
-        except BaseException:
-            # The first vehicle's own cycle left the readings of its wallbox alone: the energy slices keep those
-            # of the last whole cycle, which they have already taken.
-            self.energy_inputs=whole
-            raise
         finally:
             # The snapshot only holds for this cycle: a release afterwards needs current states.
             for _,_,proxy in self.controllers:
@@ -391,6 +385,7 @@ class FleetController(Controller):
                 app.scope=dict(self.scope)
                 if self.restore_pending:
                     app.restore_pending=True
+            whole=self.energy_inputs,self.device_counters
             try:
                 app.control_tick(now,clock)
                 if getattr(app.config.wallbox,"device_key",None) or proxy.fixed_w is not None:
@@ -400,6 +395,9 @@ class FleetController(Controller):
                     if target is not None:
                         self.targets[key]=max(0,target)
             finally:
+                # The first vehicle's own cycle knows its wallbox alone. Until the readings of the whole site are
+                # complete below, those of the last whole cycle stay, which the energy slices have already taken.
+                self.energy_inputs,self.device_counters=whole
                 self.owned=any(child.owned for _,child,_ in self.controllers)
             pv_count=sum(child.config.daily['pv'] and not child.config.daily['fast']
                          and child.vehicle_connected is not False for _,child,_ in self.controllers)

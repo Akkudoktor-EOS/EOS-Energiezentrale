@@ -4,10 +4,10 @@ from datetime import timedelta
 import json
 from unittest.mock import patch
 
-from custom_components.eos_energiezentrale.energy.sdk import BatteryReading, Measurement
+from custom_components.eos_energiezentrale.energy.sdk import BatteryReading, DeviceNotReady, Measurement
 
 from helpers.common import NOW
-from helpers.controller import ControllerCase, FleetCase, definitions, state, wallbox
+from helpers.controller import ControllerCase, FleetCase, definitions, operate, state, wallbox
 
 LATER = NOW + timedelta(seconds=10)
 
@@ -83,6 +83,21 @@ class FleetEnergyInputsTest(FleetCase):
         app.tick(NOW, 0)
         self.assertEqual(app.energy_inputs['counters'], {'car': None})
 
+    def test_a_storage_that_takes_no_command_does_not_stop_the_readings_of_the_site(self):
+        """The readings of the whole site are complete before the storage is commanded."""
+        app, ha, _, _ = self.setup_fleet()
+        app.set_armed(True)
+        app.battery_driver.apply.side_effect = DeviceNotReady('sensor.battery_voltage')
+        for second in range(0, 60, 5):
+            now = NOW + timedelta(seconds=second)
+            for row in ha.rows.values():
+                row['last_reported'] = row['last_updated'] = now.isoformat()
+            app.config.eos.plan.return_value['generated_at'] = now.isoformat()
+            operate(app, 1, second)
+            if app.battery_driver.apply.called:
+                self.assertEqual(app.energy_inputs['time'], now.isoformat())
+        self.assertTrue(app.battery_driver.apply.called)
+
     def test_a_cycle_that_fails_at_the_second_vehicle_hands_on_nothing_of_the_first_alone(self):
         """The first vehicle's own cycle knows its wallbox only: with its 2 kW for both, the 7 kW of the second
         one would be house consumption. The slices keep the cycle before, whose time they have already taken."""
@@ -100,6 +115,7 @@ class FleetEnergyInputsTest(FleetCase):
             with self.assertRaises(TimeoutError):
                 app.tick(later, 5)
         self.assertIs(app.energy_inputs, whole)
+        self.assertEqual(app.device_counters['vehicles'], {'first': None, 'second': None})
         # The next whole cycle hands on both again.
         app.tick(later + timedelta(seconds=5), 10)
         self.assertEqual((app.energy_inputs['readings']['car'][0], app.energy_inputs['time']),

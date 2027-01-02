@@ -76,12 +76,13 @@ def test_counters_are_asked_once_a_minute_and_later_again_after_a_failure(caplog
     assert poll.read(later(COUNTER_INTERVAL_S - 1), collect) == {'car': Measurement(11., NOW)}
     failed = COUNTER_INTERVAL_S
     assert poll.read(later(failed), collect) == {}
-    assert poll.read(later(failed + COUNTER_RETRY_S - 1), collect) == {} and len(calls) == 2
     assert poll.missed(later(failed)) and not poll.missed(later(failed + 5))
-    assert poll.read(later(failed + COUNTER_RETRY_S), collect) == {}
-    # After the second failure in a row the next attempt waits twice as long.
-    assert poll.read(later(failed + 3 * COUNTER_RETRY_S - 1), collect) == {} and len(calls) == 3
-    again = later(failed + 3 * COUNTER_RETRY_S)
+    assert poll.read(later(failed + COUNTER_INTERVAL_S - 1), collect) == {} and len(calls) == 2
+    # A single failure is tried again with the next regular read, a second one in a row waits longer.
+    failed += COUNTER_INTERVAL_S
+    assert poll.read(later(failed), collect) == {} and len(calls) == 3
+    assert poll.read(later(failed + COUNTER_RETRY_S - 1), collect) == {} and len(calls) == 3
+    again = later(failed + COUNTER_RETRY_S)
     assert poll.read(again, collect) == {'car': Measurement(14., again)} and not poll.missed(again)
     messages = [record.getMessage() for record in caplog.records if 'Energy counters' in record.getMessage()]
     assert messages == ['Energy counters not readable: plugin=box exception=TimeoutError',
@@ -101,7 +102,8 @@ def test_counters_that_never_answer_are_asked_once_an_hour_in_the_end_and_as_bef
     for second in range(0, 6 * 3600, 5):
         poll.read(later(second), collect)
     waits = [after - before for before, after in zip(calls, calls[1:])]
-    assert waits[:3] == [COUNTER_RETRY_S, 2 * COUNTER_RETRY_S, COUNTER_RETRY_MAX_S] and set(waits[2:]) == {COUNTER_RETRY_MAX_S}
+    assert waits[:4] == [COUNTER_INTERVAL_S, COUNTER_RETRY_S, 2 * COUNTER_RETRY_S, COUNTER_RETRY_MAX_S]
+    assert set(waits[3:]) == {COUNTER_RETRY_MAX_S}
     silent[0], start = False, calls[-1] + COUNTER_RETRY_MAX_S
     del calls[:]
     for second in range(start, start + 2 * COUNTER_INTERVAL_S + 5, 5):
@@ -109,7 +111,7 @@ def test_counters_that_never_answer_are_asked_once_an_hour_in_the_end_and_as_bef
     silent[0] = True
     second = start + 3 * COUNTER_INTERVAL_S
     assert poll.read(later(second), collect) == {}
-    second += COUNTER_RETRY_S
+    second += COUNTER_INTERVAL_S
     assert poll.read(later(second - 5), collect) == {} and calls[-1] != second - 5
     poll.read(later(second), collect)
     assert calls[-1] == second
@@ -328,6 +330,49 @@ def test_counter_registers_that_stay_silent_cost_a_cycle_one_timeout_and_the_nex
             assert reading.soc is not None and reading.counters == {} and len(waited) <= most
         assert len(waited) == (1 if name == 'deye' else 2)
         assert driver.telemetry_status == [] and driver.read_diagnostics['failure'] is None
+
+
+def test_one_missed_answer_costs_the_counters_a_minute_and_not_a_quarter_of_an_hour():
+    with huawei() as (driver, server, _):
+        huawei_energy(server)
+        client = driver.connection.client
+        original, missed = client._exchange, []
+
+        def exchange(function, payload):
+            if struct.unpack('>HH', payload[:4])[0] == 32108 and not missed:
+                client.close()
+                missed.append(1)
+                raise TimeoutError('busy once')
+            return original(function, payload)
+        client._exchange = exchange
+        without = [second for second in range(0, 1200, 5) if 'solar' not in values(driver.read({}, later(second)))]
+        assert missed and without == list(range(0, COUNTER_INTERVAL_S, 5))
+
+
+@pytest.mark.parametrize('name', ['fronius', 'victron'])
+def test_a_grid_meter_that_stays_silent_for_its_counters_costs_a_cycle_one_timeout(name):
+    with inverter() if name == 'fronius' else gx(grid_meter_unit_id=30) as parts:
+        driver, server = parts[0], parts[1]
+        if name == 'fronius':
+            driver.backup = None
+            integer_meter(server)
+            client, address = driver.grid_client, 40107
+        else:
+            client, address = driver.meter, 2634
+        original, waited = client._exchange, []
+
+        def exchange(function, payload):
+            if struct.unpack('>HH', payload[:4])[0] == address:
+                client.close()
+                waited.append(1)
+                raise TimeoutError('Modbus response deadline exceeded')
+            return original(function, payload)
+        client._exchange = exchange
+        for cycle in range(3):
+            reading = driver.read({}, later(5 * cycle))
+            assert not {'grid_import', 'grid_export'} & reading.counters.keys()
+            assert reading.soc is not None and reading.measurements['grid'].value == 1000
+        assert len(waited) == 1
 
 
 # Fronius grid meter -------------------------------------------------------------------------

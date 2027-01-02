@@ -17,7 +17,9 @@ from ..energy.control.devices import device_rows
 from ..energy.control.drivers import BATTERY_DRIVERS, INVERTER_DRIVERS, WALLBOX_DRIVERS
 from ..energy.eos.meters import meter_keys
 from ..energy.measurements.scopes import Editions, scopes
-from ..energy.measurements.slices import BRIDGE_S, COUNTERS, POWER, QUANTITIES, SLICE_S, EnergySlices, EnergyTotals, HourTotals
+from ..energy.measurements.slices import (
+    BRIDGE_S, COUNTERS, POLL_GAP_S, POWER, QUANTITIES, SLICE_S, EnergySlices, EnergyTotals, HourTotals,
+)
 from ..energy.sdk.values import instant
 from .counter_meters import registered_editions
 
@@ -67,10 +69,12 @@ def site_scopes(options):
 
 def changed_keys(changed):
     """The power readings (keys of ``POWER``) that may come from another source when these totals changed. The
-    load is made of all of them; PV and grid have a total of their own that tells."""
+    load is made of all of them but the heat pump, which only the house leaves out; PV and grid have a total of
+    their own that tells."""
     changed = set(changed)
     return ({'solar'} & changed | ({'grid'} if changed & {'grid_import', 'grid_export'} else set())
-            | ({'battery_charge', 'battery_discharge', 'car', 'heat', 'house_total'} if changed & {'load', 'house'} else set()))
+            | ({'battery_charge', 'battery_discharge', 'car', 'house_total'} if 'load' in changed else set())
+            | ({'heat'} if 'house' in changed else set()))
 
 
 def site_options(app):
@@ -179,6 +183,10 @@ class EnergySliceService:
         else:
             self.load_meter = (now, reading)
         self.polled = now
+        if self.recorder.polled is not None and now.timestamp() < self.recorder.polled - POLL_GAP_S:
+            # The clock was set back: the recorder drops what is open, so a total that waits for the slices after a
+            # change of its sources would wait for a time that is long ahead.
+            self.energy.since.clear()
         settled = self.recorder.observe(now, timed(inputs['readings'], POWER), timed(inputs['counters'], COUNTERS),
                                         inputs['expected'])
         for row in settled:

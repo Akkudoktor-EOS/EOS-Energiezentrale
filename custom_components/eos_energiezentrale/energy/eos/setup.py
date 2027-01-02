@@ -772,12 +772,18 @@ class EOSSetup:
             # A preview made before this would write the former meters again.
             self.pending = None
             # From here on EOS may hold the choice, also when it answers too late to tell.
-            self.meters_unsaved = True
-            request(self.eos.url + '/v1/config', method='PUT', payload=patch)
+            unsaved, self.meters_unsaved = self.meters_unsaved, True
+            try:
+                request(self.eos.url + '/v1/config', method='PUT', payload=patch)
+            except HTTPError as error:
+                if 400 <= error.code < 500:
+                    # A clear refusal: EOS took nothing of this choice.
+                    self.meters_unsaved = unsaved
+                raise
             returned = self.configuration()
             if not contains(returned, patch):
-                # EOS answered and holds something else: nothing of it is made to last.
-                self.meters_unsaved = False
+                # EOS answered and holds something else: nothing of it is made to last. An earlier choice stays open.
+                self.meters_unsaved = unsaved
                 rejected('settings_unconfirmed', 'meter_sources')
             self.save(patch)
             self.meters_unsaved = False

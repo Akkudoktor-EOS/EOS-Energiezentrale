@@ -232,8 +232,10 @@ class Server:
         self.last_seen = self.seen_at = None
         # Meter reading (kWh) and its receipt; a register that ran backwards counts per session, not for life.
         self.energy_kwh = self.energy_time = self.energy_stamp = None
+        # Receipt of the first lower reading with an earlier charger time since the last usable one.
+        self.late_at = None
         self.energy_restarts = False
-        # The selection written before energy was read was completed once; a charger that keeps it is left alone.
+        # Completing the selection written before energy was read is tried once, whatever the charger answers.
         self.selection_completed = False
         # Newest charger time so far and the receipt of it.
         self.charger_stamp = self.stamp_at = None
@@ -286,12 +288,17 @@ class Server:
             return
         if self.energy_kwh is not None and kwh < self.energy_kwh:
             if self.energy_stamp is not None and stamp < self.energy_stamp:
-                # A block that arrives late holds an earlier reading: the register did not run backwards.
-                return
+                # A block that arrives late holds an earlier reading: the register did not run backwards. Readings
+                # that stay lower for longer are no late blocks: the clock was set back along with the register.
+                if self.late_at is None:
+                    self.late_at = monotonic()
+                    return
+                if monotonic() - self.late_at < REBASE_S:
+                    return
             self.energy_restarts, self.energy_kwh = True, None
             _LOGGER.info('OCPP energy register of the charge point starts again; it is not used as a counter')
             return
-        self.energy_kwh, self.energy_time, self.energy_stamp = kwh, utc_now(), stamp
+        self.energy_kwh, self.energy_time, self.energy_stamp, self.late_at = kwh, utc_now(), stamp, None
 
     def energy(self):
         """The charged energy as an optional counter; without a transaction it cannot have changed."""
@@ -485,13 +492,13 @@ class Server:
         current = options.get('MeterValuesSampledData')
         # The selection this plugin wrote before it read energy is completed; any other one stays.
         own = current is not None and current.replace(' ', '') == MEASURANDS[1]
-        # A charger that accepts the completed selection but goes on reporting the former one is not written to
-        # with every connection: its power is read either way.
+        # A charger that goes on reporting the former selection (it rejects the completed one, does not answer or
+        # does not take it over) is not written to with every connection: its power is read either way.
         if own and not self.selection_completed or current is None or not listed(current, 'Power.Active.Import'):
+            self.selection_completed = self.selection_completed or own
             for value in MEASURANDS[:1] if own else MEASURANDS:
                 if await self._change('MeterValuesSampledData', value):
                     changed.append('MeterValuesSampledData')
-                    self.selection_completed = self.selection_completed or own
                     break
         interval = number(options.get('MeterValueSampleInterval'))
         if interval is None or not 0 < interval <= TRIGGER_S:

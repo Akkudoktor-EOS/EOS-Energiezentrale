@@ -37,7 +37,8 @@ früherer (`outdated`), warnt `eos_meters_conflict` einmal je Änderung mit Ener
 Namen des Zählers. Ist EOS bei der Prüfung nicht erreichbar, erscheint `eos_meters_unchecked` (INFO) einmal
 je Ausfall, mit beschädigter `eos_meters.json` `eos_meters_rejected` (Warnung). Lässt sich nach einer Einrichtung
 nicht speichern, welche Zähler nebeneinander bleiben sollen, warnt `eos_meters_unsaved`; die Frage kommt dann
-noch einmal. Die Diagnose nennt unter
+noch einmal. Hat EOS eine Auswahl übernommen, aber nicht gespeichert, erscheint `eos_meters_choice_unsaved` (INFO)
+einmal; die Prüfung versucht das Speichern weiter. Die Diagnose nennt unter
 `eos_meters` nur die Zustände.
 Die Plansperre nach einer Änderung wird als `setup_plan_pending` im bestehenden
 EOS-Planfehler erfasst und mit einem neuen gültigen Plan behoben.

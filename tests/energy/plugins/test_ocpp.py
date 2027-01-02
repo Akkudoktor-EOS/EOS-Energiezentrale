@@ -801,8 +801,35 @@ def test_a_block_that_arrives_late_is_no_register_that_starts_again(monkeypatch)
     asyncio.run(scenario())
 
 
-def test_a_charger_that_keeps_its_selection_is_written_to_once_and_not_with_every_connection():
-    """It answers 'Accepted' but goes on reporting the selection this plugin wrote before it read energy."""
+@pytest.mark.parametrize('pause, counted', [(0, False), (45, True)])
+def test_a_register_that_starts_again_along_with_the_clock_is_no_counter(monkeypatch, pause, counted):
+    """A charger without a clock of its own starts both again after a power cut. Lower readings count as late only
+    for a while (``REBASE_S``; 0 stands for the time that passed)."""
+    monkeypatch.setattr(_ocpp_server, 'REBASE_S', pause)
+
+    async def scenario():
+        async with station() as (box, cp, _, _):
+            now = datetime.now(timezone.utc)
+            await cp.call(call.MeterValues(connector_id=1, meter_value=[energy_block({'value':'20000'}, stamp=now)]))
+            box.server.charger_stamp = None  # As after the charger connected again.
+            for minute, value in enumerate(('0', '1000', '2000')):
+                stamp = now - timedelta(days=9) + timedelta(minutes=minute)
+                await cp.call(call.MeterValues(connector_id=1, meter_value=[energy_block({'value':value}, stamp=stamp)]))
+            counters = (await asyncio.to_thread(read, box)).counters
+            assert ({key: item.value for key, item in counters.items()} == ({'car': 20} if counted else {}))
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize('answer', ['Accepted', 'RebootRequired', 'Rejected', None])
+def test_a_charger_that_keeps_its_selection_is_written_to_once_and_not_with_every_connection(monkeypatch, answer):
+    """It goes on reporting the selection this plugin wrote before it read energy, whatever it answers."""
+    async def change(self, key, value):
+        self.commands.append(('change_configuration', key, value))
+        if answer is None:
+            raise RuntimeError('no usable answer')
+        return call_result.ChangeConfiguration(status=answer)
+    monkeypatch.setattr(Charger, 'change_configuration', on(Action.change_configuration)(change))
+
     async def scenario():
         configuration = {'MeterValuesSampledData':'Power.Active.Import,Current.Offered', 'MeterValueSampleInterval':'10'}
         async with station(configuration=configuration) as (box, cp, _, _):
