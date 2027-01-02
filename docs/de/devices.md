@@ -604,6 +604,13 @@ per Modbus TCP. Messwerte von Wechselrichter, Akku und Huawei-Netzzähler brauch
 keine zusätzliche HA-Integration; die Akkusteuerung ist optional.
 [Voraussetzungen, Einrichtung und Grenzen](../PLUGINS.md#huawei-sun2000-mit-luna2000-über-modbus-tcp).
 
+Für **RCT Power Storage DC und AC** gibt es eine lokale Anbindung über das Protokoll des
+Herstellers. Sie kann optional Laden und Entladen begrenzen und, getrennt erlaubt, aus dem Netz
+laden (bisher nur mit einem Geräteemulator geprüft). Die Geräte haben dabei bekannte Fehler, und
+kein Befehl läuft von selbst ab: Fällt Home Assistant beim Netzladen aus, lädt der Akku weiter,
+bis er voll ist.
+[Voraussetzungen, Messwerte und Steuerung](../PLUGINS.md#rct-power-storage-über-das-lokale-netzwerk).
+
 Für **SMA** (Hybrid-, Batterie- und PV-Wechselrichter) gibt es eine lokale Anbindung per
 Modbus TCP. Beim Speicher kann sie optional Laden und Entladen begrenzen und, getrennt
 erlaubt, aus dem Netz laden (kurz an einem Sunny Tripower Smart Energy geprüft).

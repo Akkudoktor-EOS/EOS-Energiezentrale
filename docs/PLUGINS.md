@@ -14,6 +14,7 @@ wird die Tabelle angepasst.
 | NRGkick Gen2 local JSON API | `nrgkick_local` | ✅ An echter Hardware bestätigt | NRGkick Gen2 im Dauerbetrieb der Entwicklungsanlage, zusammen mit Fronius GEN24 |
 | Huawei SUN2000 with LUNA2000 / Modbus TCP | `huawei_modbus` | 🧪 Im Praxistest | SUN2000 mit LUNA2000 über SDongle; Steuerung stabil, vereinzelte Timeouts des SDongle ([#98](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/98)). Zweite Anlage im Aufbau: SUN2000 10 kWp mit 10-kWh-Akku |
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
+| RCT Power Storage / local network | `rct` | Emulator | Hardwaretest steht aus |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
 | Sungrow hybrid inverter / Modbus TCP | `sungrow_modbus` | Kurzer Hardwaretest | SH10RT-20 am LAN-Anschluss mit Pylontech-Akku: Messwerte, Einrichtung, Netzladen nach Plan, Entladesperre, Freigabe, Neustart während des Netzladens ([#281](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/281)). Offen: Ende des Netzladens ohne Lebenszeichen, Dauerbetrieb, WiNet-S und andere Bauarten |
@@ -682,6 +683,193 @@ Steuerung sind Vorzeichen, erzwungene Ladung und deren Dauer sowie die Rückgabe
 am Gerät zu bestätigen.
 
 Quelle: Huawei, „Solar Inverter Modbus Interface Definitions“ (SUN2000).
+
+## RCT Power Storage über das lokale Netzwerk
+
+Das Plugin `rct` liest RCT Power Storage DC und AC direkt vom Wechselrichter, über das eigene
+Protokoll des Herstellers. Auf Wunsch begrenzt es Laden und Entladen des Akkus und lädt ihn,
+getrennt erlaubt, aus dem Netz. Ab Werk ist beides aus, dann schreibt es nichts.
+
+**Stand:** Bisher nur mit einem Geräteemulator geprüft, noch an keinem echten Gerät. Die
+Steuerung erst einschalten, wenn die Messwerte mit der RCT-App übereinstimmen. Zum Steuern der
+Power Storage AC gibt es keinen Nutzerbericht.
+
+**Bekannte Fehler der Geräte** (Berichte von Nutzern, meist mit evcc)
+
+- Der Wechselrichter verschluckt Befehle, vor allem mehrere kurz nacheinander. Das Plugin sendet
+  sie deshalb einzeln, liest jeden zurück und wiederholt ihn bis zu zweimal.
+- Die Betriebsart blieb auf „Extern“ stehen, der Akku versorgte das Haus dann nicht mehr. Das
+  Plugin versucht die Rückgabe, bis das Gerät die alte Betriebsart zeigt. Hilft das nicht:
+  Wechselrichter neu starten.
+- Nachts lud der Akku trotz Befehl nicht aus dem Netz.
+- Eine Korrektur durch den Hersteller ist nicht bekannt.
+
+**Voraussetzungen**
+
+- Power Storage DC oder Power Storage AC, erkannt an der Seriennummer, mit genau einem Akku.
+  Power Inverter, zwei Akkutürme und Verbünde aus mehreren Wechselrichtern lehnt das Plugin ab
+  (`device_identity`).
+- Der Wechselrichter ist per LAN oder WLAN im Heimnetz, mit fester IP-Adresse. Freizuschalten ist
+  nichts. Port 8899 nie ins Internet weiterleiten, er hat kein Passwort.
+- Wenige Verbindungen gleichzeitig: Bei zu vielen gehen Antworten verloren. Auch App, evcc und
+  andere Integrationen zählen mit.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Wechselrichters. |
+| `port` | TCP-Port, Vorgabe 8899. |
+| `grid_meter_enabled` | Netz- und Hauswerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
+| `remote_control` | Steuerung erlauben, Vorgabe aus. |
+| `battery_max_charge_w`, `battery_max_discharge_w` | Größte Lade- und Entladeleistung in W, 500 bis 20000. Zum Steuern Pflicht, denn das Gerät nennt sie nicht. Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. |
+| `grid_charge_supported` | Nur mit `remote_control`: Laden aus dem Netz erlauben, Vorgabe aus. |
+
+Die Einrichtung erkennt an der Adresse, ob PV und Speicher an einem Gerät hängen. Größe und
+Leistung des Akkus muss der Nutzer eintragen.
+
+**Messwerte** (Kennung im Protokoll)
+
+| Wert | Kennung |
+| --- | --- |
+| PV-Leistung | `DB11855B` + `0CB5D21B`; bei der Power Storage AC immer 0 |
+| Netzleistung | `91617C58`, positiv beim Bezug |
+| Hausverbrauch | `1AC87AA0` + `E96F1844` (Erzeuger am S0-Eingang) |
+| AC-Leistung | `1AC87AA0` − `91617C58`, positiv beim Abgeben |
+| Ladestand | `959930BF` |
+| Akkuleistung | `400F015B`, am Gerät positiv beim Entladen; das Plugin dreht das Vorzeichen |
+| Notstrombetrieb | `3623D82A` (Bit 0) oder Zustand `5F33284E` = 11; am Netz bei Zustand 9 und 13. In Bereitschaft (0, 2 und 6) gilt die letzte Meldung weiter, solange sie keine zwei Minuten alt ist: Für den Inselbetrieb hat das Gerät einen eigenen Zustand. Prüfungen und Übergänge sagen nichts, dann veraltet sie |
+
+Ein Erzeuger am S0-Eingang steckt im Hausverbrauch, nicht in der PV-Leistung. Er lässt sich als
+eigener Wechselrichter anlegen.
+
+**Steuerung** (`remote_control`)
+
+Der Wechselrichter regelt weiter selbst in seiner Betriebsart. Das Plugin senkt nur den höchsten
+Lade- und Entladestrom des Akkus:
+
+| Befehl | Wirkung |
+| --- | --- |
+| Grenzen | Höchster Ladestrom (`B0FA4D23`) und Entladestrom (`C642B9D6`): Leistung geteilt durch die gemessene Akkuspannung, nie über den vorher eingestellten Werten |
+| Volle Leistung | Solange noch nichts begrenzt ist, schreibt das Plugin nichts |
+| Entladen sperren | Entladestrom 0,5 A, Laden bleibt möglich |
+| Netzladen | Nur mit `grid_charge_supported`, siehe unten. Sonst sperrt die Steuerung stattdessen das Entladen und meldet das. |
+| Freigabe | Die vorher eingestellten Werte. Erst wenn das Gerät alle in einer neuen Abfrage wieder anzeigt, gilt die Freigabe als erledigt. Das Plugin merkt sie sich, bis der Vergleich nach sechs Minuten stimmt. |
+
+- **Dass die Stromgrenzen wirken, belegt bisher nur der Bericht eines Nutzers.** Ob sie wirken,
+  prüft das Plugin an der Akkuleistung: Liegt sie länger mehr als 300 W darüber, sendet es die
+  Grenzen nach 75 s noch einmal. Hilft das nicht, schaltet sich die Steuerung nach drei Minuten mit
+  `readback_mismatch` ab. Solange die Leistung sinkt (um je 500 W), wartet das Plugin weiter.
+- **Entladen lässt sich nicht ganz sperren.** 0,5 A ist der kleinste Wert, den ein Nutzer
+  eingesetzt hat. Bei 400 V bleiben rund 200 W möglich, in zehn Stunden also bis zu 2 kWh. Auch
+  das Laden sinkt nicht darunter.
+- **Nichts läuft im Gerät von selbst ab.** Fällt Home Assistant aus, bleiben die Grenzen, bis die
+  Steuerung zurückkommt oder der Wechselrichter neu startet. Die ursprünglichen Werte merkt sich
+  das Plugin über einen Neustart von Home Assistant hinweg.
+- **Notstrom:** Ein gesenkter Entladestrom begrenzt vermutlich auch den Notstrombetrieb. Meldet
+  der Wechselrichter Notstrombetrieb, gibt die Steuerung die Grenzen zurück. Das setzt voraus,
+  dass Home Assistant und das Netzwerk dann noch laufen. Bis das am Gerät geprüft ist, die
+  Steuerung nicht nutzen, wenn das Haus auf den Notstrom angewiesen ist.
+- Die Befehle stehen nur im Arbeitsspeicher des Wechselrichters. **In der RCT-App nicht auf
+  „Flash“ drücken, während EOS steuert:** Sonst werden die Werte von EOS dauerhaft gespeichert.
+- Geschrieben wird nur bei Änderungen ab 100 W und beim Wechsel auf den kleinsten oder den eigenen
+  Wert. Eine Simulation ergab rund 70 Schreibvorgänge am Tag bei fester Grenze (die Akkuspannung
+  schwankt).
+- **Mehrere Speicher als Gruppe** teilen sich im Eigenverbrauch den Hausbedarf und den PV-Überschuss. Reicht der
+  Anteil dieses Speichers für das, was er gerade liefern oder aufnehmen soll, setzt das Plugin keine Grenze. Ist er
+  kleiner als der Überschuss, liegt die Ladegrenze um ein Fünftel darüber, mindestens um 200 W. Neu schreibt das
+  Plugin sie erst, wenn der Anteil sie übersteigt oder deutlich darunter liegt. Ein Speicher kann deshalb bis zu 40 %
+  mehr als seinen Anteil laden, bei kleinen Anteilen bis zu 400 W mehr.
+- **Bekannte Grenze:** Wächst der Überschuss in einer Gruppe schlagartig oder wechselt das Haus zwischen Überschuss
+  und Bedarf, passt die Grenze erst beim nächsten Befehl wieder. So lange geht ein Teil ins Netz oder kommt von
+  dort. In einer Simulation mit zwei Speichern und einem Wechsel je Minute gingen so 167 von 3750 Wh PV ins Netz.
+- **Sperre vorgefunden:** Steht der größte Lade- oder Entladestrom auf höchstens 1 A und das Plugin hat sich nichts
+  dazu gemerkt, schreibt es nichts, und die Steuerung schaltet sich mit `battery_limits_invalid` ab. Die Sperre kann vom
+  Nutzer sein oder von EOS selbst, etwa nach einer neuen IP-Adresse des Geräts. Dasselbe gilt für ein Netzladen von
+  EOS, an das sich das Plugin nicht mehr erinnert. Dann in der RCT-App die Betriebsart, den Lade- und den Entladestrom
+  auf die gewünschten Werte stellen oder den Wechselrichter neu starten, denn EOS speichert nichts dauerhaft. Danach
+  die Steuerung wieder übernehmen.
+- Einen höheren Strom als 1 A hält das Plugin ohne gemerkte Werte für den des Nutzers, auch wenn er von EOS stammt.
+  Ändert sich die IP-Adresse des Geräts, während die Steuerung läuft, den Wechselrichter einmal neu starten.
+- Setzt etwas anderes einen Strom bis 1 A, während EOS steuert, stellt die Freigabe stattdessen den Strom ein, der zur
+  eingetragenen größten Leistung passt.
+- **Fällt ein Teil aus,** etwa die Verbindung zum Akku oder ein einzelner Messwert, pausiert die Steuerung und läuft
+  danach von selbst weiter.
+  Ausnahme: Fehlt in einer Gruppe bei einem Speicher nur die Akkuleistung,
+  schaltet die Energiezentrale die Steuerung der Gruppe aus.
+- **Bestätigt heißt nicht ausgeführt:** Die Anzeige des Geräts kann nachhängen. Sechs Minuten nach einem
+  Befehl vergleicht das Plugin die Grenzen deshalb noch einmal, nach einem Netzladen auch Betriebsart und
+  Netzbezug. Zeigt das Gerät wieder einen früheren Wert, sendet es den richtigen mit dem nächsten Befehl
+  noch einmal. Nach der Freigabe schreibt es höchstens dreimal neu und meldet dann `settings_unconfirmed`,
+  denn der Nutzer kann den Wert inzwischen selbst geändert haben. Dieselbe Meldung kommt, wenn die Grenzen
+  30 Minuten lang nicht lesbar sind oder die Freigabe so lange offen bleibt, etwa weil eine andere Steuerung
+  läuft.
+- Verschluckt das Gerät eine Grenze auch nach zwei Wiederholungen, sendet das Plugin sie mit dem
+  nächsten Befehl neu. Gelingt das 30 s lang nicht, schaltet sich die Steuerung mit `readback_mismatch` ab.
+- **Eine Prüfung vor jeder Änderung,** für alle Befehle gleich: Niemand sonst steuert den Akku, Ladestand,
+  Leistung und Spannung des Akkus sind frisch gelesen, das Haus ist am Netz und keines der vier Fehlerfelder
+  (`37F9D5CA`, `234B4736`, `3B7FCD47`, `7F813D73`) ist gesetzt. Sonst pausiert die Steuerung mit
+  `storage_fault`, bis das Gerät zweimal ausdrücklich keinen Fehler mehr nennt. Auch bei nur leeren
+  Antworten pausiert sie. Erst danach merkt es sich die vorherigen Werte und schreibt, auch wenn es einen
+  Befehl nur wiederholt. Scheitert die Prüfung, senkt es trotzdem den Ladestrom und beendet ein eigenes
+  Laden. Freigeben geht auch bei einem Fehler. Ob ein Gerät dort auch harmlose Hinweise dauerhaft anzeigt,
+  ist nicht bekannt.
+- **Freigabe:** Das Plugin liest vor jedem Schreiben die Seriennummer, auch vor späteren Wiederholungen,
+  und gibt die gemerkten Werte nur demselben Gerät zurück. Antwortet nach sechs Minuten immer noch ein
+  anderes, vergisst es sie. Scheitert ein Teil, stellt es die übrigen trotzdem ein.
+- **Nur ein Regler:** Steht die Betriebsart schon auf „Extern“, schreibt das Plugin nicht, und die Steuerung
+  schaltet sich mit `forcible_foreign` ab. Auch die Freigabe wartet dann: Erst wenn die andere Steuerung
+  endet, stellt das Plugin die vorherigen Werte ein, auch die Erlaubnis zum Netzbezug und auch, wenn der
+  Nutzer sie währenddessen geändert hat. evcc darf denselben Speicher nur lesen, nicht steuern.
+- Lässt sich die Datei mit den gemerkten Werten nicht lesen, während die Betriebsart auf „Extern“ steht
+  oder ein Strom gesenkt ist, gibt das Plugin nichts zurück und meldet `battery_limits_invalid`: Es könnten
+  auch Werte des Nutzers sein. Bei „Extern“ schaltet sich auch die Steuerung ab. Dann die Betriebsart in der
+  RCT-App prüfen oder den Wechselrichter neu starten.
+- **Bekannte Grenze:** Zeigt das Gerät einen Wert länger als sechs Minuten veraltet an und startet Home
+  Assistant in dieser Zeit neu, kann das Plugin seine eigene Grenze für die des Nutzers halten. Sie bleibt
+  dann stehen, bis der Wechselrichter neu startet.
+- Alles andere lehnt das Plugin im Code ab, vor allem den Dienst zum dauerhaften Speichern und
+  Löschen der Parameter, die Netzschutzwerte und die Ladestandsgrenzen. Ein Mindestladestand über
+  dem Ladestand hat bei einem Nutzer Netzladen mit 9,6 kW ausgelöst.
+
+**Netzladen** (`grid_charge_supported`)
+
+- Das Plugin setzt die Akkuleistung (`BD008E29`), erlaubt Netzbezug (`36A9E9A6` = 1) und schaltet
+  zuletzt die Betriebsart auf „Extern“ (`F168B748` = 2). Am Ende stellt es Betriebsart und
+  Netzbezug auf die vorherigen Werte zurück, nie auf „Extern“. Wählt der Nutzer während des Ladens oder
+  danach eine andere Betriebsart, bleibt diese.
+- Eine kleinere Stromgrenze des Nutzers gilt auch hier.
+- Die Akkuleistung endet immer auf 0,25 W, zum Beispiel 3999,75 W. Daran erkennt das Plugin nach einem
+  Neustart von Home Assistant sein eigenes Laden; jedes andere lässt es laufen, und die Steuerung
+  schaltet sich ab (`forcible_foreign`).
+- **Solange ein Laden noch laufen kann, hebt das Plugin den Ladestrom nicht an.** Senken und Beenden
+  warten nie. Scheitert ein Start auf halbem Weg, nimmt es auch die schon gesetzten Werte zurück.
+- Endet das Laden, während die Verbindung getrennt war, startet das Plugin es nicht einfach wieder. Es gilt
+  als Fehlschlag, auch nach einem Neustart des Wechselrichters.
+- **Bei einem Ausfall lädt der Akku weiter aus dem Netz, bis er voll ist, und bleibt danach in Ruhe.** Nach
+  einem Neustart von Home Assistant sendet das Plugin das Ende in jedem Fall, was immer das Gerät anzeigt.
+  Ein Neustart des Wechselrichters beendet das Laden ebenfalls.
+- Es beginnt nur, wenn der Wechselrichter einspeist (Zustand 13), den Netzbetrieb ausdrücklich meldet und
+  der Akku bereit ist. Im Zustand 6, der nachts vorkommt, ignorierte ein Gerät die Vorgabe.
+- Das Plugin beendet den Versuch als Fehlschlag, wenn der Akku 180 s lang nicht lädt (unterhalb der
+  oberen Ladestandsgrenze) oder 150 s lang deutlich stärker als vorgegeben, ohne dass die Leistung sinkt
+  (um je 500 W). Ebenso, wenn der Wechselrichter den Zustand 13 verlässt oder einen Befehl auch nach
+  Wiederholung nicht übernimmt.
+- Danach hält die Steuerung den Ladestand und meldet das. Das Plugin versucht es nach 15 Minuten
+  erneut, nach drei Fehlschlägen in Folge alle sechs Stunden: In Bereitschaft mit leerem Akku lädt das Gerät
+  nicht, später wach schon.
+- Nimmt der Akku gerade nichts an, etwa bei Kälte (erlaubter Ladestrom `1E5FCA70` = 0 A, Entladestrom `DF0A735C`
+  aber nicht), beginnt kein Netzladen. Das zählt nicht als Fehlschlag.
+- Entlädt der Akku trotz Ladebefehl, gilt das auch nahe der oberen Ladestandsgrenze als Fehlschlag.
+- Eine kleinere Ladeleistung sendet das Plugin sofort, eine größere erst ab 100 W Unterschied.
+- Unter 100 W geplanter Ladeleistung sperrt es nur das Entladen.
+
+Entladen ins Netz und eine Einspeisesperre bietet das Plugin nicht an.
+
+Quellen: Kennungen, Einheiten und Vorzeichen stammen aus „RCT Power Serial Communication Protocol“
+V1.14 des Herstellers, das Protokoll ist danach neu geschrieben. Wie die Einstellungen wirken,
+zeigen [evcc](https://github.com/evcc-io/evcc) (MIT) mit den Berichten seiner Nutzer,
+[ioBroker.rct](https://github.com/aruttkamp/ioBroker.rct) (MIT) und
+[rct-stream](https://github.com/abbe79/rct-stream) (MIT); die Stromgrenzen beschreibt ein Beitrag
+im Projekt [home-assistant-rct-power-integration](https://github.com/weltenwort/home-assistant-rct-power-integration) (Nr. 650).
 
 ## SMA über Modbus TCP
 
@@ -1934,6 +2122,29 @@ Die Regelung speichert nur Änderungen, sofort auf den Datenträger (`held_limit
 offene Rückgabe nach dem Start nach. Derzeit nutzen das `victron_modbus` und
 `sungrow_modbus`.
 
+**Grenzen, die dauerhaft im Gerät stehen.** Begrenzt ein Plugin den Speicher über Einstellungen ohne
+Zeitlimit, übernimmt `KeptSettings` (`energy/plugins/_transport/kept_settings.py`) das Merken, Bestätigen,
+Wiederholen und Zurückstellen, für jede Einstellung einzeln. Das Plugin leitet eine Klasse ab, nennt
+Register und mögliche Werte und liefert `read`, `write`, `refused` und `possible`; `device` erkennt auf
+Wunsch ein ausgetauschtes Gerät, `valid` Werte, die einzeln möglich sind, aber nicht zusammen passen. Der
+Treiber ruft `confirm` bei jeder Messung, auch einer gescheiterten, `command` für einen Befehl und `give_back`
+für die Freigabe auf. Vor jedem Schreiben werden Gerät und Einstellungen neu gelesen; die Funktion, die `command`
+die Grenzen nennt, läuft danach und rechnet mit der Messung, die dann gilt. Ein Befehl endet mit der ersten
+Anfrage, die scheitert; die Rückgabe macht mit den übrigen Einstellungen weiter. Ein Wert ohne Antwort wird
+höchstens dreimal hintereinander gesendet, dann entscheidet nach `SETTLE_S`, was das Gerät zeigt. Sind die
+gemerkten Werte nicht brauchbar, schreibt die Freigabe nichts und scheitert; der nächste Befehl nimmt die Werte
+im Gerät als die des Nutzers. Ausgenommen sind Werte in `BLOCKS`, die den Speicher sperren: Dann muss der Nutzer
+sie zuerst am Gerät ändern.
+
+**Netzladen, das im Gerät ohne Zeitlimit weiterläuft.** `ChargeSettings` (`energy/plugins/_transport/kept_charge.py`)
+erweitert `KeptSettings` darum. Das Plugin nennt den Schalter (`SWITCH`, `CHARGING`), alles, was nur ein Laden
+setzt (`CHARGES`), die Ladegrenze (`LIMIT`) und die Leistungen (`POWERS`), und liefert `put` und `declined` statt
+`write` und `refused`. In `read` meldet es mit `look`, ob das Gerät ein Laden zeigt. Solange ein beendetes Laden noch
+laufen kann, wird die Ladegrenze nicht angehoben, weder von einem Befehl noch von der Freigabe. Ein Ende und eine
+kleinere Ladeleistung gehen auch dann hinaus, wenn die Prüfung vor dem Befehl scheitert. Dass ein eigenes Laden laufen
+kann, steht in `held_settings`, bis das Gerät alle Einstellungen davon zurückgenommen zeigt. `foreign` überlässt den
+Speicher einer anderen Steuerung.
+
 Ein Plugin mit eigenem Transport kann den Probebetrieb trotzdem anbieten, wenn es `shadow_capable = True`
 setzt (Klassenattribut von `WallboxDriver`). Es übergibt dann **jeden** Schreibzugriff zuerst an
 `self.ha.hold(schlüssel, wert)` (der Schlüssel ist der eigene Name der Einstellung, etwa `goe.amp`) und
@@ -2100,6 +2311,9 @@ und Wechselrichterleistung abgeleitete Messung nicht als Standortsumme verwendet
 Speicher können `nameplate(self)` implementieren und ein `BatteryNameplate` liefern (Größe, größte
 Lade- und Entladeleistung, Hybrid, misst den Netzanschluss; `None`, wo das Gerät nichts sagt). Die
 Einrichtung fragt es einmal, nachdem die Adresse feststeht, nur lesend, und schlägt die Werte vor.
+Ein Passwortfeld mit `required=True` steht mit auf der Adressseite. Braucht das Plugin weitere Pflichtangaben,
+z. B. eine Zählrichtung, fragt die geführte Einrichtung erst beim Speichern und übernimmt dann nur noch,
+ob das Gerät den Netzanschluss misst.
 
 Speicher können `power_limits(self, states)` implementieren und aktuelle
 Hardwaregrenzen als Tupel `(max_charge_w, max_discharge_w)` melden. `None` verwendet

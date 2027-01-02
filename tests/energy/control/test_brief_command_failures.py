@@ -84,6 +84,8 @@ def test_brief_device_failures():
     (ModbusError('model', reason='device_identity'), 'device_identity', 'notice.runtime_device_identity'),
     (ModbusError('caps', reason='power_limits_invalid'), 'power_limits_invalid',
      'notice.runtime_power_limits_invalid'),
+    (ModbusError('blocked', reason='battery_limits_invalid'), 'battery_limits_invalid',
+     'notice.runtime_battery_limits_invalid'),
     (ModbusError('ess', exception_code=10, reason='ess_service_missing'), 'ess_service_missing',
      'notice.runtime_ess_service_missing'),
     (ValueError('other'), None, 'notice.runtime'),
