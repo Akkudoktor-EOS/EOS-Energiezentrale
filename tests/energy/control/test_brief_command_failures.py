@@ -86,6 +86,10 @@ def test_brief_device_failures():
      'notice.runtime_power_limits_invalid'),
     (ModbusError('ess', exception_code=10, reason='ess_service_missing'), 'ess_service_missing',
      'notice.runtime_ess_service_missing'),
+    (ModbusError('identity', reason='control_unsupported'), 'control_unsupported', 'notice.runtime_control_unsupported'),
+    (ModbusError('fallback', reason='fallback_unsafe'), 'fallback_unsafe', 'notice.runtime_fallback_unsafe'),
+    (ModbusError('mode', reason='inverter_stopped'), 'inverter_stopped', 'notice.runtime_inverter_stopped'),
+    (ModbusError('fault', reason='device_fault'), 'device_fault', 'notice.runtime_device_fault'),
     (ValueError('other'), None, 'notice.runtime'),
 ])
 def test_a_failed_command_names_its_cause_in_diagnostics_and_notice(error, reason, message):
@@ -96,9 +100,10 @@ def test_a_failed_command_names_its_cause_in_diagnostics_and_notice(error, reaso
     assert next(row for row in view['notices'] if row['code'] == 'runtime')['message'] == message
 
 
-def test_a_pause_for_a_missing_ess_service_names_it_and_other_pauses_keep_the_general_text():
+def test_a_pause_for_a_missing_ess_service_or_a_fault_names_it_and_other_pauses_keep_the_general_text():
     for error, message in ((ModbusError('ess', exception_code=10, reason='ess_service_missing'),
                             'notice.control_resume_ess_service_missing'),
+                           (ModbusError('fault', reason='device_fault'), 'notice.control_resume_device_fault'),
                            (ModbusError('gone', exception_code=10, reason='rejected'), 'notice.control_resume')):
         view = view_state({'errors': {'control_resume': 'ModbusError'},
                            'error_details': {'control_resume': failure_details(error)}}, NOW)

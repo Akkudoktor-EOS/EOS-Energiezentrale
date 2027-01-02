@@ -251,7 +251,9 @@ wiederholt; `runtime` nennt die Ursache unter `details.reason` mit eigenem Hinwe
 (Deye: Register 1100 liefert `0xFFFF`), `forcible_foreign` (fremde
 erzwungene Ladung/Entladung), `telemetry_missing` (kein gültiger Akkuzustand),
 `device_identity` (anderes Gerät am Anschluss), `protocol_unsupported` (Deye: Protokoll
-älter als V104), `power_limits_invalid`, `limit_unit_missing`
+älter als V104), `control_unsupported` (GoodWe: Baureihe oder zweiter Akku, nur lesbar),
+`fallback_unsafe` (GoodWe: Der Wechselrichter würde sich ohne Befehle abschalten),
+`inverter_stopped` (GoodWe: Er steht oder stand auf „Stopp“), `power_limits_invalid`, `limit_unit_missing`
 (Speicher über Home Assistant: einer Lade- oder Entladegrenze fehlt die Einheit W oder kW)
 oder `limit_range_unsuitable` (ebenso: ungeeigneter Wertebereich, z. B. `min` über 100 W).
 `device_identity` und `protocol_unsupported` verhindern schon das Lesen: Sie stehen auch in
@@ -279,7 +281,8 @@ z. B. mit Multi RS oder kurz nach einem Neustart des GX. `control_resume` ersche
 sofort, mit `details.reason` `ess_service_missing` und eigenem Hinweistext; nach 30 Minuten
 nennt `runtime` denselben Grund. Ebenso mit `limit_not_returnable`, wenn ein
 Sungrow-Wechselrichter zurzeit weder seine eigene Lade- oder Entladegrenze annimmt noch die
-Leistung, die der Akku gerade zulässt, oder wenn der Akku keine nennt.
+Leistung, die der Akku gerade zulässt, oder wenn der Akku keine nennt, und mit
+`device_fault`, wenn ein GoodWe-Wechselrichter eine Störung oder ein Firmware-Update meldet.
 
 Die Warnung `held_limits` erscheint, wenn sich die Datei `held_limits.json` nicht lesen oder
 speichern lässt (gesetzte Speichergrenzen, siehe `VICTRON_MODBUS.md`). Die Steuerung läuft weiter.
@@ -366,6 +369,10 @@ Fahrzeuge. Bei Victron-Modbusfehlern werden Leseabschnitt, Unit, Registeradresse
 Anzahl und Ausnahme-Code übernommen, soweit vorhanden. Wiederholungen werden pro
 Plugin-Instanz dedupliziert; ein wieder erfolgreicher Abruf erzeugt einen INFO-Eintrag.
 Dies gilt auch für die bisherige Fronius-Speichergruppe.
+
+Kann die Einrichtung einen Speicher nicht nach Größe, Leistung und Netzzähler fragen, steht der
+Grund unter `configuration/device_nameplate` im Log. Die Seite fragt den Benutzer dann selbst
+nach Größe und Leistung; als Netzquelle wird das Gerät nicht übernommen.
 
 Alle drei Victron-Plugins (`victron_modbus`, `victron_ha`, `victron_gx`) erfassen
 zusätzlich Fehler beim Ermitteln der Leistungsgrenzen, bei ESS-Steuerbefehlen und
@@ -553,6 +560,27 @@ meldet „nicht verfügbar“), `scale_invalid` (Skalierungsfaktor außerhalb �
 oder `out_of_range` (unplausibler skalierter Wert), dazu Stufe `mppt`, Unit-ID und
 Registeradresse.
 
+Beim GoodWe-Plugin `goodwe_modbus` heißt `sign_conflict`, dass die Richtung einer Leistung anderen
+Angaben des Wechselrichters widerspricht, und `second_battery`, dass zwei Akkus angeschlossen sind.
+Die Warnung `goodwe_modbus inverter_stopped` oder `goodwe_modbus fallback_unsafe` erscheint, wenn der
+Wechselrichter nach der Freigabe abschaltet oder das ohne Befehle täte. Das Plugin hält ihn dann mit
+einem Befehl im Regeltakt, frühestens alle 8 s, in Betrieb. Dieselbe Ursache steht als
+`plugin_operation_failed` mit Stufe `after_release` in den Diagnosen. `settings_unconfirmed` mit
+dieser Stufe heißt, dass der Wechselrichter den Eigenverbrauch auch nach drei Wiederholungen nicht
+anzeigt; das Plugin sendet ihn dann noch einmal pro Stunde. Die Warnung `goodwe_modbus device_exchanged`
+heißt, dass unter der Adresse seit mindestens einer Minute ein anderer Wechselrichter antwortet als der
+gesteuerte; dieser kann noch ruhen oder laden. Die Stufe `keep_running` heißt, dass der Wechselrichter
+den Befehl, der ihn in Betrieb hält, ablehnt oder nicht befolgt. Fehlt mit
+`grid_meter_enabled` aus der Zählerwert für die Steuerung, meldet das `plugin_measurements_incomplete`
+mit Stufe `control_meter`.
+
+Begrenzt ein Plugin den Speicher über Einstellungen, die im Gerät stehen bleiben, gibt es zwei Warnungen mit
+seinem Namen davor: `settings_assumed`, wenn die gemerkten eigenen Einstellungen nicht mehr lesbar sind und
+die im Gerät jetzt als die eigenen gelten, obwohl eine Begrenzung von früher darin stehen kann; und
+`device_exchanged`, wenn unter der Adresse ein anderes Gerät antwortet und im alten noch Begrenzungen
+stehen können. Ändert etwas anderes eine Einstellung, mit der das Plugin gerade begrenzt, wird die Steuerung
+mit `forcible_foreign` abgeschaltet.
+
 Das OCPP-Plugin protokolliert nach jeder Verbindung oder jedem Neustart der Wallbox
 das Ergebnis der automatischen Einrichtung als INFO `OCPP charge point setup`
 (Profilebene, Einheit, Remote Trigger und geänderte Konfigurationsschlüssel) und warnt,
@@ -669,7 +697,8 @@ Multi RS or shortly after a restart of the GX. `control_resume` then appears at 
 `details.reason` `ess_service_missing` and its own notice text; after 30 minutes `runtime`
 names the same cause. The same happens with `limit_not_returnable` if a Sungrow inverter
 accepts neither its own charge or discharge limit at the moment nor the power the battery
-allows right now, or if the battery reports none.
+allows right now, or if the battery reports none, and with `device_fault` if a GoodWe
+inverter reports a fault or a firmware update.
 
 The warning `held_limits` appears if the file `held_limits.json` cannot be read or stored
 (limits set on the storage, see `VICTRON_MODBUS.md`). Control keeps running.
@@ -770,7 +799,9 @@ If the state of a storage forbids a command, nothing is written and nothing is r
 reads `0xFFFF`), `forcible_foreign` (a forced charge/discharge
 from elsewhere), `telemetry_missing` (no valid battery state), `device_identity` (another
 device at the connection), `protocol_unsupported` (Deye: protocol older than V104),
-`power_limits_invalid`, `limit_unit_missing` (storage through Home
+`control_unsupported` (GoodWe: series or second battery, can only be read), `fallback_unsafe`
+(GoodWe: without commands the inverter would shut down), `inverter_stopped` (GoodWe: it is or was
+set to "stopped"), `power_limits_invalid`, `limit_unit_missing` (storage through Home
 Assistant: a charge or discharge limit has no unit W or kW) or `limit_range_unsuitable`
 (likewise: unsuitable range, e.g. `min` above 100 W). `device_identity` and
 `protocol_unsupported` already prevent reading: they also appear in `plugin_read_failed` under
@@ -954,6 +985,26 @@ If the `fronius_modbus` plugin lacks an MPPT power, `plugin_measurements_incompl
 names the cause per measurement: `not_implemented` (register reports "not
 available"), `scale_invalid` (scale factor outside -10 to +10) or `out_of_range`
 (implausible scaled value), with stage `mppt`, unit ID and register address.
+
+For the GoodWe plugin `goodwe_modbus`, `sign_conflict` means that the direction of a power
+contradicts other values of the inverter, and `second_battery` that two batteries are connected.
+The warning `goodwe_modbus inverter_stopped` or `goodwe_modbus fallback_unsafe` appears if the
+inverter shuts down after the release or would do so without commands. The plugin then keeps it
+running with a command per control cycle, at the earliest every 8 s. The same cause is listed as
+`plugin_operation_failed` with stage `after_release` in the diagnostics. `settings_unconfirmed` with
+this stage means that the inverter does not show self-use even after three repetitions; the plugin then
+sends it once an hour. The warning `goodwe_modbus device_exchanged` means that another inverter than the
+controlled one has answered at the address for at least a minute; the former one may still rest or
+charge. The stage
+`keep_running` means that it refuses this command or does not follow it. If the meter reading that
+control needs is missing while `grid_meter_enabled` is off, `plugin_measurements_incomplete` with stage
+`control_meter` reports that.
+
+If a plugin limits the storage by settings that stay in the device, there are two warnings with its name in
+front: `settings_assumed` when the remembered settings of the user cannot be read any more and those in the
+device now count as such, although a limit of before may be left among them; and `device_exchanged` when
+another device answers at the address and the former one may still have limits. If something else changes a
+setting the plugin is limiting with at the moment, control is switched off with `forcible_foreign`.
 
 After every connection or charger reboot, the OCPP plugin logs the result of its
 automatic setup at INFO as `OCPP charge point setup` (stack level, rate unit, remote

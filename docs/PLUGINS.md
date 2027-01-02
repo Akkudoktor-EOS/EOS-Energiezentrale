@@ -18,6 +18,7 @@ wird die Tabelle angepasst.
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
 | Sungrow hybrid inverter / Modbus TCP | `sungrow_modbus` | Kurzer Hardwaretest | SH10RT-20 am LAN-Anschluss mit Pylontech-Akku: Messwerte, Einrichtung, Netzladen nach Plan, Entladesperre, Freigabe, Neustart während des Netzladens ([#281](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/281)). Offen: Ende des Netzladens ohne Lebenszeichen, Dauerbetrieb, WiNet-S und andere Bauarten |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
+| GoodWe hybrid inverter / Modbus TCP | `goodwe_modbus` | Emulator | Hardwaretest steht aus |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
 | OCPP 1.6J – direct connection | `ocpp` | Emulator | Kein Hardwaretest dokumentiert |
 | Victron GX (Home Assistant official) | `victron_gx` | Simulierte Entitäten | Hardwaretest steht aus |
@@ -119,6 +120,11 @@ kein Notstromnachweis.
 - **Victron GX direkt:** Register 826 (`/Ac/ActiveIn/Source`) liefert
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
+- **GoodWe direkt über Modbus:** Die Betriebsart (Register 35187) meldet Netzbetrieb (1) oder Notstrom (2).
+  Solange das Gerät wartet (0), gilt eine Netzmeldung weiter. Fehler, Firmware-Update und Selbsttest sagen
+  nichts über das Netz: Nach zwei Minuten ist es „unbekannt“, und die Steuerung pausiert. Ist so ein Zustand
+  nach einem Start der erste, pausiert sie sofort. Nach einem Notstrom pausiert sie, bis das Gerät wieder
+  Netzbetrieb meldet.
 - **Sungrow direkt über Modbus:** Der Betriebszustand (Register 13000) meldet Netzbetrieb
   (0x0000, 0x0040, 0x8200) oder Notstrom (0x1000, 0x0041). Andere Zustände wie Bereitschaft,
   Warnung, Störung oder externes EMS (auch beim Netzladen des Plugins) sagen dazu nichts aus; dann
@@ -830,6 +836,228 @@ Steuerung stammen aus Projekten wie evcc und Nutzerberichten, nicht aus einer SM
 Implementierung ist mit einem lokalen Geräteemulator geprüft. An einem Sunny Tripower Smart
 Energy (STP10.0-3SE-40) wurden Messwerte, Entladesperre, Entladegrenze, Netzladen und Freigabe
 jeweils kurz geprüft. Ein Dauerbetrieb und die anderen Bauarten stehen aus.
+
+## GoodWe ET und EH über Modbus TCP
+
+Das Plugin `goodwe_modbus` liest GoodWe-Hybridwechselrichter direkt vom Gerät. Auf Wunsch steuert es
+bei den Reihen **ET und EH** den Akku und lädt ihn, getrennt erlaubt, aus dem Netz. Ab Werk ist beides
+aus, dann schreibt es keine Register.
+
+**Stand:** Bisher nur mit einem Geräteemulator geprüft, noch an keinem echten Gerät.
+
+> **Vor dem Einschalten der Steuerung:** Was der Wechselrichter 30 s nach dem letzten Befehl tut, legt eine
+> Einstellung am Gerät fest (Register 47505). Steht sie falsch, **schaltet er sich ab, auch die PV**. Das
+> Plugin liest den Wert vor dem ersten Befehl und lehnt die Steuerung dann ab. Ein Nutzer berichtet aber
+> von einem ET, der nach einem einzelnen Befehl abschaltete und 1,5 Tage stillstand; sein Wert ist nicht
+> bekannt. Die Steuerung deshalb zum ersten Mal tagsüber einschalten, wenn jemand beim Gerät ist.
+
+| Reihe | Lesen | Steuern |
+| --- | --- | --- |
+| ET, EH | ja | ja, bis 50 kW und mit einem Akku |
+| BT, BH (Batteriewechselrichter ohne PV) | ja | nein, sie fehlen in GoodWes Geräteliste für die Steuerung |
+| Weitere Hybridreihen mit denselben Registern | ja, ungeprüft | nein |
+| ES, EM, BP sowie Wechselrichter ohne Akku (DT, MS, NS und andere) | nein, andere Register | nein |
+
+Die Reihe erkennt das Plugin an drei Buchstaben der Seriennummer. Steuerbar sind `ETU`, `ETL`, `ETR`, `ETT`,
+`ETF`, `EHU`, `EHR` und `EHB`, wenn das Gerät eine Nennleistung von 3 bis 50 kW meldet; größere nehmen laut
+GoodWe andere Befehle. Sonst und bei einem zweiten Akku endet ein Befehl mit `control_unsupported`. Bei zwei
+Akkus fehlen außerdem Ladestand und Akkuleistung (`second_battery`), weil die Werte nur für einen davon gelten.
+Einen zweiten Akku erkennt das Plugin an seinem Ladestand (39005) oder, wenn der 0 % ist, daran, dass er am
+Wechselrichter eingeschaltet ist (45374) und mindestens 100 V hat (35262). Ein einmal erkannter zweiter Akku gilt als vorhanden, bis die Integration neu geladen wird.
+
+**Voraussetzungen**
+
+1. **Modbus TCP** am Wechselrichter einschalten (in der App SEMS+). Die
+   Home-Assistant-Integration `goodwe` nutzt meist eine andere Verbindung (UDP, Port 8899); dass sie läuft,
+   heißt nicht, dass Modbus TCP eingeschaltet ist.
+2. Feste IP-Adresse im lokalen Netz.
+3. Der GoodWe-Zähler am Netzanschluss.
+4. Nur zum Steuern: Register 47505 steht auf 3 oder 10 (siehe unten).
+5. Nur zum Steuern: **ein einziger Regler**. evcc, SEMS+-Zeitpläne und andere Steuerungen dürfen denselben
+   Akku nicht steuern.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Wechselrichters. Liest die Home-Assistant-Integration `goodwe` das Gerät schon, übernimmt die Einrichtung dessen Adresse. |
+| `port` | Modbus-TCP-Port, Vorgabe 502. |
+| `unit_id` | Modbus-Adresse des Geräts, Vorgabe 247. |
+| `grid_meter_enabled` | Netz- und Hauswerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. Zum Steuern liest das Plugin den Zähler immer. |
+| `remote_control` | Steuerung erlauben, Vorgabe aus. |
+| `grid_charge_supported` | Nur mit `remote_control`: Laden aus dem Netz erlauben, Vorgabe aus. |
+
+Bei der Einrichtung fragt die Energiezentrale zuerst die Adresse und liest dann die Bauart und, falls das
+Gerät sie meldet, die Größe des Akkus aus. Als Lade- und Entladeleistung schlägt sie die größere der beiden
+Leistungen vor, die der Akku gerade erlaubt, höchstens die Nennleistung des Wechselrichters. Ein kalter Akku
+erlaubt weniger als sonst, unter 2 kW schlägt sie nichts vor. Die Werte deshalb mit den Datenblättern von Akku
+und Wechselrichter vergleichen, der kleinere gilt.
+
+**Messwerte**
+
+| Wert | Register |
+| --- | --- |
+| PV-Leistung | 35105, 35109, 35113, 35117; ab 15 kW oder ohne gemeldete Nennleistung auch die Summe 35301 |
+| AC-Leistung | 35137 |
+| Netzleistung | 36025 |
+| Ladestand | 37007 |
+| Akkuleistung | 35182, Richtung geprüft mit 35184 |
+| Höchstwerte des Akkus | Strom 37004 (Laden) und 37005 (Entladen) mal Spannung 35180, höchstens die Nennleistung 35001 |
+
+- GoodWe dokumentiert die Vorzeichen von Akku-, AC- und Netzleistung nicht. Das Plugin übernimmt sie aus
+  freien Projekten und vergleicht sie: die Akkuleistung ab 100 W mit der gemeldeten Lade- oder
+  Entladerichtung, die AC-Leistung ab 300 W mit PV und Akku, die Netzleistung ab 300 W mit den Lasten, die
+  der Wechselrichter selbst meldet. Passt eine Richtung nicht, fehlt der Wert (`sign_conflict`).
+- Besteht eine Antwort nur aus Nullen und passt das nicht zu den übrigen Werten, gilt sie als Lesefehler und
+  nicht als 0 W.
+- Speist ein weiterer Erzeuger ein, etwa ein Balkonkraftwerk, gehört er als eigener PV-Wechselrichter in
+  die Geräteliste, sonst fehlt seine Leistung im Hausverbrauch.
+
+**Steuerung** (nur ET und EH, `remote_control`)
+
+GoodWe bietet keine Lade- und Entladegrenzen, die für häufiges Schreiben gedacht sind. Das Plugin wählt
+deshalb nur zwischen drei Betriebsarten (47511, Leistung in 47512). GoodWe gibt für beide Register an, dass
+sie nicht dauerhaft gespeichert werden.
+
+| Befehl | Wirkung |
+| --- | --- |
+| Volle Leistung | Eigenverbrauch (1): Der Wechselrichter regelt selbst. |
+| Entladen sperren | Akku ruht (8). Reicht der PV-Überschuss eine Minute lang, lädt er wieder im Eigenverbrauch. |
+| Ladegrenze mit `grid_charge_supported` | Bei mehr Überschuss: Laden mit der Grenze (11), nie mit mehr als dem gemessenen Überschuss. |
+| Ladegrenze ohne `grid_charge_supported` | Bei mehr Überschuss **ruht der Akku ganz**. Die Betriebsart Laden holt aus dem Netz, was die Sonne nicht liefert, und wird deshalb ohne diese Erlaubnis nie benutzt. |
+| Entladegrenze | Eine begrenzte Entladung kann das Plugin nicht vorgeben. Braucht das Haus mehr als die Grenze, **ruht der Akku ganz**, und das Netz deckt den Verbrauch. |
+| Laden sperren | Akku ruht, solange Überschuss da ist, sonst Eigenverbrauch. |
+| Netzladen | Nur mit `grid_charge_supported`: Laden mit fester Leistung (11), höchstens 10 kW. PV zuerst, der Rest aus dem Netz. Sonst hält die Steuerung den Ladestand und meldet das. |
+| Freigabe | Einmal Eigenverbrauch, danach sechs Minuten beobachten (siehe unten) |
+
+- Gebraucht werden Akku- und Netzleistung. Fehlt eine davon länger als 30 s, ruht der Akku, solange eine
+  Grenze gilt. Mit einem älteren Wert behält das Plugin bis dahin die Betriebsart, beginnt oder erhöht aber
+  kein Laden. Fehlt der Zählerwert und ist `grid_meter_enabled` aus, steht das nach 30 s als
+  `plugin_measurements_incomplete` mit Stufe `control_meter` im Log und in den Diagnosen.
+- In den Ruhezustand wechselt das Plugin sofort, zurück in den Eigenverbrauch erst, wenn die Grenzen eine
+  Minute lang mit 100 W Abstand eingehalten sind. So wechselt die Betriebsart bei Wolken nicht ständig. Ist nur das
+  Laden gesperrt und braucht das Haus den Akku, etwa für ein startendes Auto, geht es höchstens alle zwei Minuten
+  ohne diese Wartezeit zurück.
+- **Mehrere Speicher als Gruppe:** Das Plugin vergleicht nur den Anteil dieses Wechselrichters mit seiner Grenze,
+  nicht den ganzen Hausbedarf. Reicht die Grenze für den Anteil nicht, ruht der Akku mindestens eine Minute lang. Wie
+  viel vom Überschuss auf ihn entfällt, erfährt das Plugin nicht: Eine Ladegrenze über 0 W, etwa eine kleinere
+  eingetragene Ladeleistung, **hält es in einer Gruppe deshalb nicht ein**, außer beim Netzladen.
+- Eine kleinere Ladeleistung sendet das Plugin sofort, eine größere ab 100 W Unterschied sofort, sonst mit der
+  nächsten Wiederholung.
+- Meldet der Wechselrichter Notstrom, pausiert die Steuerung und gibt den Akku frei, siehe
+  [Notstrombetrieb erkennen](#notstrombetrieb-erkennen).
+- Meldet er eine Störung oder ein Firmware-Update (Register 35187 = 3 oder 4), bekommt er keine Befehle außer
+  der Freigabe. Die Steuerung pausiert (`device_fault`) und prüft bis zu 30 Minuten lang jede Minute erneut.
+- Solange noch nichts zu begrenzen war, schreibt das Plugin nichts. Danach wiederholt es die Betriebsart,
+  auch den Eigenverbrauch, mit dem ersten Regelzyklus nach 8 s. Ein Regelzyklus dauert etwa 3 bis 11 s.
+- Lehnt der Wechselrichter den Wechsel in den Eigenverbrauch oder ins Laden mit Grenze ab, ruht der Akku, und
+  das Plugin versucht es nach 10 s erneut und dann immer seltener, bis zu jeder Minute. Nach sieben Ablehnungen
+  des Eigenverbrauchs in Folge, also dreieinhalb bis vier Minuten, schaltet sich die Steuerung ab. Beim Laden mit
+  Grenze läuft sie weiter, denn auch der ruhende Akku hält die Grenze ein.
+- Zeigt der Wechselrichter eine Betriebsart oder eine höhere Leistung, die nicht vom Plugin stammt, schreibt es
+  nichts, und die Steuerung schaltet sich ab (`forcible_foreign`). Netzwerkmodule können Änderungen erst nach
+  Minuten zeigen. Stellt eine andere Steuerung eine Betriebsart ein, die das Plugin selbst schon benutzt hat, gilt
+  sie nach 20 s als fremd, wenn der Wechselrichter seither einen späteren Befehl des Plugins angezeigt hatte. Sonst
+  kann es eine späte Anzeige sein, und das Plugin wiederholt seinen Befehl bis zu fünf Minuten lang.
+- Findet das Plugin bei 47505 = 10 einen ruhenden Akku vor, etwa weil eine andere Steuerung ihn so hinterlassen
+  hat, übernimmt es ihn, sobald es steuern soll, und die Freigabe beendet die Ruhe. Ein vorgefundenes Laden (11)
+  lässt es in Ruhe, und die Steuerung schaltet sich ab (`forcible_foreign`): Es könnte zu einer anderen Steuerung
+  gehören.
+- **Neue IP-Adresse oder verlorene `held_limits.json` während der Steuerung:** Das Plugin kennt seine früheren Befehle
+  dann nicht mehr. Bei 47505 = 3 enden sie nach 30 s von selbst. Bei 10 bleiben sie stehen: Einen ruhenden Akku
+  übernimmt das Plugin wie oben, ein Laden aus dem Netz **läuft weiter**. Dann am Wechselrichter die Betriebsart
+  auf Eigenverbrauch stellen und die Steuerung danach neu übernehmen. Besser vor dem Ändern der Adresse die Steuerung
+  ausschalten. Eigene Werte des Nutzers kann das Plugin dabei nicht verwechseln, denn es merkt sich keine: Die Freigabe
+  stellt immer Eigenverbrauch ein.
+- Fällt nur ein Teil kurz aus (ein Register wird abgelehnt, Ladestand oder Akkuleistung fehlen), gilt das als
+  Lesefehler: Die Steuerung versucht es bis zu 30 s lang erneut und schaltet sich erst dann ab.
+- Ein neuer Befehl gilt erst als ausgeführt, wenn der Wechselrichter ihn zeigt oder der Akku nicht mehr tut als
+  verlangt. Das Plugin wartet darauf bis zu 5 s und versucht es sonst erneut (`readback_mismatch`). So lange bekommt
+  kein zweiter Speicher die Leistung, die dieser abgeben soll. Hält das länger als 30 s an, schaltet sich die
+  Steuerung ab.
+- Kann die Anzeige noch von einem früheren Befehl stammen, etwa bei „Ruhe, Eigenverbrauch, Ruhe“, zählt nur die
+  Akkuleistung. Dasselbe gilt nach einem Netzladen ohne Wirkung. Fehlt nach einem Laden mit weniger als 600 W die
+  Anzeige, gilt es erst als beendet, wenn der Akku höchstens noch mit der Hälfte davon lädt.
+- Zeigt der Wechselrichter fünf Minuten lang nicht, was gesendet wurde, schaltet sich die Steuerung nach weiteren
+  30 s ab (`readback_mismatch`), auch wenn der Akku folgt. Das gilt ebenso, wenn er gar keine Betriebsart oder eine
+  höhere Ladeleistung zeigt.
+- Dasselbe geschieht, wenn der ruhende Akku 120 s lang mit mehr als 300 W entlädt oder mit Grenze 120 s lang mit
+  über 300 W mehr als vorgegeben lädt (ab 3 kW: über 10 % mehr). Solange die Leistung sinkt (um je 500 W), wartet das
+  Plugin weiter, auch beim Netzladen: Manche Wechselrichter brauchen nach einem Netzladen oder einer kleineren Vorgabe
+  Minuten. Zeigt ein so langsamer Wechselrichter einen Befehl, der die Leistung senkt, erst nach mehr als 30 s an,
+  schaltet sich die Steuerung trotzdem ab, siehe oben.
+- Nimmt der Akku gerade nichts an (Ladestrom 0 A, etwa voll oder kalt), beginnt das Plugin kein Netzladen. Die
+  Steuerung hält den Ladestand, meldet das und lädt, sobald der Akku wieder Strom annimmt.
+- Lädt der Akku beim Netzladen 180 s lang nicht (unter 95 % Ladestand) oder tut er 120 s lang etwas anderes,
+  also entladen (bei jedem Ladestand) oder wie oben zu stark laden, beendet das Plugin den Versuch.
+  Danach hält die Steuerung den Ladestand und meldet das. Das Plugin versucht es nach 15 Minuten erneut, nach drei
+  Fehlschlägen in Folge alle sechs Stunden, bis der Akku wieder lädt. Lehnt der Wechselrichter das Laden ab, gilt
+  dasselbe; ab 95 % Ladestand zählt das nicht als Fehlschlag.
+
+**Wenn keine Befehle mehr kommen** (Home Assistant oder das Netzwerk fällt aus)
+
+| Register 47505 | Verhalten nach 30 s | Plugin |
+| --- | --- | --- |
+| 3 | Zurück in den Eigenverbrauch | steuert |
+| 10 | **Der letzte Zustand bleibt stehen:** Der Akku ruht weiter oder **lädt weiter aus dem Netz**, bis die Steuerung zurückkommt | steuert |
+| 2 | Der Wechselrichter schaltet sich ab, auch die PV | steuert nicht, `fallback_unsafe` |
+| anderer Wert oder nicht lesbar | unbekannt | steuert nicht, `fallback_unsafe` |
+
+- Das Plugin liest 47505 vor dem ersten Befehl, zu Beginn jedes Ladens (aus dem Netz oder mit Grenze), nach jeder
+  neuen Verbindung und während der Steuerung alle 15 Minuten. Es schreibt den Wert nie. Ändern kann ihn der
+  Installateur. 0 und 65535 können auch eine leere Antwort sein; das Plugin fragt dann erneut nach, bevor es die
+  Steuerung ablehnt. Der gelesene Wert steht in den Integrationsdiagnosen unter `firmware.raw_words`.
+- Wert 3 nennt GoodWe derzeit nur für EH, EHB, AES und die erste ET-Generation (ETG1). Was andere Geräte
+  damit tun, ist nicht belegt.
+- Bleiben Befehle nur kurz aus, etwa weil Home Assistant ausgelastet ist, sendet das Plugin die Betriebsart
+  danach neu. Bei Wert 3 regelt der Wechselrichter ab 30 s ohne Befehl bis dahin selbst und kann entladen.
+
+**Nach der Freigabe** sendet das Plugin sechs Minuten lang nichts und beobachtet, ob der Wechselrichter weiterläuft
+und den Eigenverbrauch anzeigt. Zeigt er ihn danach nicht, sendet es ihn erneut, bis zu dreimal. Dann meldet es
+`settings_unconfirmed` und sendet ihn nur noch einmal pro Stunde. Kommt ein solcher Befehl nicht an oder lehnt der
+Wechselrichter ihn ab, folgt der nächste Versuch schon mit der nächsten Messung. Dieselbe Meldung kommt, wenn sich
+die Betriebsart 30 Minuten lang nicht lesen lässt oder der Wechselrichter so lange weder Netzbetrieb noch Notstrom
+oder Warten meldet; vorher ist die Freigabe nicht abgeschlossen. Sie endet, sobald der Eigenverbrauch angezeigt
+wird und seit dem letzten Befehl sechs Minuten vergangen sind, oder wenn die Steuerung wieder läuft.
+
+- Schaltet er ab oder geht er in den Wartezustand, schaltet das Plugin ihn wieder auf Eigenverbrauch,
+  wiederholt das im selben Takt und sperrt die Steuerung (`inverter_stopped`). Im Log steht
+  `goodwe_modbus inverter_stopped`. Lehnt er die Wiederholung ab oder zeigt er den Eigenverbrauch fünf Minuten
+  lang nicht, kommt eine zweite Meldung mit Stufe `keep_running` dazu, bis er ihn anzeigt.
+- **Dann Home Assistant erst beenden, wenn der Installateur 47505 geprüft hat.** Ohne die Wiederholung kann
+  der Wechselrichter wieder abschalten.
+- **Vor einer neuen IP-Adresse die Steuerung ausschalten** und die sechs Minuten abwarten. Unter der neuen
+  Adresse weiß das Plugin nicht mehr, dass die Betriebsart von ihm stammt. Bei 47505 = 10 liefe ein Netzladen
+  sonst weiter, bis es jemand am Gerät oder in SEMS+ beendet.
+- Nach jeder neuen Verbindung liest das Plugin Seriennummer und Reihe neu, bevor es schreibt. Antwortet unter der
+  alten Adresse ein anderes Gerät, schreibt es nichts, auch nicht zur Freigabe (`device_identity`). Das gilt auch
+  nach einem Neustart von Home Assistant; gespeichert wird dafür nur eine Prüfzahl, nicht die Seriennummer. Antwortet
+  das neue Gerät nach einer Minute immer noch und lässt es sich steuern, gilt der Wechselrichter als ausgetauscht, und
+  im Log steht `goodwe_modbus device_exchanged`. **Der alte kann dann noch ruhen oder laden**, bis ihn jemand auf
+  Eigenverbrauch stellt. Lässt sich das neue Gerät nicht steuern, bleibt der Fehler sichtbar, bis das gesteuerte
+  wieder antwortet. Fehlt die Seriennummer gerade, bleibt die Freigabe offen.
+- Ist die Steuerung in der Energiezentrale ausgeschaltet, erscheint dieser Hinweis nur im Log und in den
+  Diagnosen, nicht im Panel.
+- Die Sperre bleibt über Neustarts erhalten. Sie endet, wenn der Wechselrichter nach einem Neustart oder
+  nach geändertem 47505 sechs Minuten ohne Befehle durchläuft.
+- Geht der Wechselrichter gerade in diesen sechs Minuten aus einem anderen Grund in den Wartezustand, etwa bei
+  Sonnenuntergang mit leerem Akku, hält das Plugin das ebenfalls für eine Abschaltung, außer nach einer
+  gemeldeten Störung.
+- **Home Assistant wird beendet, während die Steuerung läuft oder das Plugin beobachtet:** Es sendet beim
+  Beenden noch einmal Eigenverbrauch, falls das nicht schon geschehen ist, kann danach aber nichts mehr
+  sehen. Schaltet der Wechselrichter dann ab, **steht er, bis Home Assistant wieder läuft**; dann schaltet das
+  Plugin ihn wieder ein. Nach dem ersten Beenden oder Neustarten von Home Assistant deshalb am Gerät
+  nachsehen, ob er läuft.
+
+**Bekannte Grenzen**
+
+- Zeigt ein Netzwerkmodul dauerhaft alte Werte, erkennt das Plugin weder eine Abschaltung noch eine andere
+  Steuerung.
+- Antwortet das Gerät länger als 30 s mit einer Ablehnung (Modbus-Code 5 oder 6), schaltet sich die Steuerung ab,
+  ebenso bei Code 4 auf eine Leseanfrage. Lehnt es einen Befehl mit Code 4 ab, geschieht das sofort: Dass er bei
+  GoodWe nur vorübergehend ist, belegt keine Quelle.
+- Entladen ins Netz und eine Einspeisesperre bietet das Plugin nicht an.
+
+Quellen: GoodWe, „Third-Party EMS Protocol MODBUS“, V0.1.13. Vorzeichen und Baureihen folgen
+[evcc](https://github.com/evcc-io/evcc) und [goodwe](https://github.com/marcelblijleven/goodwe) (beide MIT).
 
 ## Sungrow-Hybridwechselrichter über Modbus TCP
 
@@ -1934,6 +2162,20 @@ Die Regelung speichert nur Änderungen, sofort auf den Datenträger (`held_limit
 offene Rückgabe nach dem Start nach. Derzeit nutzen das `victron_modbus` und
 `sungrow_modbus`.
 
+**Grenzen, die dauerhaft im Gerät stehen.** Begrenzt ein Plugin den Speicher über Einstellungen ohne
+Zeitlimit, übernimmt `KeptSettings` (`energy/plugins/_transport/kept_settings.py`) das Merken, Bestätigen,
+Wiederholen und Zurückstellen, für jede Einstellung einzeln. Das Plugin leitet eine Klasse ab, nennt
+Register und mögliche Werte und liefert `read`, `write`, `refused` und `possible`; `device` erkennt auf
+Wunsch ein ausgetauschtes Gerät, `valid` Werte, die einzeln möglich sind, aber nicht zusammen passen. Der
+Treiber ruft `confirm` bei jeder Messung, auch einer gescheiterten, `command` für einen Befehl und `give_back`
+für die Freigabe auf. Vor jedem Schreiben werden Gerät und Einstellungen neu gelesen; die Funktion, die `command`
+die Grenzen nennt, läuft danach und rechnet mit der Messung, die dann gilt. Ein Befehl endet mit der ersten
+Anfrage, die scheitert; die Rückgabe macht mit den übrigen Einstellungen weiter. Ein Wert ohne Antwort wird
+höchstens dreimal hintereinander gesendet, dann entscheidet nach `SETTLE_S`, was das Gerät zeigt. Sind die
+gemerkten Werte nicht brauchbar, schreibt die Freigabe nichts und scheitert; der nächste Befehl nimmt die Werte
+im Gerät als die des Nutzers. Ausgenommen sind Werte in `BLOCKS`, die den Speicher sperren: Dann muss der Nutzer
+sie zuerst am Gerät ändern.
+
 Ein Plugin mit eigenem Transport kann den Probebetrieb trotzdem anbieten, wenn es `shadow_capable = True`
 setzt (Klassenattribut von `WallboxDriver`). Es übergibt dann **jeden** Schreibzugriff zuerst an
 `self.ha.hold(schlüssel, wert)` (der Schlüssel ist der eigene Name der Einstellung, etwa `goe.amp`) und
@@ -2100,6 +2342,9 @@ und Wechselrichterleistung abgeleitete Messung nicht als Standortsumme verwendet
 Speicher können `nameplate(self)` implementieren und ein `BatteryNameplate` liefern (Größe, größte
 Lade- und Entladeleistung, Hybrid, misst den Netzanschluss; `None`, wo das Gerät nichts sagt). Die
 Einrichtung fragt es einmal, nachdem die Adresse feststeht, nur lesend, und schlägt die Werte vor.
+Ein Passwortfeld mit `required=True` steht mit auf der Adressseite. Braucht das Plugin weitere Pflichtangaben,
+z. B. eine Zählrichtung, fragt die geführte Einrichtung erst beim Speichern und übernimmt dann nur noch,
+ob das Gerät den Netzanschluss misst.
 
 Speicher können `power_limits(self, states)` implementieren und aktuelle
 Hardwaregrenzen als Tupel `(max_charge_w, max_discharge_w)` melden. `None` verwendet

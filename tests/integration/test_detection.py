@@ -546,15 +546,19 @@ def test_a_tesla_that_is_a_house_battery_or_a_charger_is_no_car():
     assert [row.name for row in found[STORAGE]] == ['Tesla Powerwall 2 (Speicher)']
 
 
-def test_an_sma_storage_is_offered_with_its_plugin_but_not_as_a_sure_match():
-    # Home Assistant reads the web interface of the inverter; the plugin needs Modbus TCP, which may be off.
-    devices = [DeviceRecord('sma', 'Sunny Tripower', 'SMA', 'STP10.0-3SE-40')]
-    entities = [EntityRecord('sensor.sma_battery_soc_total', 'sma', 'sma', 'battery', '%', 'Battery SOC Total'),
-                EntityRecord('sensor.sma_battery_power_charge_total', 'sma', 'sma', 'power', 'W', 'Battery Power Charge Total')]
+@pytest.mark.parametrize('platform,plugin,maker', [('sma', 'sma_modbus', 'SMA'), ('goodwe', 'goodwe_modbus', 'GoodWe')])
+def test_a_storage_read_another_way_is_offered_with_its_plugin_but_not_as_a_sure_match(platform, plugin, maker):
+    # Home Assistant reads the inverter over its web interface or UDP; the plugin needs Modbus TCP, which may be off.
+    devices = [DeviceRecord('inverter', 'Wechselrichter', maker, 'Hybrid 10')]
+    entities = [EntityRecord('sensor.inverter_battery_soc', 'inverter', platform, 'battery', '%', 'Battery SoC'),
+                EntityRecord('sensor.inverter_battery_power', 'inverter', platform, 'power', 'W', 'Battery Power')]
     (storage,) = detect(devices, entities, registries=PLUGINS)[STORAGE]
-    assert (storage.plugin, storage.values) == ('sma_modbus', {}) and storage.confidence != HIGH
+    assert (storage.plugin, storage.values) == (plugin, {}) and storage.confidence != HIGH
+    # The battery of the energy dashboard is meant for sure.
+    (storage,) = detect(devices, entities, {'battery_soc': entities[0].entity_id}, registries=PLUGINS)[STORAGE]
+    assert storage.confidence == HIGH
     # A PV inverter without battery is no storage.
-    pv = [EntityRecord('sensor.sma_grid_power', 'sma', 'sma', 'power', 'W', 'Grid Power')]
+    pv = [EntityRecord('sensor.inverter_grid_power', 'inverter', platform, 'power', 'W', 'Grid Power')]
     assert detect(devices, pv, registries=PLUGINS)[STORAGE] == []
 
 
