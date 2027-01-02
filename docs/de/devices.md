@@ -609,6 +609,11 @@ Modbus TCP. Beim Speicher kann sie optional Laden und Entladen begrenzen und, ge
 erlaubt, aus dem Netz laden (kurz an einem Sunny Tripower Smart Energy geprüft).
 [Voraussetzungen, Messwerte und Steuerung](../PLUGINS.md#sma-über-modbus-tcp).
 
+Für **Solis**-Hybridwechselrichter (S5-EH, S6-EH, RHI) gibt es eine lokale Anbindung per Modbus TCP.
+Bietet die Firmware „Remote Dispatch“, kann sie optional Laden und Entladen begrenzen und, getrennt
+erlaubt, aus dem Netz laden. Bisher nur mit einem Emulator geprüft, nicht an einem echten Gerät.
+[Voraussetzungen, Messwerte und Steuerung](../PLUGINS.md#solis-hybrid-über-modbus-tcp).
+
 Für **Sungrow**-Hybridwechselrichter (SH, MG) gibt es eine lokale Anbindung per Modbus TCP. Sie
 kann optional Laden und Entladen begrenzen und, getrennt erlaubt, aus dem Netz laden (kurz an
 einem SH10RT-20 geprüft).
