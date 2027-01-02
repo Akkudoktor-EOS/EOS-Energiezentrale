@@ -326,7 +326,7 @@
       },
       "storage_address": {
         "title": "Speicher: Adresse",
-        "description": "Wo ist der Speicher in deinem Heimnetz zu finden? Wurde ein passendes Gerät gefunden, ist die Adresse schon eingetragen, sonst trägst du sie hier ein. Danach fragt EOS das Gerät nach Größe und Leistung.\n\nWird das Gerät nicht gefunden oder antwortet es nicht, ist dort meist „Modbus TCP“ noch ausgeschaltet.",
+        "description": "Wo ist der Speicher in deinem Heimnetz zu finden? Wurde ein passendes Gerät gefunden, ist die Adresse schon eingetragen, sonst trägst du sie hier ein. Danach fragt EOS das Gerät nach Größe und Leistung, soweit es sie nennt.\n\nWird das Gerät nicht gefunden oder antwortet es nicht, ist dort meist „Modbus TCP“ noch ausgeschaltet.",
         "data": {
           "host": "Adresse des Geräts im Heimnetz"
         },
@@ -446,7 +446,8 @@
           "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
           "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
           "block_discharge_with": "Entladen sperren mit",
-          "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+          "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+          "device_model": "Modell"
         },
         "data_description": {
           "grid_source": "Nur einschalten, wenn dieses Gerät den Zähler am Hausanschluss ausliest.",
@@ -478,7 +479,7 @@
           "backup_detection_enabled": "Erkennt über die Solar API, wenn das Haus im Notstrombetrieb läuft.",
           "backup_api_url": "Leer = dieselbe Adresse wie oben.",
           "charge_limit": "Regler aus Home Assistant (Zahl), der die Ladeleistung oder den Ladestrom begrenzt.",
-          "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann.",
+          "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann. Marstek: Fällt Home Assistant dabei aus, lädt der Speicher womöglich weiter, bis er voll ist.",
           "battery_power": "Ein Messwert aus Home Assistant, der beim Laden und Entladen das Vorzeichen wechselt (W oder kW). Gibt es keinen: leer lassen, EOS plant dann nur mit dem Ladestand.",
           "battery_voltage": "Nötig, wenn die Ladegrenze in Ampere eingestellt wird.",
           "house_total": "Alle Verbraucher zusammen, auch Auto und Wärmepumpe (W oder kW).",
@@ -522,10 +523,11 @@
           "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
           "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
           "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-          "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-          "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+          "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Marstek: höchstens 2500 W, Venus D 2200 W, Venus A 1200 W.",
+          "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Marstek: die Leistung, die in der Marstek-App eingestellt ist, an einer Steckdose meist 800 W. Mehr stellt EOS nie ein. Fällt Home Assistant aus, bleibt die letzte Grenze im Speicher, bis EOS wieder läuft oder du die Leistung in der App neu wählst.",
           "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-          "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+          "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+          "device_model": "Steht auf dem Typenschild und in der App. Davon hängt ab, wo das Gerät seine Messwerte ablegt und wie viel Leistung EOS höchstens einstellt."
         },
         "sections": {
           "advanced": {
@@ -612,7 +614,8 @@
               "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
               "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
               "block_discharge_with": "Entladen sperren mit",
-              "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+              "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+              "device_model": "Modell"
             },
             "data_description": {
               "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -637,7 +640,7 @@
               "firmware_version": "Nur nötig, wenn sie nicht erkannt wird, z. B. v3.66.",
               "grid": "Positiv bei Bezug, negativ bei Einspeisung (W oder kW). SolarEdge: Es gilt „Vorzeichen der Netzleistung“ unter „Erweitert“.",
               "grid_charge": "Regler aus Home Assistant (Zahl) für das Laden aus dem Netz.",
-              "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann.",
+              "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann. Marstek: Fällt Home Assistant dabei aus, lädt der Speicher womöglich weiter, bis er voll ist.",
               "grid_discharge": "Regler aus Home Assistant (Zahl) für das Entladen ins Netz. Leer = nicht genutzt.",
               "grid_discharge_supported": "Erlaubt EOS, den Speicher gezielt ins Netz zu entladen. Meist aus.",
               "grid_meter_enabled": "An, wenn der Netzzähler am Gerät hängt und kein eigener Netzsensor eingetragen ist.",
@@ -692,10 +695,11 @@
               "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
               "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
               "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-              "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-              "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+              "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Marstek: höchstens 2500 W, Venus D 2200 W, Venus A 1200 W.",
+              "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Marstek: die Leistung, die in der Marstek-App eingestellt ist, an einer Steckdose meist 800 W. Mehr stellt EOS nie ein. Fällt Home Assistant aus, bleibt die letzte Grenze im Speicher, bis EOS wieder läuft oder du die Leistung in der App neu wählst.",
               "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-              "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+              "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+              "device_model": "Steht auf dem Typenschild und in der App. Davon hängt ab, wo das Gerät seine Messwerte ablegt und wie viel Leistung EOS höchstens einstellt."
             }
           },
           "inverter_values": {
@@ -812,7 +816,8 @@
           "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
           "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
           "block_discharge_with": "Entladen sperren mit",
-          "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+          "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+          "device_model": "Modell"
         },
         "data_description": {
           "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -835,7 +840,7 @@
           "firmware_version": "Nur nötig, wenn sie nicht erkannt wird, z. B. v3.66.",
           "grid": "Positiv bei Bezug, negativ bei Einspeisung (W oder kW). SolarEdge: Es gilt „Vorzeichen der Netzleistung“ unter „Erweitert“.",
           "grid_charge": "Regler aus Home Assistant (Zahl) für das Laden aus dem Netz.",
-          "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann.",
+          "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann. Marstek: Fällt Home Assistant dabei aus, lädt der Speicher womöglich weiter, bis er voll ist.",
           "grid_discharge": "Regler aus Home Assistant (Zahl) für das Entladen ins Netz. Leer = nicht genutzt.",
           "grid_discharge_supported": "Erlaubt EOS, den Speicher gezielt ins Netz zu entladen. Meist aus.",
           "grid_meter_enabled": "An, wenn der Netzzähler am Gerät hängt und kein eigener Netzsensor eingetragen ist.",
@@ -887,10 +892,11 @@
           "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
           "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
           "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-          "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-          "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+          "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Marstek: höchstens 2500 W, Venus D 2200 W, Venus A 1200 W.",
+          "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Marstek: die Leistung, die in der Marstek-App eingestellt ist, an einer Steckdose meist 800 W. Mehr stellt EOS nie ein. Fällt Home Assistant aus, bleibt die letzte Grenze im Speicher, bis EOS wieder läuft oder du die Leistung in der App neu wählst.",
           "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-          "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+          "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+          "device_model": "Steht auf dem Typenschild und in der App. Davon hängt ab, wo das Gerät seine Messwerte ablegt und wie viel Leistung EOS höchstens einstellt."
         },
         "sections": {
           "advanced": {
@@ -977,7 +983,8 @@
               "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
               "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
               "block_discharge_with": "Entladen sperren mit",
-              "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+              "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+              "device_model": "Modell"
             },
             "data_description": {
               "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -1002,7 +1009,7 @@
               "firmware_version": "Nur nötig, wenn sie nicht erkannt wird, z. B. v3.66.",
               "grid": "Positiv bei Bezug, negativ bei Einspeisung (W oder kW). SolarEdge: Es gilt „Vorzeichen der Netzleistung“ unter „Erweitert“.",
               "grid_charge": "Regler aus Home Assistant (Zahl) für das Laden aus dem Netz.",
-              "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann.",
+              "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann. Marstek: Fällt Home Assistant dabei aus, lädt der Speicher womöglich weiter, bis er voll ist.",
               "grid_discharge": "Regler aus Home Assistant (Zahl) für das Entladen ins Netz. Leer = nicht genutzt.",
               "grid_discharge_supported": "Erlaubt EOS, den Speicher gezielt ins Netz zu entladen. Meist aus.",
               "grid_meter_enabled": "An, wenn der Netzzähler am Gerät hängt und kein eigener Netzsensor eingetragen ist.",
@@ -1057,10 +1064,11 @@
               "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
               "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
               "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-              "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-              "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+              "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Marstek: höchstens 2500 W, Venus D 2200 W, Venus A 1200 W.",
+              "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Marstek: die Leistung, die in der Marstek-App eingestellt ist, an einer Steckdose meist 800 W. Mehr stellt EOS nie ein. Fällt Home Assistant aus, bleibt die letzte Grenze im Speicher, bis EOS wieder läuft oder du die Leistung in der App neu wählst.",
               "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-              "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+              "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+              "device_model": "Steht auf dem Typenschild und in der App. Davon hängt ab, wo das Gerät seine Messwerte ablegt und wie viel Leistung EOS höchstens einstellt."
             }
           }
         }
@@ -1144,7 +1152,8 @@
           "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
           "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
           "block_discharge_with": "Entladen sperren mit",
-          "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+          "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+          "device_model": "Modell"
         },
         "data_description": {
           "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -1167,7 +1176,7 @@
           "firmware_version": "Nur nötig, wenn sie nicht erkannt wird, z. B. v3.66.",
           "grid": "Positiv bei Bezug, negativ bei Einspeisung (W oder kW). SolarEdge: Es gilt „Vorzeichen der Netzleistung“ unter „Erweitert“.",
           "grid_charge": "Regler aus Home Assistant (Zahl) für das Laden aus dem Netz.",
-          "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann.",
+          "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann. Marstek: Fällt Home Assistant dabei aus, lädt der Speicher womöglich weiter, bis er voll ist.",
           "grid_discharge": "Regler aus Home Assistant (Zahl) für das Entladen ins Netz. Leer = nicht genutzt.",
           "grid_discharge_supported": "Erlaubt EOS, den Speicher gezielt ins Netz zu entladen. Meist aus.",
           "grid_meter_enabled": "An, wenn der Netzzähler am Gerät hängt und kein eigener Netzsensor eingetragen ist.",
@@ -1219,10 +1228,11 @@
           "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
           "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
           "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-          "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-          "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+          "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Marstek: höchstens 2500 W, Venus D 2200 W, Venus A 1200 W.",
+          "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Marstek: die Leistung, die in der Marstek-App eingestellt ist, an einer Steckdose meist 800 W. Mehr stellt EOS nie ein. Fällt Home Assistant aus, bleibt die letzte Grenze im Speicher, bis EOS wieder läuft oder du die Leistung in der App neu wählst.",
           "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-          "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+          "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+          "device_model": "Steht auf dem Typenschild und in der App. Davon hängt ab, wo das Gerät seine Messwerte ablegt und wie viel Leistung EOS höchstens einstellt."
         },
         "sections": {
           "advanced": {
@@ -1309,7 +1319,8 @@
               "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
               "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
               "block_discharge_with": "Entladen sperren mit",
-              "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+              "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+              "device_model": "Modell"
             },
             "data_description": {
               "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -1334,7 +1345,7 @@
               "firmware_version": "Nur nötig, wenn sie nicht erkannt wird, z. B. v3.66.",
               "grid": "Positiv bei Bezug, negativ bei Einspeisung (W oder kW). SolarEdge: Es gilt „Vorzeichen der Netzleistung“ unter „Erweitert“.",
               "grid_charge": "Regler aus Home Assistant (Zahl) für das Laden aus dem Netz.",
-              "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann.",
+              "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann. Marstek: Fällt Home Assistant dabei aus, lädt der Speicher womöglich weiter, bis er voll ist.",
               "grid_discharge": "Regler aus Home Assistant (Zahl) für das Entladen ins Netz. Leer = nicht genutzt.",
               "grid_discharge_supported": "Erlaubt EOS, den Speicher gezielt ins Netz zu entladen. Meist aus.",
               "grid_meter_enabled": "An, wenn der Netzzähler am Gerät hängt und kein eigener Netzsensor eingetragen ist.",
@@ -1389,10 +1400,11 @@
               "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
               "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
               "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-              "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-              "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+              "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Marstek: höchstens 2500 W, Venus D 2200 W, Venus A 1200 W.",
+              "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Marstek: die Leistung, die in der Marstek-App eingestellt ist, an einer Steckdose meist 800 W. Mehr stellt EOS nie ein. Fällt Home Assistant aus, bleibt die letzte Grenze im Speicher, bis EOS wieder läuft oder du die Leistung in der App neu wählst.",
               "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-              "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+              "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+              "device_model": "Steht auf dem Typenschild und in der App. Davon hängt ab, wo das Gerät seine Messwerte ablegt und wie viel Leistung EOS höchstens einstellt."
             }
           }
         }
@@ -1476,7 +1488,8 @@
           "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
           "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
           "block_discharge_with": "Entladen sperren mit",
-          "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+          "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+          "device_model": "Modell"
         },
         "data_description": {
           "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -1499,7 +1512,7 @@
           "firmware_version": "Nur nötig, wenn sie nicht erkannt wird, z. B. v3.66.",
           "grid": "Positiv bei Bezug, negativ bei Einspeisung (W oder kW). SolarEdge: Es gilt „Vorzeichen der Netzleistung“ unter „Erweitert“.",
           "grid_charge": "Regler aus Home Assistant (Zahl) für das Laden aus dem Netz.",
-          "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann.",
+          "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann. Marstek: Fällt Home Assistant dabei aus, lädt der Speicher womöglich weiter, bis er voll ist.",
           "grid_discharge": "Regler aus Home Assistant (Zahl) für das Entladen ins Netz. Leer = nicht genutzt.",
           "grid_discharge_supported": "Erlaubt EOS, den Speicher gezielt ins Netz zu entladen. Meist aus.",
           "grid_meter_enabled": "An, wenn der Netzzähler am Gerät hängt und kein eigener Netzsensor eingetragen ist.",
@@ -1551,10 +1564,11 @@
           "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
           "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
           "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-          "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-          "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+          "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Marstek: höchstens 2500 W, Venus D 2200 W, Venus A 1200 W.",
+          "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Marstek: die Leistung, die in der Marstek-App eingestellt ist, an einer Steckdose meist 800 W. Mehr stellt EOS nie ein. Fällt Home Assistant aus, bleibt die letzte Grenze im Speicher, bis EOS wieder läuft oder du die Leistung in der App neu wählst.",
           "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-          "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+          "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+          "device_model": "Steht auf dem Typenschild und in der App. Davon hängt ab, wo das Gerät seine Messwerte ablegt und wie viel Leistung EOS höchstens einstellt."
         },
         "sections": {
           "advanced": {
@@ -1641,7 +1655,8 @@
               "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
               "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
               "block_discharge_with": "Entladen sperren mit",
-              "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+              "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+              "device_model": "Modell"
             },
             "data_description": {
               "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -1666,7 +1681,7 @@
               "firmware_version": "Nur nötig, wenn sie nicht erkannt wird, z. B. v3.66.",
               "grid": "Positiv bei Bezug, negativ bei Einspeisung (W oder kW). SolarEdge: Es gilt „Vorzeichen der Netzleistung“ unter „Erweitert“.",
               "grid_charge": "Regler aus Home Assistant (Zahl) für das Laden aus dem Netz.",
-              "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann.",
+              "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann. Marstek: Fällt Home Assistant dabei aus, lädt der Speicher womöglich weiter, bis er voll ist.",
               "grid_discharge": "Regler aus Home Assistant (Zahl) für das Entladen ins Netz. Leer = nicht genutzt.",
               "grid_discharge_supported": "Erlaubt EOS, den Speicher gezielt ins Netz zu entladen. Meist aus.",
               "grid_meter_enabled": "An, wenn der Netzzähler am Gerät hängt und kein eigener Netzsensor eingetragen ist.",
@@ -1721,10 +1736,11 @@
               "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
               "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
               "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-              "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-              "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+              "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Marstek: höchstens 2500 W, Venus D 2200 W, Venus A 1200 W.",
+              "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Marstek: die Leistung, die in der Marstek-App eingestellt ist, an einer Steckdose meist 800 W. Mehr stellt EOS nie ein. Fällt Home Assistant aus, bleibt die letzte Grenze im Speicher, bis EOS wieder läuft oder du die Leistung in der App neu wählst.",
               "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-              "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+              "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+              "device_model": "Steht auf dem Typenschild und in der App. Davon hängt ab, wo das Gerät seine Messwerte ablegt und wie viel Leistung EOS höchstens einstellt."
             }
           }
         }
@@ -1808,7 +1824,8 @@
           "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
           "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
           "block_discharge_with": "Entladen sperren mit",
-          "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+          "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+          "device_model": "Modell"
         },
         "data_description": {
           "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -1831,7 +1848,7 @@
           "firmware_version": "Nur nötig, wenn sie nicht erkannt wird, z. B. v3.66.",
           "grid": "Positiv bei Bezug, negativ bei Einspeisung (W oder kW). SolarEdge: Es gilt „Vorzeichen der Netzleistung“ unter „Erweitert“.",
           "grid_charge": "Regler aus Home Assistant (Zahl) für das Laden aus dem Netz.",
-          "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann.",
+          "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann. Marstek: Fällt Home Assistant dabei aus, lädt der Speicher womöglich weiter, bis er voll ist.",
           "grid_discharge": "Regler aus Home Assistant (Zahl) für das Entladen ins Netz. Leer = nicht genutzt.",
           "grid_discharge_supported": "Erlaubt EOS, den Speicher gezielt ins Netz zu entladen. Meist aus.",
           "grid_meter_enabled": "An, wenn der Netzzähler am Gerät hängt und kein eigener Netzsensor eingetragen ist.",
@@ -1883,10 +1900,11 @@
           "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
           "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
           "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-          "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-          "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+          "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Marstek: höchstens 2500 W, Venus D 2200 W, Venus A 1200 W.",
+          "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Marstek: die Leistung, die in der Marstek-App eingestellt ist, an einer Steckdose meist 800 W. Mehr stellt EOS nie ein. Fällt Home Assistant aus, bleibt die letzte Grenze im Speicher, bis EOS wieder läuft oder du die Leistung in der App neu wählst.",
           "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-          "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+          "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+          "device_model": "Steht auf dem Typenschild und in der App. Davon hängt ab, wo das Gerät seine Messwerte ablegt und wie viel Leistung EOS höchstens einstellt."
         },
         "sections": {
           "advanced": {
@@ -1973,7 +1991,8 @@
               "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
               "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
               "block_discharge_with": "Entladen sperren mit",
-              "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+              "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+              "device_model": "Modell"
             },
             "data_description": {
               "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -1998,7 +2017,7 @@
               "firmware_version": "Nur nötig, wenn sie nicht erkannt wird, z. B. v3.66.",
               "grid": "Positiv bei Bezug, negativ bei Einspeisung (W oder kW). SolarEdge: Es gilt „Vorzeichen der Netzleistung“ unter „Erweitert“.",
               "grid_charge": "Regler aus Home Assistant (Zahl) für das Laden aus dem Netz.",
-              "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann.",
+              "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann. Marstek: Fällt Home Assistant dabei aus, lädt der Speicher womöglich weiter, bis er voll ist.",
               "grid_discharge": "Regler aus Home Assistant (Zahl) für das Entladen ins Netz. Leer = nicht genutzt.",
               "grid_discharge_supported": "Erlaubt EOS, den Speicher gezielt ins Netz zu entladen. Meist aus.",
               "grid_meter_enabled": "An, wenn der Netzzähler am Gerät hängt und kein eigener Netzsensor eingetragen ist.",
@@ -2053,10 +2072,11 @@
               "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
               "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
               "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-              "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-              "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+              "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Marstek: höchstens 2500 W, Venus D 2200 W, Venus A 1200 W.",
+              "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Marstek: die Leistung, die in der Marstek-App eingestellt ist, an einer Steckdose meist 800 W. Mehr stellt EOS nie ein. Fällt Home Assistant aus, bleibt die letzte Grenze im Speicher, bis EOS wieder läuft oder du die Leistung in der App neu wählst.",
               "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-              "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+              "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+              "device_model": "Steht auf dem Typenschild und in der App. Davon hängt ab, wo das Gerät seine Messwerte ablegt und wie viel Leistung EOS höchstens einstellt."
             }
           }
         }
@@ -2140,7 +2160,8 @@
           "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
           "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
           "block_discharge_with": "Entladen sperren mit",
-          "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+          "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+          "device_model": "Modell"
         },
         "data_description": {
           "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -2163,7 +2184,7 @@
           "firmware_version": "Nur nötig, wenn sie nicht erkannt wird, z. B. v3.66.",
           "grid": "Positiv bei Bezug, negativ bei Einspeisung (W oder kW). SolarEdge: Es gilt „Vorzeichen der Netzleistung“ unter „Erweitert“.",
           "grid_charge": "Regler aus Home Assistant (Zahl) für das Laden aus dem Netz.",
-          "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann.",
+          "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann. Marstek: Fällt Home Assistant dabei aus, lädt der Speicher womöglich weiter, bis er voll ist.",
           "grid_discharge": "Regler aus Home Assistant (Zahl) für das Entladen ins Netz. Leer = nicht genutzt.",
           "grid_discharge_supported": "Erlaubt EOS, den Speicher gezielt ins Netz zu entladen. Meist aus.",
           "grid_meter_enabled": "An, wenn der Netzzähler am Gerät hängt und kein eigener Netzsensor eingetragen ist.",
@@ -2215,10 +2236,11 @@
           "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
           "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
           "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-          "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-          "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+          "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Marstek: höchstens 2500 W, Venus D 2200 W, Venus A 1200 W.",
+          "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Marstek: die Leistung, die in der Marstek-App eingestellt ist, an einer Steckdose meist 800 W. Mehr stellt EOS nie ein. Fällt Home Assistant aus, bleibt die letzte Grenze im Speicher, bis EOS wieder läuft oder du die Leistung in der App neu wählst.",
           "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-          "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+          "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+          "device_model": "Steht auf dem Typenschild und in der App. Davon hängt ab, wo das Gerät seine Messwerte ablegt und wie viel Leistung EOS höchstens einstellt."
         },
         "sections": {
           "advanced": {
@@ -2305,7 +2327,8 @@
               "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
               "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
               "block_discharge_with": "Entladen sperren mit",
-              "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+              "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+              "device_model": "Modell"
             },
             "data_description": {
               "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -2330,7 +2353,7 @@
               "firmware_version": "Nur nötig, wenn sie nicht erkannt wird, z. B. v3.66.",
               "grid": "Positiv bei Bezug, negativ bei Einspeisung (W oder kW). SolarEdge: Es gilt „Vorzeichen der Netzleistung“ unter „Erweitert“.",
               "grid_charge": "Regler aus Home Assistant (Zahl) für das Laden aus dem Netz.",
-              "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann.",
+              "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann. Marstek: Fällt Home Assistant dabei aus, lädt der Speicher womöglich weiter, bis er voll ist.",
               "grid_discharge": "Regler aus Home Assistant (Zahl) für das Entladen ins Netz. Leer = nicht genutzt.",
               "grid_discharge_supported": "Erlaubt EOS, den Speicher gezielt ins Netz zu entladen. Meist aus.",
               "grid_meter_enabled": "An, wenn der Netzzähler am Gerät hängt und kein eigener Netzsensor eingetragen ist.",
@@ -2385,10 +2408,11 @@
               "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
               "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
               "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-              "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-              "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+              "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Marstek: höchstens 2500 W, Venus D 2200 W, Venus A 1200 W.",
+              "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Marstek: die Leistung, die in der Marstek-App eingestellt ist, an einer Steckdose meist 800 W. Mehr stellt EOS nie ein. Fällt Home Assistant aus, bleibt die letzte Grenze im Speicher, bis EOS wieder läuft oder du die Leistung in der App neu wählst.",
               "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-              "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+              "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+              "device_model": "Steht auf dem Typenschild und in der App. Davon hängt ab, wo das Gerät seine Messwerte ablegt und wie viel Leistung EOS höchstens einstellt."
             }
           }
         }
@@ -2518,7 +2542,8 @@
           "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
           "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
           "block_discharge_with": "Entladen sperren mit",
-          "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+          "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+          "device_model": "Modell"
         },
         "data_description": {
           "capacity_kwh": "Z. B. 10. Nimm die nutzbare Größe, wenn beide angegeben sind.",
@@ -2544,7 +2569,7 @@
           "firmware_version": "Nur nötig, wenn sie nicht erkannt wird, z. B. v3.66.",
           "grid": "Positiv bei Bezug, negativ bei Einspeisung (W oder kW). SolarEdge: Es gilt „Vorzeichen der Netzleistung“ unter „Erweitert“.",
           "grid_charge": "Regler aus Home Assistant (Zahl) für das Laden aus dem Netz.",
-          "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann.",
+          "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann. Marstek: Fällt Home Assistant dabei aus, lädt der Speicher womöglich weiter, bis er voll ist.",
           "grid_discharge": "Regler aus Home Assistant (Zahl) für das Entladen ins Netz. Leer = nicht genutzt.",
           "grid_discharge_supported": "Erlaubt EOS, den Speicher gezielt ins Netz zu entladen. Meist aus.",
           "grid_meter_enabled": "An, wenn der Netzzähler am Gerät hängt und kein eigener Netzsensor eingetragen ist.",
@@ -2595,10 +2620,11 @@
           "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
           "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
           "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-          "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-          "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+          "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Marstek: höchstens 2500 W, Venus D 2200 W, Venus A 1200 W.",
+          "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Marstek: die Leistung, die in der Marstek-App eingestellt ist, an einer Steckdose meist 800 W. Mehr stellt EOS nie ein. Fällt Home Assistant aus, bleibt die letzte Grenze im Speicher, bis EOS wieder läuft oder du die Leistung in der App neu wählst.",
           "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-          "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+          "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+          "device_model": "Steht auf dem Typenschild und in der App. Davon hängt ab, wo das Gerät seine Messwerte ablegt und wie viel Leistung EOS höchstens einstellt."
         },
         "sections": {
           "advanced": {
@@ -2685,7 +2711,8 @@
               "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
               "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
               "block_discharge_with": "Entladen sperren mit",
-              "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+              "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+              "device_model": "Modell"
             },
             "data_description": {
               "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -2710,7 +2737,7 @@
               "firmware_version": "Nur nötig, wenn sie nicht erkannt wird, z. B. v3.66.",
               "grid": "Positiv bei Bezug, negativ bei Einspeisung (W oder kW). SolarEdge: Es gilt „Vorzeichen der Netzleistung“ unter „Erweitert“.",
               "grid_charge": "Regler aus Home Assistant (Zahl) für das Laden aus dem Netz.",
-              "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann.",
+              "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann. Marstek: Fällt Home Assistant dabei aus, lädt der Speicher womöglich weiter, bis er voll ist.",
               "grid_discharge": "Regler aus Home Assistant (Zahl) für das Entladen ins Netz. Leer = nicht genutzt.",
               "grid_discharge_supported": "Erlaubt EOS, den Speicher gezielt ins Netz zu entladen. Meist aus.",
               "grid_meter_enabled": "An, wenn der Netzzähler am Gerät hängt und kein eigener Netzsensor eingetragen ist.",
@@ -2765,10 +2792,11 @@
               "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
               "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
               "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-              "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-              "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+              "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Marstek: höchstens 2500 W, Venus D 2200 W, Venus A 1200 W.",
+              "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Marstek: die Leistung, die in der Marstek-App eingestellt ist, an einer Steckdose meist 800 W. Mehr stellt EOS nie ein. Fällt Home Assistant aus, bleibt die letzte Grenze im Speicher, bis EOS wieder läuft oder du die Leistung in der App neu wählst.",
               "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-              "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+              "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+              "device_model": "Steht auf dem Typenschild und in der App. Davon hängt ab, wo das Gerät seine Messwerte ablegt und wie viel Leistung EOS höchstens einstellt."
             }
           }
         }
@@ -4342,6 +4370,7 @@
         "victron_ha": "Victron – über die Integration „Victron MQTT“ (HACS)",
         "victron_modbus": "Victron – direkt am GX-Gerät (Modbus)",
         "solaredge_ha": "SolarEdge – über die Integration „SolarEdge Modbus“ in Home Assistant",
+        "marstek_modbus": "Marstek Venus (Modbus)",
         "sungrow_modbus": "Sungrow-Hybridwechselrichter (Modbus)"
       }
     },
@@ -4538,6 +4567,7 @@
         "victron": "Victron",
         "other": "Anderer Hersteller (über Home Assistant)",
         "solaredge": "SolarEdge",
+        "marstek": "Marstek",
         "sungrow": "Sungrow"
       }
     },
@@ -4608,6 +4638,14 @@
         "no_wallbox": "Dieses Auto ohne eigene Wallbox speichern",
         "skip": "Es ist dasselbe Auto: nicht noch einmal anlegen"
       }
+    },
+    "plugin_battery_marstek_modbus_device_model": {
+      "options": {
+        "venus_e3": "Venus E, Generation 3",
+        "venus_e": "Venus E, Generation 1 oder 2, und Venus C (RS485 über ein Gateway)",
+        "venus_d": "Venus D",
+        "venus_a": "Venus A"
+      }
     }
   },
   "exceptions": {
@@ -4642,7 +4680,7 @@
         },
         "address": {
           "title": "Speicher: Adresse",
-          "description": "Wo ist der Speicher in deinem Heimnetz zu finden? Wurde ein passendes Gerät gefunden, ist die Adresse schon eingetragen, sonst trägst du sie hier ein. Danach fragt EOS das Gerät nach Größe und Leistung.\n\nWird das Gerät nicht gefunden oder antwortet es nicht, ist dort meist „Modbus TCP“ noch ausgeschaltet.",
+          "description": "Wo ist der Speicher in deinem Heimnetz zu finden? Wurde ein passendes Gerät gefunden, ist die Adresse schon eingetragen, sonst trägst du sie hier ein. Danach fragt EOS das Gerät nach Größe und Leistung, soweit es sie nennt.\n\nWird das Gerät nicht gefunden oder antwortet es nicht, ist dort meist „Modbus TCP“ noch ausgeschaltet.",
           "data": {
             "host": "Adresse des Geräts im Heimnetz"
           },
@@ -4771,7 +4809,8 @@
             "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
             "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
             "block_discharge_with": "Entladen sperren mit",
-            "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+            "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+            "device_model": "Modell"
           },
           "data_description": {
             "grid_source": "Nur einschalten, wenn dieses Gerät den Zähler am Hausanschluss ausliest.",
@@ -4803,7 +4842,7 @@
             "backup_detection_enabled": "Erkennt über die Solar API, wenn das Haus im Notstrombetrieb läuft.",
             "backup_api_url": "Leer = dieselbe Adresse wie oben.",
             "charge_limit": "Regler aus Home Assistant (Zahl), der die Ladeleistung oder den Ladestrom begrenzt.",
-            "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann.",
+            "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann. Marstek: Fällt Home Assistant dabei aus, lädt der Speicher womöglich weiter, bis er voll ist.",
             "battery_power": "Ein Messwert aus Home Assistant, der beim Laden und Entladen das Vorzeichen wechselt (W oder kW). Gibt es keinen: leer lassen, EOS plant dann nur mit dem Ladestand.",
             "battery_voltage": "Nötig, wenn die Ladegrenze in Ampere eingestellt wird.",
             "house_total": "Alle Verbraucher zusammen, auch Auto und Wärmepumpe (W oder kW).",
@@ -4847,10 +4886,11 @@
             "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
             "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
             "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-            "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-            "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+            "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Marstek: höchstens 2500 W, Venus D 2200 W, Venus A 1200 W.",
+            "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Marstek: die Leistung, die in der Marstek-App eingestellt ist, an einer Steckdose meist 800 W. Mehr stellt EOS nie ein. Fällt Home Assistant aus, bleibt die letzte Grenze im Speicher, bis EOS wieder läuft oder du die Leistung in der App neu wählst.",
             "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-            "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+            "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+            "device_model": "Steht auf dem Typenschild und in der App. Davon hängt ab, wo das Gerät seine Messwerte ablegt und wie viel Leistung EOS höchstens einstellt."
           },
           "sections": {
             "advanced": {
@@ -4937,7 +4977,8 @@
                 "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
                 "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
                 "block_discharge_with": "Entladen sperren mit",
-                "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+                "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+                "device_model": "Modell"
               },
               "data_description": {
                 "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -4962,7 +5003,7 @@
                 "firmware_version": "Nur nötig, wenn sie nicht erkannt wird, z. B. v3.66.",
                 "grid": "Positiv bei Bezug, negativ bei Einspeisung (W oder kW). SolarEdge: Es gilt „Vorzeichen der Netzleistung“ unter „Erweitert“.",
                 "grid_charge": "Regler aus Home Assistant (Zahl) für das Laden aus dem Netz.",
-                "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann.",
+                "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann. Marstek: Fällt Home Assistant dabei aus, lädt der Speicher womöglich weiter, bis er voll ist.",
                 "grid_discharge": "Regler aus Home Assistant (Zahl) für das Entladen ins Netz. Leer = nicht genutzt.",
                 "grid_discharge_supported": "Erlaubt EOS, den Speicher gezielt ins Netz zu entladen. Meist aus.",
                 "grid_meter_enabled": "An, wenn der Netzzähler am Gerät hängt und kein eigener Netzsensor eingetragen ist.",
@@ -5017,10 +5058,11 @@
                 "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
                 "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
                 "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-                "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-                "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+                "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Marstek: höchstens 2500 W, Venus D 2200 W, Venus A 1200 W.",
+                "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Marstek: die Leistung, die in der Marstek-App eingestellt ist, an einer Steckdose meist 800 W. Mehr stellt EOS nie ein. Fällt Home Assistant aus, bleibt die letzte Grenze im Speicher, bis EOS wieder läuft oder du die Leistung in der App neu wählst.",
                 "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-                "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+                "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+                "device_model": "Steht auf dem Typenschild und in der App. Davon hängt ab, wo das Gerät seine Messwerte ablegt und wie viel Leistung EOS höchstens einstellt."
               }
             },
             "inverter_values": {
@@ -5137,7 +5179,8 @@
             "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
             "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
             "block_discharge_with": "Entladen sperren mit",
-            "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+            "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+            "device_model": "Modell"
           },
           "data_description": {
             "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -5160,7 +5203,7 @@
             "firmware_version": "Nur nötig, wenn sie nicht erkannt wird, z. B. v3.66.",
             "grid": "Positiv bei Bezug, negativ bei Einspeisung (W oder kW). SolarEdge: Es gilt „Vorzeichen der Netzleistung“ unter „Erweitert“.",
             "grid_charge": "Regler aus Home Assistant (Zahl) für das Laden aus dem Netz.",
-            "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann.",
+            "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann. Marstek: Fällt Home Assistant dabei aus, lädt der Speicher womöglich weiter, bis er voll ist.",
             "grid_discharge": "Regler aus Home Assistant (Zahl) für das Entladen ins Netz. Leer = nicht genutzt.",
             "grid_discharge_supported": "Erlaubt EOS, den Speicher gezielt ins Netz zu entladen. Meist aus.",
             "grid_meter_enabled": "An, wenn der Netzzähler am Gerät hängt und kein eigener Netzsensor eingetragen ist.",
@@ -5212,10 +5255,11 @@
             "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
             "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
             "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-            "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-            "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+            "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Marstek: höchstens 2500 W, Venus D 2200 W, Venus A 1200 W.",
+            "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Marstek: die Leistung, die in der Marstek-App eingestellt ist, an einer Steckdose meist 800 W. Mehr stellt EOS nie ein. Fällt Home Assistant aus, bleibt die letzte Grenze im Speicher, bis EOS wieder läuft oder du die Leistung in der App neu wählst.",
             "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-            "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+            "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+            "device_model": "Steht auf dem Typenschild und in der App. Davon hängt ab, wo das Gerät seine Messwerte ablegt und wie viel Leistung EOS höchstens einstellt."
           },
           "sections": {
             "advanced": {
@@ -5302,7 +5346,8 @@
                 "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
                 "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
                 "block_discharge_with": "Entladen sperren mit",
-                "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+                "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+                "device_model": "Modell"
               },
               "data_description": {
                 "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -5327,7 +5372,7 @@
                 "firmware_version": "Nur nötig, wenn sie nicht erkannt wird, z. B. v3.66.",
                 "grid": "Positiv bei Bezug, negativ bei Einspeisung (W oder kW). SolarEdge: Es gilt „Vorzeichen der Netzleistung“ unter „Erweitert“.",
                 "grid_charge": "Regler aus Home Assistant (Zahl) für das Laden aus dem Netz.",
-                "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann.",
+                "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann. Marstek: Fällt Home Assistant dabei aus, lädt der Speicher womöglich weiter, bis er voll ist.",
                 "grid_discharge": "Regler aus Home Assistant (Zahl) für das Entladen ins Netz. Leer = nicht genutzt.",
                 "grid_discharge_supported": "Erlaubt EOS, den Speicher gezielt ins Netz zu entladen. Meist aus.",
                 "grid_meter_enabled": "An, wenn der Netzzähler am Gerät hängt und kein eigener Netzsensor eingetragen ist.",
@@ -5382,10 +5427,11 @@
                 "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
                 "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
                 "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-                "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-                "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+                "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Marstek: höchstens 2500 W, Venus D 2200 W, Venus A 1200 W.",
+                "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Marstek: die Leistung, die in der Marstek-App eingestellt ist, an einer Steckdose meist 800 W. Mehr stellt EOS nie ein. Fällt Home Assistant aus, bleibt die letzte Grenze im Speicher, bis EOS wieder läuft oder du die Leistung in der App neu wählst.",
                 "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-                "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+                "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+                "device_model": "Steht auf dem Typenschild und in der App. Davon hängt ab, wo das Gerät seine Messwerte ablegt und wie viel Leistung EOS höchstens einstellt."
               }
             }
           }
@@ -5469,7 +5515,8 @@
             "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
             "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
             "block_discharge_with": "Entladen sperren mit",
-            "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+            "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+            "device_model": "Modell"
           },
           "data_description": {
             "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -5492,7 +5539,7 @@
             "firmware_version": "Nur nötig, wenn sie nicht erkannt wird, z. B. v3.66.",
             "grid": "Positiv bei Bezug, negativ bei Einspeisung (W oder kW). SolarEdge: Es gilt „Vorzeichen der Netzleistung“ unter „Erweitert“.",
             "grid_charge": "Regler aus Home Assistant (Zahl) für das Laden aus dem Netz.",
-            "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann.",
+            "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann. Marstek: Fällt Home Assistant dabei aus, lädt der Speicher womöglich weiter, bis er voll ist.",
             "grid_discharge": "Regler aus Home Assistant (Zahl) für das Entladen ins Netz. Leer = nicht genutzt.",
             "grid_discharge_supported": "Erlaubt EOS, den Speicher gezielt ins Netz zu entladen. Meist aus.",
             "grid_meter_enabled": "An, wenn der Netzzähler am Gerät hängt und kein eigener Netzsensor eingetragen ist.",
@@ -5544,10 +5591,11 @@
             "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
             "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
             "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-            "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-            "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+            "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Marstek: höchstens 2500 W, Venus D 2200 W, Venus A 1200 W.",
+            "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Marstek: die Leistung, die in der Marstek-App eingestellt ist, an einer Steckdose meist 800 W. Mehr stellt EOS nie ein. Fällt Home Assistant aus, bleibt die letzte Grenze im Speicher, bis EOS wieder läuft oder du die Leistung in der App neu wählst.",
             "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-            "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+            "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+            "device_model": "Steht auf dem Typenschild und in der App. Davon hängt ab, wo das Gerät seine Messwerte ablegt und wie viel Leistung EOS höchstens einstellt."
           },
           "sections": {
             "advanced": {
@@ -5634,7 +5682,8 @@
                 "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
                 "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
                 "block_discharge_with": "Entladen sperren mit",
-                "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+                "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+                "device_model": "Modell"
               },
               "data_description": {
                 "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -5659,7 +5708,7 @@
                 "firmware_version": "Nur nötig, wenn sie nicht erkannt wird, z. B. v3.66.",
                 "grid": "Positiv bei Bezug, negativ bei Einspeisung (W oder kW). SolarEdge: Es gilt „Vorzeichen der Netzleistung“ unter „Erweitert“.",
                 "grid_charge": "Regler aus Home Assistant (Zahl) für das Laden aus dem Netz.",
-                "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann.",
+                "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann. Marstek: Fällt Home Assistant dabei aus, lädt der Speicher womöglich weiter, bis er voll ist.",
                 "grid_discharge": "Regler aus Home Assistant (Zahl) für das Entladen ins Netz. Leer = nicht genutzt.",
                 "grid_discharge_supported": "Erlaubt EOS, den Speicher gezielt ins Netz zu entladen. Meist aus.",
                 "grid_meter_enabled": "An, wenn der Netzzähler am Gerät hängt und kein eigener Netzsensor eingetragen ist.",
@@ -5714,10 +5763,11 @@
                 "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
                 "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
                 "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-                "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-                "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+                "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Marstek: höchstens 2500 W, Venus D 2200 W, Venus A 1200 W.",
+                "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Marstek: die Leistung, die in der Marstek-App eingestellt ist, an einer Steckdose meist 800 W. Mehr stellt EOS nie ein. Fällt Home Assistant aus, bleibt die letzte Grenze im Speicher, bis EOS wieder läuft oder du die Leistung in der App neu wählst.",
                 "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-                "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+                "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+                "device_model": "Steht auf dem Typenschild und in der App. Davon hängt ab, wo das Gerät seine Messwerte ablegt und wie viel Leistung EOS höchstens einstellt."
               }
             }
           }
@@ -5801,7 +5851,8 @@
             "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
             "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
             "block_discharge_with": "Entladen sperren mit",
-            "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+            "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+            "device_model": "Modell"
           },
           "data_description": {
             "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -5824,7 +5875,7 @@
             "firmware_version": "Nur nötig, wenn sie nicht erkannt wird, z. B. v3.66.",
             "grid": "Positiv bei Bezug, negativ bei Einspeisung (W oder kW). SolarEdge: Es gilt „Vorzeichen der Netzleistung“ unter „Erweitert“.",
             "grid_charge": "Regler aus Home Assistant (Zahl) für das Laden aus dem Netz.",
-            "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann.",
+            "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann. Marstek: Fällt Home Assistant dabei aus, lädt der Speicher womöglich weiter, bis er voll ist.",
             "grid_discharge": "Regler aus Home Assistant (Zahl) für das Entladen ins Netz. Leer = nicht genutzt.",
             "grid_discharge_supported": "Erlaubt EOS, den Speicher gezielt ins Netz zu entladen. Meist aus.",
             "grid_meter_enabled": "An, wenn der Netzzähler am Gerät hängt und kein eigener Netzsensor eingetragen ist.",
@@ -5876,10 +5927,11 @@
             "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
             "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
             "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-            "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-            "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+            "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Marstek: höchstens 2500 W, Venus D 2200 W, Venus A 1200 W.",
+            "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Marstek: die Leistung, die in der Marstek-App eingestellt ist, an einer Steckdose meist 800 W. Mehr stellt EOS nie ein. Fällt Home Assistant aus, bleibt die letzte Grenze im Speicher, bis EOS wieder läuft oder du die Leistung in der App neu wählst.",
             "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-            "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+            "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+            "device_model": "Steht auf dem Typenschild und in der App. Davon hängt ab, wo das Gerät seine Messwerte ablegt und wie viel Leistung EOS höchstens einstellt."
           },
           "sections": {
             "advanced": {
@@ -5966,7 +6018,8 @@
                 "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
                 "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
                 "block_discharge_with": "Entladen sperren mit",
-                "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+                "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+                "device_model": "Modell"
               },
               "data_description": {
                 "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -5991,7 +6044,7 @@
                 "firmware_version": "Nur nötig, wenn sie nicht erkannt wird, z. B. v3.66.",
                 "grid": "Positiv bei Bezug, negativ bei Einspeisung (W oder kW). SolarEdge: Es gilt „Vorzeichen der Netzleistung“ unter „Erweitert“.",
                 "grid_charge": "Regler aus Home Assistant (Zahl) für das Laden aus dem Netz.",
-                "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann.",
+                "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann. Marstek: Fällt Home Assistant dabei aus, lädt der Speicher womöglich weiter, bis er voll ist.",
                 "grid_discharge": "Regler aus Home Assistant (Zahl) für das Entladen ins Netz. Leer = nicht genutzt.",
                 "grid_discharge_supported": "Erlaubt EOS, den Speicher gezielt ins Netz zu entladen. Meist aus.",
                 "grid_meter_enabled": "An, wenn der Netzzähler am Gerät hängt und kein eigener Netzsensor eingetragen ist.",
@@ -6046,10 +6099,11 @@
                 "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
                 "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
                 "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-                "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-                "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+                "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Marstek: höchstens 2500 W, Venus D 2200 W, Venus A 1200 W.",
+                "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Marstek: die Leistung, die in der Marstek-App eingestellt ist, an einer Steckdose meist 800 W. Mehr stellt EOS nie ein. Fällt Home Assistant aus, bleibt die letzte Grenze im Speicher, bis EOS wieder läuft oder du die Leistung in der App neu wählst.",
                 "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-                "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+                "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+                "device_model": "Steht auf dem Typenschild und in der App. Davon hängt ab, wo das Gerät seine Messwerte ablegt und wie viel Leistung EOS höchstens einstellt."
               }
             }
           }
@@ -6133,7 +6187,8 @@
             "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
             "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
             "block_discharge_with": "Entladen sperren mit",
-            "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+            "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+            "device_model": "Modell"
           },
           "data_description": {
             "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -6156,7 +6211,7 @@
             "firmware_version": "Nur nötig, wenn sie nicht erkannt wird, z. B. v3.66.",
             "grid": "Positiv bei Bezug, negativ bei Einspeisung (W oder kW). SolarEdge: Es gilt „Vorzeichen der Netzleistung“ unter „Erweitert“.",
             "grid_charge": "Regler aus Home Assistant (Zahl) für das Laden aus dem Netz.",
-            "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann.",
+            "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann. Marstek: Fällt Home Assistant dabei aus, lädt der Speicher womöglich weiter, bis er voll ist.",
             "grid_discharge": "Regler aus Home Assistant (Zahl) für das Entladen ins Netz. Leer = nicht genutzt.",
             "grid_discharge_supported": "Erlaubt EOS, den Speicher gezielt ins Netz zu entladen. Meist aus.",
             "grid_meter_enabled": "An, wenn der Netzzähler am Gerät hängt und kein eigener Netzsensor eingetragen ist.",
@@ -6208,10 +6263,11 @@
             "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
             "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
             "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-            "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-            "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+            "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Marstek: höchstens 2500 W, Venus D 2200 W, Venus A 1200 W.",
+            "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Marstek: die Leistung, die in der Marstek-App eingestellt ist, an einer Steckdose meist 800 W. Mehr stellt EOS nie ein. Fällt Home Assistant aus, bleibt die letzte Grenze im Speicher, bis EOS wieder läuft oder du die Leistung in der App neu wählst.",
             "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-            "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+            "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+            "device_model": "Steht auf dem Typenschild und in der App. Davon hängt ab, wo das Gerät seine Messwerte ablegt und wie viel Leistung EOS höchstens einstellt."
           },
           "sections": {
             "advanced": {
@@ -6298,7 +6354,8 @@
                 "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
                 "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
                 "block_discharge_with": "Entladen sperren mit",
-                "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+                "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+                "device_model": "Modell"
               },
               "data_description": {
                 "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -6323,7 +6380,7 @@
                 "firmware_version": "Nur nötig, wenn sie nicht erkannt wird, z. B. v3.66.",
                 "grid": "Positiv bei Bezug, negativ bei Einspeisung (W oder kW). SolarEdge: Es gilt „Vorzeichen der Netzleistung“ unter „Erweitert“.",
                 "grid_charge": "Regler aus Home Assistant (Zahl) für das Laden aus dem Netz.",
-                "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann.",
+                "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann. Marstek: Fällt Home Assistant dabei aus, lädt der Speicher womöglich weiter, bis er voll ist.",
                 "grid_discharge": "Regler aus Home Assistant (Zahl) für das Entladen ins Netz. Leer = nicht genutzt.",
                 "grid_discharge_supported": "Erlaubt EOS, den Speicher gezielt ins Netz zu entladen. Meist aus.",
                 "grid_meter_enabled": "An, wenn der Netzzähler am Gerät hängt und kein eigener Netzsensor eingetragen ist.",
@@ -6378,10 +6435,11 @@
                 "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
                 "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
                 "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-                "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-                "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+                "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Marstek: höchstens 2500 W, Venus D 2200 W, Venus A 1200 W.",
+                "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Marstek: die Leistung, die in der Marstek-App eingestellt ist, an einer Steckdose meist 800 W. Mehr stellt EOS nie ein. Fällt Home Assistant aus, bleibt die letzte Grenze im Speicher, bis EOS wieder läuft oder du die Leistung in der App neu wählst.",
                 "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-                "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+                "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+                "device_model": "Steht auf dem Typenschild und in der App. Davon hängt ab, wo das Gerät seine Messwerte ablegt und wie viel Leistung EOS höchstens einstellt."
               }
             }
           }
@@ -6465,7 +6523,8 @@
             "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
             "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
             "block_discharge_with": "Entladen sperren mit",
-            "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+            "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+            "device_model": "Modell"
           },
           "data_description": {
             "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -6488,7 +6547,7 @@
             "firmware_version": "Nur nötig, wenn sie nicht erkannt wird, z. B. v3.66.",
             "grid": "Positiv bei Bezug, negativ bei Einspeisung (W oder kW). SolarEdge: Es gilt „Vorzeichen der Netzleistung“ unter „Erweitert“.",
             "grid_charge": "Regler aus Home Assistant (Zahl) für das Laden aus dem Netz.",
-            "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann.",
+            "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann. Marstek: Fällt Home Assistant dabei aus, lädt der Speicher womöglich weiter, bis er voll ist.",
             "grid_discharge": "Regler aus Home Assistant (Zahl) für das Entladen ins Netz. Leer = nicht genutzt.",
             "grid_discharge_supported": "Erlaubt EOS, den Speicher gezielt ins Netz zu entladen. Meist aus.",
             "grid_meter_enabled": "An, wenn der Netzzähler am Gerät hängt und kein eigener Netzsensor eingetragen ist.",
@@ -6540,10 +6599,11 @@
             "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
             "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
             "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-            "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-            "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+            "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Marstek: höchstens 2500 W, Venus D 2200 W, Venus A 1200 W.",
+            "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Marstek: die Leistung, die in der Marstek-App eingestellt ist, an einer Steckdose meist 800 W. Mehr stellt EOS nie ein. Fällt Home Assistant aus, bleibt die letzte Grenze im Speicher, bis EOS wieder läuft oder du die Leistung in der App neu wählst.",
             "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-            "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+            "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+            "device_model": "Steht auf dem Typenschild und in der App. Davon hängt ab, wo das Gerät seine Messwerte ablegt und wie viel Leistung EOS höchstens einstellt."
           },
           "sections": {
             "advanced": {
@@ -6630,7 +6690,8 @@
                 "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
                 "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
                 "block_discharge_with": "Entladen sperren mit",
-                "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+                "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+                "device_model": "Modell"
               },
               "data_description": {
                 "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -6655,7 +6716,7 @@
                 "firmware_version": "Nur nötig, wenn sie nicht erkannt wird, z. B. v3.66.",
                 "grid": "Positiv bei Bezug, negativ bei Einspeisung (W oder kW). SolarEdge: Es gilt „Vorzeichen der Netzleistung“ unter „Erweitert“.",
                 "grid_charge": "Regler aus Home Assistant (Zahl) für das Laden aus dem Netz.",
-                "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann.",
+                "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann. Marstek: Fällt Home Assistant dabei aus, lädt der Speicher womöglich weiter, bis er voll ist.",
                 "grid_discharge": "Regler aus Home Assistant (Zahl) für das Entladen ins Netz. Leer = nicht genutzt.",
                 "grid_discharge_supported": "Erlaubt EOS, den Speicher gezielt ins Netz zu entladen. Meist aus.",
                 "grid_meter_enabled": "An, wenn der Netzzähler am Gerät hängt und kein eigener Netzsensor eingetragen ist.",
@@ -6710,10 +6771,11 @@
                 "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
                 "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
                 "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-                "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-                "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+                "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Marstek: höchstens 2500 W, Venus D 2200 W, Venus A 1200 W.",
+                "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Marstek: die Leistung, die in der Marstek-App eingestellt ist, an einer Steckdose meist 800 W. Mehr stellt EOS nie ein. Fällt Home Assistant aus, bleibt die letzte Grenze im Speicher, bis EOS wieder läuft oder du die Leistung in der App neu wählst.",
                 "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-                "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+                "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+                "device_model": "Steht auf dem Typenschild und in der App. Davon hängt ab, wo das Gerät seine Messwerte ablegt und wie viel Leistung EOS höchstens einstellt."
               }
             }
           }
@@ -6843,7 +6905,8 @@
             "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
             "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
             "block_discharge_with": "Entladen sperren mit",
-            "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+            "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+            "device_model": "Modell"
           },
           "data_description": {
             "capacity_kwh": "Z. B. 10. Nimm die nutzbare Größe, wenn beide angegeben sind.",
@@ -6869,7 +6932,7 @@
             "firmware_version": "Nur nötig, wenn sie nicht erkannt wird, z. B. v3.66.",
             "grid": "Positiv bei Bezug, negativ bei Einspeisung (W oder kW). SolarEdge: Es gilt „Vorzeichen der Netzleistung“ unter „Erweitert“.",
             "grid_charge": "Regler aus Home Assistant (Zahl) für das Laden aus dem Netz.",
-            "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann.",
+            "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann. Marstek: Fällt Home Assistant dabei aus, lädt der Speicher womöglich weiter, bis er voll ist.",
             "grid_discharge": "Regler aus Home Assistant (Zahl) für das Entladen ins Netz. Leer = nicht genutzt.",
             "grid_discharge_supported": "Erlaubt EOS, den Speicher gezielt ins Netz zu entladen. Meist aus.",
             "grid_meter_enabled": "An, wenn der Netzzähler am Gerät hängt und kein eigener Netzsensor eingetragen ist.",
@@ -6920,10 +6983,11 @@
             "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
             "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
             "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-            "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-            "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+            "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Marstek: höchstens 2500 W, Venus D 2200 W, Venus A 1200 W.",
+            "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Marstek: die Leistung, die in der Marstek-App eingestellt ist, an einer Steckdose meist 800 W. Mehr stellt EOS nie ein. Fällt Home Assistant aus, bleibt die letzte Grenze im Speicher, bis EOS wieder läuft oder du die Leistung in der App neu wählst.",
             "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-            "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+            "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+            "device_model": "Steht auf dem Typenschild und in der App. Davon hängt ab, wo das Gerät seine Messwerte ablegt und wie viel Leistung EOS höchstens einstellt."
           },
           "sections": {
             "advanced": {
@@ -7010,7 +7074,8 @@
                 "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
                 "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
                 "block_discharge_with": "Entladen sperren mit",
-                "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+                "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+                "device_model": "Modell"
               },
               "data_description": {
                 "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -7035,7 +7100,7 @@
                 "firmware_version": "Nur nötig, wenn sie nicht erkannt wird, z. B. v3.66.",
                 "grid": "Positiv bei Bezug, negativ bei Einspeisung (W oder kW). SolarEdge: Es gilt „Vorzeichen der Netzleistung“ unter „Erweitert“.",
                 "grid_charge": "Regler aus Home Assistant (Zahl) für das Laden aus dem Netz.",
-                "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann.",
+                "grid_charge_supported": "An, wenn der Speicher gezielt aus dem Netz laden kann. Marstek: Fällt Home Assistant dabei aus, lädt der Speicher womöglich weiter, bis er voll ist.",
                 "grid_discharge": "Regler aus Home Assistant (Zahl) für das Entladen ins Netz. Leer = nicht genutzt.",
                 "grid_discharge_supported": "Erlaubt EOS, den Speicher gezielt ins Netz zu entladen. Meist aus.",
                 "grid_meter_enabled": "An, wenn der Netzzähler am Gerät hängt und kein eigener Netzsensor eingetragen ist.",
@@ -7090,10 +7155,11 @@
                 "grid_power_sign": "Was ein positiver Wert der Netzleistung bedeutet. SolarEdge zählt die Einspeisung positiv.",
                 "storage_control_mode": "SolarEdge: die Auswahl „Storage control mode“. EOS stellt sie auf Fernsteuerung und bei der Rückgabe auf Eigenverbrauch.",
                 "storage_default_mode": "SolarEdge: die Auswahl „Storage default mode“, nicht „Storage command mode“. Damit hält, lädt und entlädt EOS den Speicher.",
-                "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
-                "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
+                "battery_max_charge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Home Assistant kennt nur eine viel zu hohe Grenze, und der Wert wird auch bei der Rückgabe gesetzt. Marstek: höchstens 2500 W, Venus D 2200 W, Venus A 1200 W.",
+                "battery_max_discharge_w": "Steht im Datenblatt von Akku und Wechselrichter; der kleinere Wert gilt. SolarEdge: Der Wert wird auch bei der Rückgabe gesetzt. Marstek: die Leistung, die in der Marstek-App eingestellt ist, an einer Steckdose meist 800 W. Mehr stellt EOS nie ein. Fällt Home Assistant aus, bleibt die letzte Grenze im Speicher, bis EOS wieder läuft oder du die Leistung in der App neu wählst.",
                 "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-                "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+                "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+                "device_model": "Steht auf dem Typenschild und in der App. Davon hängt ab, wo das Gerät seine Messwerte ablegt und wie viel Leistung EOS höchstens einstellt."
               }
             }
           }

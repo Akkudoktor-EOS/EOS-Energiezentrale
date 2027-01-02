@@ -326,7 +326,7 @@
       },
       "storage_address": {
         "title": "Batería: dirección",
-        "description": "¿Dónde está la batería en tu red doméstica? Si se ha encontrado un equipo adecuado, la dirección ya está rellenada; si no, escríbela aquí. Después EOS pregunta al equipo su capacidad y su potencia.\n\nSi no se encuentra el equipo o no responde, lo más habitual es que «Modbus TCP» siga desactivado en él.",
+        "description": "¿Dónde está la batería en tu red doméstica? Si se ha encontrado un equipo adecuado, la dirección ya está rellenada; si no, escríbela aquí. Después EOS pregunta al equipo su capacidad y su potencia, si el equipo las indica.\n\nSi no se encuentra el equipo o no responde, lo más habitual es que «Modbus TCP» siga desactivado en él.",
         "data": {
           "host": "Dirección del equipo en tu red doméstica"
         },
@@ -446,7 +446,8 @@
           "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
           "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
           "block_discharge_with": "Bloquear la descarga con",
-          "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+          "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+          "device_model": "Modelo"
         },
         "data_description": {
           "grid_source": "Actívalo solo si este equipo lee el contador de la acometida.",
@@ -478,7 +479,7 @@
           "backup_detection_enabled": "Detecta mediante la Solar API cuando la casa funciona en modo de respaldo.",
           "backup_api_url": "Vacío = la misma dirección que arriba.",
           "charge_limit": "Regulador de Home Assistant (número) que limita la potencia o la corriente de carga.",
-          "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito.",
+          "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito. Marstek: si Home Assistant falla mientras tanto, la batería puede seguir cargando hasta llenarse.",
           "battery_power": "Una medición de Home Assistant que cambia de signo entre carga y descarga (W o kW). Si no hay: déjalo vacío, EOS planifica entonces solo con el nivel de carga.",
           "battery_voltage": "Necesaria si el límite de carga se ajusta en amperios.",
           "house_total": "Todos los consumidores juntos, incluidos coche y bomba de calor (W o kW).",
@@ -522,10 +523,11 @@
           "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
           "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
           "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-          "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-          "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+          "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Marstek: como máximo 2500 W, Venus D 2200 W, Venus A 1200 W.",
+          "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Marstek: la potencia elegida en la aplicación de Marstek, en un enchufe normalmente 800 W. EOS nunca fija más. Si falla Home Assistant, el último límite queda en la batería hasta que EOS vuelva a funcionar o elijas de nuevo la potencia en la aplicación.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+          "device_model": "Figura en la placa de características y en la aplicación. De él depende dónde guarda el equipo sus mediciones y cuánta potencia fija EOS como máximo."
         },
         "sections": {
           "advanced": {
@@ -612,7 +614,8 @@
               "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
               "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
               "block_discharge_with": "Bloquear la descarga con",
-              "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+              "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+              "device_model": "Modelo"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -637,7 +640,7 @@
               "firmware_version": "Solo necesaria si no se detecta, p. ej. v3.66.",
               "grid": "Positiva al consumir de la red, negativa al inyectar (W o kW). SolarEdge: decide el campo «Signo de la potencia de red» de «Avanzado».",
               "grid_charge": "Regulador de Home Assistant (número) para cargar desde la red.",
-              "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito.",
+              "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito. Marstek: si Home Assistant falla mientras tanto, la batería puede seguir cargando hasta llenarse.",
               "grid_discharge": "Regulador de Home Assistant (número) para descargar a la red. Vacío = no se usa.",
               "grid_discharge_supported": "Permite a EOS descargar la batería a la red a propósito. Normalmente desactivado.",
               "grid_meter_enabled": "Activado si el contador de red está conectado al equipo y no hay sensor de red propio.",
@@ -692,10 +695,11 @@
               "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
               "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
               "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-              "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-              "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+              "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Marstek: como máximo 2500 W, Venus D 2200 W, Venus A 1200 W.",
+              "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Marstek: la potencia elegida en la aplicación de Marstek, en un enchufe normalmente 800 W. EOS nunca fija más. Si falla Home Assistant, el último límite queda en la batería hasta que EOS vuelva a funcionar o elijas de nuevo la potencia en la aplicación.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+              "device_model": "Figura en la placa de características y en la aplicación. De él depende dónde guarda el equipo sus mediciones y cuánta potencia fija EOS como máximo."
             }
           },
           "inverter_values": {
@@ -812,7 +816,8 @@
           "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
           "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
           "block_discharge_with": "Bloquear la descarga con",
-          "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+          "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+          "device_model": "Modelo"
         },
         "data_description": {
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -835,7 +840,7 @@
           "firmware_version": "Solo necesaria si no se detecta, p. ej. v3.66.",
           "grid": "Positiva al consumir de la red, negativa al inyectar (W o kW). SolarEdge: decide el campo «Signo de la potencia de red» de «Avanzado».",
           "grid_charge": "Regulador de Home Assistant (número) para cargar desde la red.",
-          "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito.",
+          "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito. Marstek: si Home Assistant falla mientras tanto, la batería puede seguir cargando hasta llenarse.",
           "grid_discharge": "Regulador de Home Assistant (número) para descargar a la red. Vacío = no se usa.",
           "grid_discharge_supported": "Permite a EOS descargar la batería a la red a propósito. Normalmente desactivado.",
           "grid_meter_enabled": "Activado si el contador de red está conectado al equipo y no hay sensor de red propio.",
@@ -887,10 +892,11 @@
           "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
           "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
           "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-          "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-          "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+          "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Marstek: como máximo 2500 W, Venus D 2200 W, Venus A 1200 W.",
+          "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Marstek: la potencia elegida en la aplicación de Marstek, en un enchufe normalmente 800 W. EOS nunca fija más. Si falla Home Assistant, el último límite queda en la batería hasta que EOS vuelva a funcionar o elijas de nuevo la potencia en la aplicación.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+          "device_model": "Figura en la placa de características y en la aplicación. De él depende dónde guarda el equipo sus mediciones y cuánta potencia fija EOS como máximo."
         },
         "sections": {
           "advanced": {
@@ -977,7 +983,8 @@
               "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
               "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
               "block_discharge_with": "Bloquear la descarga con",
-              "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+              "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+              "device_model": "Modelo"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -1002,7 +1009,7 @@
               "firmware_version": "Solo necesaria si no se detecta, p. ej. v3.66.",
               "grid": "Positiva al consumir de la red, negativa al inyectar (W o kW). SolarEdge: decide el campo «Signo de la potencia de red» de «Avanzado».",
               "grid_charge": "Regulador de Home Assistant (número) para cargar desde la red.",
-              "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito.",
+              "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito. Marstek: si Home Assistant falla mientras tanto, la batería puede seguir cargando hasta llenarse.",
               "grid_discharge": "Regulador de Home Assistant (número) para descargar a la red. Vacío = no se usa.",
               "grid_discharge_supported": "Permite a EOS descargar la batería a la red a propósito. Normalmente desactivado.",
               "grid_meter_enabled": "Activado si el contador de red está conectado al equipo y no hay sensor de red propio.",
@@ -1057,10 +1064,11 @@
               "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
               "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
               "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-              "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-              "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+              "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Marstek: como máximo 2500 W, Venus D 2200 W, Venus A 1200 W.",
+              "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Marstek: la potencia elegida en la aplicación de Marstek, en un enchufe normalmente 800 W. EOS nunca fija más. Si falla Home Assistant, el último límite queda en la batería hasta que EOS vuelva a funcionar o elijas de nuevo la potencia en la aplicación.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+              "device_model": "Figura en la placa de características y en la aplicación. De él depende dónde guarda el equipo sus mediciones y cuánta potencia fija EOS como máximo."
             }
           }
         }
@@ -1144,7 +1152,8 @@
           "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
           "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
           "block_discharge_with": "Bloquear la descarga con",
-          "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+          "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+          "device_model": "Modelo"
         },
         "data_description": {
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -1167,7 +1176,7 @@
           "firmware_version": "Solo necesaria si no se detecta, p. ej. v3.66.",
           "grid": "Positiva al consumir de la red, negativa al inyectar (W o kW). SolarEdge: decide el campo «Signo de la potencia de red» de «Avanzado».",
           "grid_charge": "Regulador de Home Assistant (número) para cargar desde la red.",
-          "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito.",
+          "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito. Marstek: si Home Assistant falla mientras tanto, la batería puede seguir cargando hasta llenarse.",
           "grid_discharge": "Regulador de Home Assistant (número) para descargar a la red. Vacío = no se usa.",
           "grid_discharge_supported": "Permite a EOS descargar la batería a la red a propósito. Normalmente desactivado.",
           "grid_meter_enabled": "Activado si el contador de red está conectado al equipo y no hay sensor de red propio.",
@@ -1219,10 +1228,11 @@
           "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
           "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
           "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-          "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-          "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+          "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Marstek: como máximo 2500 W, Venus D 2200 W, Venus A 1200 W.",
+          "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Marstek: la potencia elegida en la aplicación de Marstek, en un enchufe normalmente 800 W. EOS nunca fija más. Si falla Home Assistant, el último límite queda en la batería hasta que EOS vuelva a funcionar o elijas de nuevo la potencia en la aplicación.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+          "device_model": "Figura en la placa de características y en la aplicación. De él depende dónde guarda el equipo sus mediciones y cuánta potencia fija EOS como máximo."
         },
         "sections": {
           "advanced": {
@@ -1309,7 +1319,8 @@
               "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
               "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
               "block_discharge_with": "Bloquear la descarga con",
-              "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+              "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+              "device_model": "Modelo"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -1334,7 +1345,7 @@
               "firmware_version": "Solo necesaria si no se detecta, p. ej. v3.66.",
               "grid": "Positiva al consumir de la red, negativa al inyectar (W o kW). SolarEdge: decide el campo «Signo de la potencia de red» de «Avanzado».",
               "grid_charge": "Regulador de Home Assistant (número) para cargar desde la red.",
-              "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito.",
+              "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito. Marstek: si Home Assistant falla mientras tanto, la batería puede seguir cargando hasta llenarse.",
               "grid_discharge": "Regulador de Home Assistant (número) para descargar a la red. Vacío = no se usa.",
               "grid_discharge_supported": "Permite a EOS descargar la batería a la red a propósito. Normalmente desactivado.",
               "grid_meter_enabled": "Activado si el contador de red está conectado al equipo y no hay sensor de red propio.",
@@ -1389,10 +1400,11 @@
               "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
               "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
               "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-              "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-              "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+              "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Marstek: como máximo 2500 W, Venus D 2200 W, Venus A 1200 W.",
+              "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Marstek: la potencia elegida en la aplicación de Marstek, en un enchufe normalmente 800 W. EOS nunca fija más. Si falla Home Assistant, el último límite queda en la batería hasta que EOS vuelva a funcionar o elijas de nuevo la potencia en la aplicación.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+              "device_model": "Figura en la placa de características y en la aplicación. De él depende dónde guarda el equipo sus mediciones y cuánta potencia fija EOS como máximo."
             }
           }
         }
@@ -1476,7 +1488,8 @@
           "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
           "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
           "block_discharge_with": "Bloquear la descarga con",
-          "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+          "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+          "device_model": "Modelo"
         },
         "data_description": {
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -1499,7 +1512,7 @@
           "firmware_version": "Solo necesaria si no se detecta, p. ej. v3.66.",
           "grid": "Positiva al consumir de la red, negativa al inyectar (W o kW). SolarEdge: decide el campo «Signo de la potencia de red» de «Avanzado».",
           "grid_charge": "Regulador de Home Assistant (número) para cargar desde la red.",
-          "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito.",
+          "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito. Marstek: si Home Assistant falla mientras tanto, la batería puede seguir cargando hasta llenarse.",
           "grid_discharge": "Regulador de Home Assistant (número) para descargar a la red. Vacío = no se usa.",
           "grid_discharge_supported": "Permite a EOS descargar la batería a la red a propósito. Normalmente desactivado.",
           "grid_meter_enabled": "Activado si el contador de red está conectado al equipo y no hay sensor de red propio.",
@@ -1551,10 +1564,11 @@
           "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
           "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
           "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-          "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-          "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+          "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Marstek: como máximo 2500 W, Venus D 2200 W, Venus A 1200 W.",
+          "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Marstek: la potencia elegida en la aplicación de Marstek, en un enchufe normalmente 800 W. EOS nunca fija más. Si falla Home Assistant, el último límite queda en la batería hasta que EOS vuelva a funcionar o elijas de nuevo la potencia en la aplicación.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+          "device_model": "Figura en la placa de características y en la aplicación. De él depende dónde guarda el equipo sus mediciones y cuánta potencia fija EOS como máximo."
         },
         "sections": {
           "advanced": {
@@ -1641,7 +1655,8 @@
               "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
               "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
               "block_discharge_with": "Bloquear la descarga con",
-              "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+              "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+              "device_model": "Modelo"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -1666,7 +1681,7 @@
               "firmware_version": "Solo necesaria si no se detecta, p. ej. v3.66.",
               "grid": "Positiva al consumir de la red, negativa al inyectar (W o kW). SolarEdge: decide el campo «Signo de la potencia de red» de «Avanzado».",
               "grid_charge": "Regulador de Home Assistant (número) para cargar desde la red.",
-              "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito.",
+              "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito. Marstek: si Home Assistant falla mientras tanto, la batería puede seguir cargando hasta llenarse.",
               "grid_discharge": "Regulador de Home Assistant (número) para descargar a la red. Vacío = no se usa.",
               "grid_discharge_supported": "Permite a EOS descargar la batería a la red a propósito. Normalmente desactivado.",
               "grid_meter_enabled": "Activado si el contador de red está conectado al equipo y no hay sensor de red propio.",
@@ -1721,10 +1736,11 @@
               "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
               "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
               "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-              "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-              "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+              "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Marstek: como máximo 2500 W, Venus D 2200 W, Venus A 1200 W.",
+              "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Marstek: la potencia elegida en la aplicación de Marstek, en un enchufe normalmente 800 W. EOS nunca fija más. Si falla Home Assistant, el último límite queda en la batería hasta que EOS vuelva a funcionar o elijas de nuevo la potencia en la aplicación.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+              "device_model": "Figura en la placa de características y en la aplicación. De él depende dónde guarda el equipo sus mediciones y cuánta potencia fija EOS como máximo."
             }
           }
         }
@@ -1808,7 +1824,8 @@
           "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
           "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
           "block_discharge_with": "Bloquear la descarga con",
-          "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+          "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+          "device_model": "Modelo"
         },
         "data_description": {
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -1831,7 +1848,7 @@
           "firmware_version": "Solo necesaria si no se detecta, p. ej. v3.66.",
           "grid": "Positiva al consumir de la red, negativa al inyectar (W o kW). SolarEdge: decide el campo «Signo de la potencia de red» de «Avanzado».",
           "grid_charge": "Regulador de Home Assistant (número) para cargar desde la red.",
-          "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito.",
+          "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito. Marstek: si Home Assistant falla mientras tanto, la batería puede seguir cargando hasta llenarse.",
           "grid_discharge": "Regulador de Home Assistant (número) para descargar a la red. Vacío = no se usa.",
           "grid_discharge_supported": "Permite a EOS descargar la batería a la red a propósito. Normalmente desactivado.",
           "grid_meter_enabled": "Activado si el contador de red está conectado al equipo y no hay sensor de red propio.",
@@ -1883,10 +1900,11 @@
           "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
           "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
           "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-          "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-          "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+          "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Marstek: como máximo 2500 W, Venus D 2200 W, Venus A 1200 W.",
+          "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Marstek: la potencia elegida en la aplicación de Marstek, en un enchufe normalmente 800 W. EOS nunca fija más. Si falla Home Assistant, el último límite queda en la batería hasta que EOS vuelva a funcionar o elijas de nuevo la potencia en la aplicación.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+          "device_model": "Figura en la placa de características y en la aplicación. De él depende dónde guarda el equipo sus mediciones y cuánta potencia fija EOS como máximo."
         },
         "sections": {
           "advanced": {
@@ -1973,7 +1991,8 @@
               "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
               "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
               "block_discharge_with": "Bloquear la descarga con",
-              "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+              "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+              "device_model": "Modelo"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -1998,7 +2017,7 @@
               "firmware_version": "Solo necesaria si no se detecta, p. ej. v3.66.",
               "grid": "Positiva al consumir de la red, negativa al inyectar (W o kW). SolarEdge: decide el campo «Signo de la potencia de red» de «Avanzado».",
               "grid_charge": "Regulador de Home Assistant (número) para cargar desde la red.",
-              "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito.",
+              "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito. Marstek: si Home Assistant falla mientras tanto, la batería puede seguir cargando hasta llenarse.",
               "grid_discharge": "Regulador de Home Assistant (número) para descargar a la red. Vacío = no se usa.",
               "grid_discharge_supported": "Permite a EOS descargar la batería a la red a propósito. Normalmente desactivado.",
               "grid_meter_enabled": "Activado si el contador de red está conectado al equipo y no hay sensor de red propio.",
@@ -2053,10 +2072,11 @@
               "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
               "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
               "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-              "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-              "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+              "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Marstek: como máximo 2500 W, Venus D 2200 W, Venus A 1200 W.",
+              "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Marstek: la potencia elegida en la aplicación de Marstek, en un enchufe normalmente 800 W. EOS nunca fija más. Si falla Home Assistant, el último límite queda en la batería hasta que EOS vuelva a funcionar o elijas de nuevo la potencia en la aplicación.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+              "device_model": "Figura en la placa de características y en la aplicación. De él depende dónde guarda el equipo sus mediciones y cuánta potencia fija EOS como máximo."
             }
           }
         }
@@ -2140,7 +2160,8 @@
           "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
           "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
           "block_discharge_with": "Bloquear la descarga con",
-          "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+          "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+          "device_model": "Modelo"
         },
         "data_description": {
           "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -2163,7 +2184,7 @@
           "firmware_version": "Solo necesaria si no se detecta, p. ej. v3.66.",
           "grid": "Positiva al consumir de la red, negativa al inyectar (W o kW). SolarEdge: decide el campo «Signo de la potencia de red» de «Avanzado».",
           "grid_charge": "Regulador de Home Assistant (número) para cargar desde la red.",
-          "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito.",
+          "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito. Marstek: si Home Assistant falla mientras tanto, la batería puede seguir cargando hasta llenarse.",
           "grid_discharge": "Regulador de Home Assistant (número) para descargar a la red. Vacío = no se usa.",
           "grid_discharge_supported": "Permite a EOS descargar la batería a la red a propósito. Normalmente desactivado.",
           "grid_meter_enabled": "Activado si el contador de red está conectado al equipo y no hay sensor de red propio.",
@@ -2215,10 +2236,11 @@
           "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
           "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
           "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-          "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-          "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+          "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Marstek: como máximo 2500 W, Venus D 2200 W, Venus A 1200 W.",
+          "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Marstek: la potencia elegida en la aplicación de Marstek, en un enchufe normalmente 800 W. EOS nunca fija más. Si falla Home Assistant, el último límite queda en la batería hasta que EOS vuelva a funcionar o elijas de nuevo la potencia en la aplicación.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+          "device_model": "Figura en la placa de características y en la aplicación. De él depende dónde guarda el equipo sus mediciones y cuánta potencia fija EOS como máximo."
         },
         "sections": {
           "advanced": {
@@ -2305,7 +2327,8 @@
               "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
               "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
               "block_discharge_with": "Bloquear la descarga con",
-              "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+              "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+              "device_model": "Modelo"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -2330,7 +2353,7 @@
               "firmware_version": "Solo necesaria si no se detecta, p. ej. v3.66.",
               "grid": "Positiva al consumir de la red, negativa al inyectar (W o kW). SolarEdge: decide el campo «Signo de la potencia de red» de «Avanzado».",
               "grid_charge": "Regulador de Home Assistant (número) para cargar desde la red.",
-              "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito.",
+              "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito. Marstek: si Home Assistant falla mientras tanto, la batería puede seguir cargando hasta llenarse.",
               "grid_discharge": "Regulador de Home Assistant (número) para descargar a la red. Vacío = no se usa.",
               "grid_discharge_supported": "Permite a EOS descargar la batería a la red a propósito. Normalmente desactivado.",
               "grid_meter_enabled": "Activado si el contador de red está conectado al equipo y no hay sensor de red propio.",
@@ -2385,10 +2408,11 @@
               "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
               "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
               "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-              "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-              "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+              "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Marstek: como máximo 2500 W, Venus D 2200 W, Venus A 1200 W.",
+              "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Marstek: la potencia elegida en la aplicación de Marstek, en un enchufe normalmente 800 W. EOS nunca fija más. Si falla Home Assistant, el último límite queda en la batería hasta que EOS vuelva a funcionar o elijas de nuevo la potencia en la aplicación.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+              "device_model": "Figura en la placa de características y en la aplicación. De él depende dónde guarda el equipo sus mediciones y cuánta potencia fija EOS como máximo."
             }
           }
         }
@@ -2518,7 +2542,8 @@
           "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
           "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
           "block_discharge_with": "Bloquear la descarga con",
-          "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+          "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+          "device_model": "Modelo"
         },
         "data_description": {
           "capacity_kwh": "P. ej. 10. Toma el tamaño útil si se indican ambos.",
@@ -2544,7 +2569,7 @@
           "firmware_version": "Solo necesaria si no se detecta, p. ej. v3.66.",
           "grid": "Positiva al consumir de la red, negativa al inyectar (W o kW). SolarEdge: decide el campo «Signo de la potencia de red» de «Avanzado».",
           "grid_charge": "Regulador de Home Assistant (número) para cargar desde la red.",
-          "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito.",
+          "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito. Marstek: si Home Assistant falla mientras tanto, la batería puede seguir cargando hasta llenarse.",
           "grid_discharge": "Regulador de Home Assistant (número) para descargar a la red. Vacío = no se usa.",
           "grid_discharge_supported": "Permite a EOS descargar la batería a la red a propósito. Normalmente desactivado.",
           "grid_meter_enabled": "Activado si el contador de red está conectado al equipo y no hay sensor de red propio.",
@@ -2595,10 +2620,11 @@
           "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
           "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
           "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-          "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-          "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+          "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Marstek: como máximo 2500 W, Venus D 2200 W, Venus A 1200 W.",
+          "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Marstek: la potencia elegida en la aplicación de Marstek, en un enchufe normalmente 800 W. EOS nunca fija más. Si falla Home Assistant, el último límite queda en la batería hasta que EOS vuelva a funcionar o elijas de nuevo la potencia en la aplicación.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+          "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+          "device_model": "Figura en la placa de características y en la aplicación. De él depende dónde guarda el equipo sus mediciones y cuánta potencia fija EOS como máximo."
         },
         "sections": {
           "advanced": {
@@ -2685,7 +2711,8 @@
               "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
               "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
               "block_discharge_with": "Bloquear la descarga con",
-              "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+              "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+              "device_model": "Modelo"
             },
             "data_description": {
               "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -2710,7 +2737,7 @@
               "firmware_version": "Solo necesaria si no se detecta, p. ej. v3.66.",
               "grid": "Positiva al consumir de la red, negativa al inyectar (W o kW). SolarEdge: decide el campo «Signo de la potencia de red» de «Avanzado».",
               "grid_charge": "Regulador de Home Assistant (número) para cargar desde la red.",
-              "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito.",
+              "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito. Marstek: si Home Assistant falla mientras tanto, la batería puede seguir cargando hasta llenarse.",
               "grid_discharge": "Regulador de Home Assistant (número) para descargar a la red. Vacío = no se usa.",
               "grid_discharge_supported": "Permite a EOS descargar la batería a la red a propósito. Normalmente desactivado.",
               "grid_meter_enabled": "Activado si el contador de red está conectado al equipo y no hay sensor de red propio.",
@@ -2765,10 +2792,11 @@
               "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
               "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
               "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-              "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-              "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+              "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Marstek: como máximo 2500 W, Venus D 2200 W, Venus A 1200 W.",
+              "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Marstek: la potencia elegida en la aplicación de Marstek, en un enchufe normalmente 800 W. EOS nunca fija más. Si falla Home Assistant, el último límite queda en la batería hasta que EOS vuelva a funcionar o elijas de nuevo la potencia en la aplicación.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+              "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+              "device_model": "Figura en la placa de características y en la aplicación. De él depende dónde guarda el equipo sus mediciones y cuánta potencia fija EOS como máximo."
             }
           }
         }
@@ -4342,6 +4370,7 @@
         "victron_ha": "Victron – mediante la integración «Victron MQTT» (HACS)",
         "victron_modbus": "Victron – directamente en el equipo GX (Modbus)",
         "solaredge_ha": "SolarEdge – mediante la integración «SolarEdge Modbus» de Home Assistant",
+        "marstek_modbus": "Marstek Venus (Modbus)",
         "sungrow_modbus": "Inversor híbrido Sungrow (Modbus)"
       }
     },
@@ -4538,6 +4567,7 @@
         "victron": "Victron",
         "other": "Otro fabricante (a través de Home Assistant)",
         "solaredge": "SolarEdge",
+        "marstek": "Marstek",
         "sungrow": "Sungrow"
       }
     },
@@ -4608,6 +4638,14 @@
         "no_wallbox": "Guardar este coche sin cargador propio",
         "skip": "Es el mismo coche: no añadirlo otra vez"
       }
+    },
+    "plugin_battery_marstek_modbus_device_model": {
+      "options": {
+        "venus_e3": "Venus E, generación 3",
+        "venus_e": "Venus E, generación 1 o 2, y Venus C (RS485 mediante una pasarela)",
+        "venus_d": "Venus D",
+        "venus_a": "Venus A"
+      }
     }
   },
   "exceptions": {
@@ -4642,7 +4680,7 @@
         },
         "address": {
           "title": "Batería: dirección",
-          "description": "¿Dónde está la batería en tu red doméstica? Si se ha encontrado un equipo adecuado, la dirección ya está rellenada; si no, escríbela aquí. Después EOS pregunta al equipo su capacidad y su potencia.\n\nSi no se encuentra el equipo o no responde, lo más habitual es que «Modbus TCP» siga desactivado en él.",
+          "description": "¿Dónde está la batería en tu red doméstica? Si se ha encontrado un equipo adecuado, la dirección ya está rellenada; si no, escríbela aquí. Después EOS pregunta al equipo su capacidad y su potencia, si el equipo las indica.\n\nSi no se encuentra el equipo o no responde, lo más habitual es que «Modbus TCP» siga desactivado en él.",
           "data": {
             "host": "Dirección del equipo en tu red doméstica"
           },
@@ -4771,7 +4809,8 @@
             "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
             "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
             "block_discharge_with": "Bloquear la descarga con",
-            "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+            "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+            "device_model": "Modelo"
           },
           "data_description": {
             "grid_source": "Actívalo solo si este equipo lee el contador de la acometida.",
@@ -4803,7 +4842,7 @@
             "backup_detection_enabled": "Detecta mediante la Solar API cuando la casa funciona en modo de respaldo.",
             "backup_api_url": "Vacío = la misma dirección que arriba.",
             "charge_limit": "Regulador de Home Assistant (número) que limita la potencia o la corriente de carga.",
-            "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito.",
+            "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito. Marstek: si Home Assistant falla mientras tanto, la batería puede seguir cargando hasta llenarse.",
             "battery_power": "Una medición de Home Assistant que cambia de signo entre carga y descarga (W o kW). Si no hay: déjalo vacío, EOS planifica entonces solo con el nivel de carga.",
             "battery_voltage": "Necesaria si el límite de carga se ajusta en amperios.",
             "house_total": "Todos los consumidores juntos, incluidos coche y bomba de calor (W o kW).",
@@ -4847,10 +4886,11 @@
             "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
             "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
             "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-            "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-            "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+            "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Marstek: como máximo 2500 W, Venus D 2200 W, Venus A 1200 W.",
+            "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Marstek: la potencia elegida en la aplicación de Marstek, en un enchufe normalmente 800 W. EOS nunca fija más. Si falla Home Assistant, el último límite queda en la batería hasta que EOS vuelva a funcionar o elijas de nuevo la potencia en la aplicación.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+            "device_model": "Figura en la placa de características y en la aplicación. De él depende dónde guarda el equipo sus mediciones y cuánta potencia fija EOS como máximo."
           },
           "sections": {
             "advanced": {
@@ -4937,7 +4977,8 @@
                 "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
                 "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
                 "block_discharge_with": "Bloquear la descarga con",
-                "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+                "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+                "device_model": "Modelo"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -4962,7 +5003,7 @@
                 "firmware_version": "Solo necesaria si no se detecta, p. ej. v3.66.",
                 "grid": "Positiva al consumir de la red, negativa al inyectar (W o kW). SolarEdge: decide el campo «Signo de la potencia de red» de «Avanzado».",
                 "grid_charge": "Regulador de Home Assistant (número) para cargar desde la red.",
-                "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito.",
+                "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito. Marstek: si Home Assistant falla mientras tanto, la batería puede seguir cargando hasta llenarse.",
                 "grid_discharge": "Regulador de Home Assistant (número) para descargar a la red. Vacío = no se usa.",
                 "grid_discharge_supported": "Permite a EOS descargar la batería a la red a propósito. Normalmente desactivado.",
                 "grid_meter_enabled": "Activado si el contador de red está conectado al equipo y no hay sensor de red propio.",
@@ -5017,10 +5058,11 @@
                 "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
                 "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
                 "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-                "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-                "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+                "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Marstek: como máximo 2500 W, Venus D 2200 W, Venus A 1200 W.",
+                "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Marstek: la potencia elegida en la aplicación de Marstek, en un enchufe normalmente 800 W. EOS nunca fija más. Si falla Home Assistant, el último límite queda en la batería hasta que EOS vuelva a funcionar o elijas de nuevo la potencia en la aplicación.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+                "device_model": "Figura en la placa de características y en la aplicación. De él depende dónde guarda el equipo sus mediciones y cuánta potencia fija EOS como máximo."
               }
             },
             "inverter_values": {
@@ -5137,7 +5179,8 @@
             "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
             "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
             "block_discharge_with": "Bloquear la descarga con",
-            "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+            "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+            "device_model": "Modelo"
           },
           "data_description": {
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -5160,7 +5203,7 @@
             "firmware_version": "Solo necesaria si no se detecta, p. ej. v3.66.",
             "grid": "Positiva al consumir de la red, negativa al inyectar (W o kW). SolarEdge: decide el campo «Signo de la potencia de red» de «Avanzado».",
             "grid_charge": "Regulador de Home Assistant (número) para cargar desde la red.",
-            "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito.",
+            "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito. Marstek: si Home Assistant falla mientras tanto, la batería puede seguir cargando hasta llenarse.",
             "grid_discharge": "Regulador de Home Assistant (número) para descargar a la red. Vacío = no se usa.",
             "grid_discharge_supported": "Permite a EOS descargar la batería a la red a propósito. Normalmente desactivado.",
             "grid_meter_enabled": "Activado si el contador de red está conectado al equipo y no hay sensor de red propio.",
@@ -5212,10 +5255,11 @@
             "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
             "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
             "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-            "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-            "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+            "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Marstek: como máximo 2500 W, Venus D 2200 W, Venus A 1200 W.",
+            "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Marstek: la potencia elegida en la aplicación de Marstek, en un enchufe normalmente 800 W. EOS nunca fija más. Si falla Home Assistant, el último límite queda en la batería hasta que EOS vuelva a funcionar o elijas de nuevo la potencia en la aplicación.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+            "device_model": "Figura en la placa de características y en la aplicación. De él depende dónde guarda el equipo sus mediciones y cuánta potencia fija EOS como máximo."
           },
           "sections": {
             "advanced": {
@@ -5302,7 +5346,8 @@
                 "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
                 "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
                 "block_discharge_with": "Bloquear la descarga con",
-                "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+                "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+                "device_model": "Modelo"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -5327,7 +5372,7 @@
                 "firmware_version": "Solo necesaria si no se detecta, p. ej. v3.66.",
                 "grid": "Positiva al consumir de la red, negativa al inyectar (W o kW). SolarEdge: decide el campo «Signo de la potencia de red» de «Avanzado».",
                 "grid_charge": "Regulador de Home Assistant (número) para cargar desde la red.",
-                "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito.",
+                "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito. Marstek: si Home Assistant falla mientras tanto, la batería puede seguir cargando hasta llenarse.",
                 "grid_discharge": "Regulador de Home Assistant (número) para descargar a la red. Vacío = no se usa.",
                 "grid_discharge_supported": "Permite a EOS descargar la batería a la red a propósito. Normalmente desactivado.",
                 "grid_meter_enabled": "Activado si el contador de red está conectado al equipo y no hay sensor de red propio.",
@@ -5382,10 +5427,11 @@
                 "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
                 "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
                 "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-                "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-                "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+                "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Marstek: como máximo 2500 W, Venus D 2200 W, Venus A 1200 W.",
+                "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Marstek: la potencia elegida en la aplicación de Marstek, en un enchufe normalmente 800 W. EOS nunca fija más. Si falla Home Assistant, el último límite queda en la batería hasta que EOS vuelva a funcionar o elijas de nuevo la potencia en la aplicación.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+                "device_model": "Figura en la placa de características y en la aplicación. De él depende dónde guarda el equipo sus mediciones y cuánta potencia fija EOS como máximo."
               }
             }
           }
@@ -5469,7 +5515,8 @@
             "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
             "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
             "block_discharge_with": "Bloquear la descarga con",
-            "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+            "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+            "device_model": "Modelo"
           },
           "data_description": {
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -5492,7 +5539,7 @@
             "firmware_version": "Solo necesaria si no se detecta, p. ej. v3.66.",
             "grid": "Positiva al consumir de la red, negativa al inyectar (W o kW). SolarEdge: decide el campo «Signo de la potencia de red» de «Avanzado».",
             "grid_charge": "Regulador de Home Assistant (número) para cargar desde la red.",
-            "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito.",
+            "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito. Marstek: si Home Assistant falla mientras tanto, la batería puede seguir cargando hasta llenarse.",
             "grid_discharge": "Regulador de Home Assistant (número) para descargar a la red. Vacío = no se usa.",
             "grid_discharge_supported": "Permite a EOS descargar la batería a la red a propósito. Normalmente desactivado.",
             "grid_meter_enabled": "Activado si el contador de red está conectado al equipo y no hay sensor de red propio.",
@@ -5544,10 +5591,11 @@
             "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
             "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
             "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-            "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-            "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+            "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Marstek: como máximo 2500 W, Venus D 2200 W, Venus A 1200 W.",
+            "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Marstek: la potencia elegida en la aplicación de Marstek, en un enchufe normalmente 800 W. EOS nunca fija más. Si falla Home Assistant, el último límite queda en la batería hasta que EOS vuelva a funcionar o elijas de nuevo la potencia en la aplicación.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+            "device_model": "Figura en la placa de características y en la aplicación. De él depende dónde guarda el equipo sus mediciones y cuánta potencia fija EOS como máximo."
           },
           "sections": {
             "advanced": {
@@ -5634,7 +5682,8 @@
                 "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
                 "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
                 "block_discharge_with": "Bloquear la descarga con",
-                "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+                "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+                "device_model": "Modelo"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -5659,7 +5708,7 @@
                 "firmware_version": "Solo necesaria si no se detecta, p. ej. v3.66.",
                 "grid": "Positiva al consumir de la red, negativa al inyectar (W o kW). SolarEdge: decide el campo «Signo de la potencia de red» de «Avanzado».",
                 "grid_charge": "Regulador de Home Assistant (número) para cargar desde la red.",
-                "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito.",
+                "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito. Marstek: si Home Assistant falla mientras tanto, la batería puede seguir cargando hasta llenarse.",
                 "grid_discharge": "Regulador de Home Assistant (número) para descargar a la red. Vacío = no se usa.",
                 "grid_discharge_supported": "Permite a EOS descargar la batería a la red a propósito. Normalmente desactivado.",
                 "grid_meter_enabled": "Activado si el contador de red está conectado al equipo y no hay sensor de red propio.",
@@ -5714,10 +5763,11 @@
                 "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
                 "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
                 "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-                "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-                "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+                "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Marstek: como máximo 2500 W, Venus D 2200 W, Venus A 1200 W.",
+                "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Marstek: la potencia elegida en la aplicación de Marstek, en un enchufe normalmente 800 W. EOS nunca fija más. Si falla Home Assistant, el último límite queda en la batería hasta que EOS vuelva a funcionar o elijas de nuevo la potencia en la aplicación.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+                "device_model": "Figura en la placa de características y en la aplicación. De él depende dónde guarda el equipo sus mediciones y cuánta potencia fija EOS como máximo."
               }
             }
           }
@@ -5801,7 +5851,8 @@
             "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
             "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
             "block_discharge_with": "Bloquear la descarga con",
-            "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+            "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+            "device_model": "Modelo"
           },
           "data_description": {
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -5824,7 +5875,7 @@
             "firmware_version": "Solo necesaria si no se detecta, p. ej. v3.66.",
             "grid": "Positiva al consumir de la red, negativa al inyectar (W o kW). SolarEdge: decide el campo «Signo de la potencia de red» de «Avanzado».",
             "grid_charge": "Regulador de Home Assistant (número) para cargar desde la red.",
-            "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito.",
+            "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito. Marstek: si Home Assistant falla mientras tanto, la batería puede seguir cargando hasta llenarse.",
             "grid_discharge": "Regulador de Home Assistant (número) para descargar a la red. Vacío = no se usa.",
             "grid_discharge_supported": "Permite a EOS descargar la batería a la red a propósito. Normalmente desactivado.",
             "grid_meter_enabled": "Activado si el contador de red está conectado al equipo y no hay sensor de red propio.",
@@ -5876,10 +5927,11 @@
             "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
             "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
             "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-            "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-            "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+            "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Marstek: como máximo 2500 W, Venus D 2200 W, Venus A 1200 W.",
+            "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Marstek: la potencia elegida en la aplicación de Marstek, en un enchufe normalmente 800 W. EOS nunca fija más. Si falla Home Assistant, el último límite queda en la batería hasta que EOS vuelva a funcionar o elijas de nuevo la potencia en la aplicación.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+            "device_model": "Figura en la placa de características y en la aplicación. De él depende dónde guarda el equipo sus mediciones y cuánta potencia fija EOS como máximo."
           },
           "sections": {
             "advanced": {
@@ -5966,7 +6018,8 @@
                 "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
                 "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
                 "block_discharge_with": "Bloquear la descarga con",
-                "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+                "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+                "device_model": "Modelo"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -5991,7 +6044,7 @@
                 "firmware_version": "Solo necesaria si no se detecta, p. ej. v3.66.",
                 "grid": "Positiva al consumir de la red, negativa al inyectar (W o kW). SolarEdge: decide el campo «Signo de la potencia de red» de «Avanzado».",
                 "grid_charge": "Regulador de Home Assistant (número) para cargar desde la red.",
-                "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito.",
+                "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito. Marstek: si Home Assistant falla mientras tanto, la batería puede seguir cargando hasta llenarse.",
                 "grid_discharge": "Regulador de Home Assistant (número) para descargar a la red. Vacío = no se usa.",
                 "grid_discharge_supported": "Permite a EOS descargar la batería a la red a propósito. Normalmente desactivado.",
                 "grid_meter_enabled": "Activado si el contador de red está conectado al equipo y no hay sensor de red propio.",
@@ -6046,10 +6099,11 @@
                 "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
                 "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
                 "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-                "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-                "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+                "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Marstek: como máximo 2500 W, Venus D 2200 W, Venus A 1200 W.",
+                "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Marstek: la potencia elegida en la aplicación de Marstek, en un enchufe normalmente 800 W. EOS nunca fija más. Si falla Home Assistant, el último límite queda en la batería hasta que EOS vuelva a funcionar o elijas de nuevo la potencia en la aplicación.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+                "device_model": "Figura en la placa de características y en la aplicación. De él depende dónde guarda el equipo sus mediciones y cuánta potencia fija EOS como máximo."
               }
             }
           }
@@ -6133,7 +6187,8 @@
             "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
             "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
             "block_discharge_with": "Bloquear la descarga con",
-            "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+            "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+            "device_model": "Modelo"
           },
           "data_description": {
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -6156,7 +6211,7 @@
             "firmware_version": "Solo necesaria si no se detecta, p. ej. v3.66.",
             "grid": "Positiva al consumir de la red, negativa al inyectar (W o kW). SolarEdge: decide el campo «Signo de la potencia de red» de «Avanzado».",
             "grid_charge": "Regulador de Home Assistant (número) para cargar desde la red.",
-            "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito.",
+            "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito. Marstek: si Home Assistant falla mientras tanto, la batería puede seguir cargando hasta llenarse.",
             "grid_discharge": "Regulador de Home Assistant (número) para descargar a la red. Vacío = no se usa.",
             "grid_discharge_supported": "Permite a EOS descargar la batería a la red a propósito. Normalmente desactivado.",
             "grid_meter_enabled": "Activado si el contador de red está conectado al equipo y no hay sensor de red propio.",
@@ -6208,10 +6263,11 @@
             "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
             "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
             "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-            "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-            "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+            "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Marstek: como máximo 2500 W, Venus D 2200 W, Venus A 1200 W.",
+            "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Marstek: la potencia elegida en la aplicación de Marstek, en un enchufe normalmente 800 W. EOS nunca fija más. Si falla Home Assistant, el último límite queda en la batería hasta que EOS vuelva a funcionar o elijas de nuevo la potencia en la aplicación.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+            "device_model": "Figura en la placa de características y en la aplicación. De él depende dónde guarda el equipo sus mediciones y cuánta potencia fija EOS como máximo."
           },
           "sections": {
             "advanced": {
@@ -6298,7 +6354,8 @@
                 "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
                 "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
                 "block_discharge_with": "Bloquear la descarga con",
-                "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+                "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+                "device_model": "Modelo"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -6323,7 +6380,7 @@
                 "firmware_version": "Solo necesaria si no se detecta, p. ej. v3.66.",
                 "grid": "Positiva al consumir de la red, negativa al inyectar (W o kW). SolarEdge: decide el campo «Signo de la potencia de red» de «Avanzado».",
                 "grid_charge": "Regulador de Home Assistant (número) para cargar desde la red.",
-                "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito.",
+                "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito. Marstek: si Home Assistant falla mientras tanto, la batería puede seguir cargando hasta llenarse.",
                 "grid_discharge": "Regulador de Home Assistant (número) para descargar a la red. Vacío = no se usa.",
                 "grid_discharge_supported": "Permite a EOS descargar la batería a la red a propósito. Normalmente desactivado.",
                 "grid_meter_enabled": "Activado si el contador de red está conectado al equipo y no hay sensor de red propio.",
@@ -6378,10 +6435,11 @@
                 "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
                 "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
                 "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-                "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-                "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+                "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Marstek: como máximo 2500 W, Venus D 2200 W, Venus A 1200 W.",
+                "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Marstek: la potencia elegida en la aplicación de Marstek, en un enchufe normalmente 800 W. EOS nunca fija más. Si falla Home Assistant, el último límite queda en la batería hasta que EOS vuelva a funcionar o elijas de nuevo la potencia en la aplicación.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+                "device_model": "Figura en la placa de características y en la aplicación. De él depende dónde guarda el equipo sus mediciones y cuánta potencia fija EOS como máximo."
               }
             }
           }
@@ -6465,7 +6523,8 @@
             "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
             "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
             "block_discharge_with": "Bloquear la descarga con",
-            "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+            "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+            "device_model": "Modelo"
           },
           "data_description": {
             "ac_pv_input_enabled": "Activado si un inversor FV está en la entrada de red.",
@@ -6488,7 +6547,7 @@
             "firmware_version": "Solo necesaria si no se detecta, p. ej. v3.66.",
             "grid": "Positiva al consumir de la red, negativa al inyectar (W o kW). SolarEdge: decide el campo «Signo de la potencia de red» de «Avanzado».",
             "grid_charge": "Regulador de Home Assistant (número) para cargar desde la red.",
-            "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito.",
+            "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito. Marstek: si Home Assistant falla mientras tanto, la batería puede seguir cargando hasta llenarse.",
             "grid_discharge": "Regulador de Home Assistant (número) para descargar a la red. Vacío = no se usa.",
             "grid_discharge_supported": "Permite a EOS descargar la batería a la red a propósito. Normalmente desactivado.",
             "grid_meter_enabled": "Activado si el contador de red está conectado al equipo y no hay sensor de red propio.",
@@ -6540,10 +6599,11 @@
             "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
             "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
             "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-            "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-            "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+            "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Marstek: como máximo 2500 W, Venus D 2200 W, Venus A 1200 W.",
+            "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Marstek: la potencia elegida en la aplicación de Marstek, en un enchufe normalmente 800 W. EOS nunca fija más. Si falla Home Assistant, el último límite queda en la batería hasta que EOS vuelva a funcionar o elijas de nuevo la potencia en la aplicación.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+            "device_model": "Figura en la placa de características y en la aplicación. De él depende dónde guarda el equipo sus mediciones y cuánta potencia fija EOS como máximo."
           },
           "sections": {
             "advanced": {
@@ -6630,7 +6690,8 @@
                 "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
                 "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
                 "block_discharge_with": "Bloquear la descarga con",
-                "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+                "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+                "device_model": "Modelo"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -6655,7 +6716,7 @@
                 "firmware_version": "Solo necesaria si no se detecta, p. ej. v3.66.",
                 "grid": "Positiva al consumir de la red, negativa al inyectar (W o kW). SolarEdge: decide el campo «Signo de la potencia de red» de «Avanzado».",
                 "grid_charge": "Regulador de Home Assistant (número) para cargar desde la red.",
-                "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito.",
+                "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito. Marstek: si Home Assistant falla mientras tanto, la batería puede seguir cargando hasta llenarse.",
                 "grid_discharge": "Regulador de Home Assistant (número) para descargar a la red. Vacío = no se usa.",
                 "grid_discharge_supported": "Permite a EOS descargar la batería a la red a propósito. Normalmente desactivado.",
                 "grid_meter_enabled": "Activado si el contador de red está conectado al equipo y no hay sensor de red propio.",
@@ -6710,10 +6771,11 @@
                 "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
                 "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
                 "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-                "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-                "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+                "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Marstek: como máximo 2500 W, Venus D 2200 W, Venus A 1200 W.",
+                "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Marstek: la potencia elegida en la aplicación de Marstek, en un enchufe normalmente 800 W. EOS nunca fija más. Si falla Home Assistant, el último límite queda en la batería hasta que EOS vuelva a funcionar o elijas de nuevo la potencia en la aplicación.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+                "device_model": "Figura en la placa de características y en la aplicación. De él depende dónde guarda el equipo sus mediciones y cuánta potencia fija EOS como máximo."
               }
             }
           }
@@ -6843,7 +6905,8 @@
             "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
             "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
             "block_discharge_with": "Bloquear la descarga con",
-            "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+            "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+            "device_model": "Modelo"
           },
           "data_description": {
             "capacity_kwh": "P. ej. 10. Toma el tamaño útil si se indican ambos.",
@@ -6869,7 +6932,7 @@
             "firmware_version": "Solo necesaria si no se detecta, p. ej. v3.66.",
             "grid": "Positiva al consumir de la red, negativa al inyectar (W o kW). SolarEdge: decide el campo «Signo de la potencia de red» de «Avanzado».",
             "grid_charge": "Regulador de Home Assistant (número) para cargar desde la red.",
-            "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito.",
+            "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito. Marstek: si Home Assistant falla mientras tanto, la batería puede seguir cargando hasta llenarse.",
             "grid_discharge": "Regulador de Home Assistant (número) para descargar a la red. Vacío = no se usa.",
             "grid_discharge_supported": "Permite a EOS descargar la batería a la red a propósito. Normalmente desactivado.",
             "grid_meter_enabled": "Activado si el contador de red está conectado al equipo y no hay sensor de red propio.",
@@ -6920,10 +6983,11 @@
             "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
             "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
             "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-            "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-            "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+            "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Marstek: como máximo 2500 W, Venus D 2200 W, Venus A 1200 W.",
+            "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Marstek: la potencia elegida en la aplicación de Marstek, en un enchufe normalmente 800 W. EOS nunca fija más. Si falla Home Assistant, el último límite queda en la batería hasta que EOS vuelva a funcionar o elijas de nuevo la potencia en la aplicación.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+            "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+            "device_model": "Figura en la placa de características y en la aplicación. De él depende dónde guarda el equipo sus mediciones y cuánta potencia fija EOS como máximo."
           },
           "sections": {
             "advanced": {
@@ -7010,7 +7074,8 @@
                 "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
                 "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
                 "block_discharge_with": "Bloquear la descarga con",
-                "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
+                "power_step_w": "Cambio mínimo de un límite que se escribe (W)",
+                "device_model": "Modelo"
               },
               "data_description": {
                 "mode_map": "Qué opción de la entidad de selección corresponde a cada modo.",
@@ -7035,7 +7100,7 @@
                 "firmware_version": "Solo necesaria si no se detecta, p. ej. v3.66.",
                 "grid": "Positiva al consumir de la red, negativa al inyectar (W o kW). SolarEdge: decide el campo «Signo de la potencia de red» de «Avanzado».",
                 "grid_charge": "Regulador de Home Assistant (número) para cargar desde la red.",
-                "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito.",
+                "grid_charge_supported": "Activado si la batería puede cargar desde la red a propósito. Marstek: si Home Assistant falla mientras tanto, la batería puede seguir cargando hasta llenarse.",
                 "grid_discharge": "Regulador de Home Assistant (número) para descargar a la red. Vacío = no se usa.",
                 "grid_discharge_supported": "Permite a EOS descargar la batería a la red a propósito. Normalmente desactivado.",
                 "grid_meter_enabled": "Activado si el contador de red está conectado al equipo y no hay sensor de red propio.",
@@ -7090,10 +7155,11 @@
                 "grid_power_sign": "Qué significa un valor positivo de la potencia de red. SolarEdge cuenta la inyección como positiva.",
                 "storage_control_mode": "SolarEdge: la selección «Storage control mode». EOS la pone en control remoto y, al liberar, en autoconsumo.",
                 "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
-                "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
-                "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+                "battery_max_charge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: Home Assistant solo conoce un límite mucho más alto, y el valor también se fija al liberar. Marstek: como máximo 2500 W, Venus D 2200 W, Venus A 1200 W.",
+                "battery_max_discharge_w": "Figura en las fichas técnicas de la batería y del inversor; vale el valor menor. SolarEdge: el valor también se fija al liberar. Marstek: la potencia elegida en la aplicación de Marstek, en un enchufe normalmente 800 W. EOS nunca fija más. Si falla Home Assistant, el último límite queda en la batería hasta que EOS vuelva a funcionar o elijas de nuevo la potencia en la aplicación.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
-                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
+                "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre.",
+                "device_model": "Figura en la placa de características y en la aplicación. De él depende dónde guarda el equipo sus mediciones y cuánta potencia fija EOS como máximo."
               }
             }
           }

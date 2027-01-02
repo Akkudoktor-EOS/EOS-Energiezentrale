@@ -326,7 +326,7 @@
       },
       "storage_address": {
         "title": "Storage: address",
-        "description": "Where is the storage in your home network? If a matching device was found, its address is already filled in; otherwise enter it here. EOS then asks the device for its size and power.\n\nIf the device is not found or does not answer, \"Modbus TCP\" is usually still switched off there.",
+        "description": "Where is the storage in your home network? If a matching device was found, its address is already filled in; otherwise enter it here. EOS then asks the device for its size and power, as far as it names them.\n\nIf the device is not found or does not answer, \"Modbus TCP\" is usually still switched off there.",
         "data": {
           "host": "Address of the device in your home network"
         },
@@ -446,7 +446,8 @@
           "battery_max_charge_w": "Highest charging power of the battery (W)",
           "battery_max_discharge_w": "Highest discharging power of the battery (W)",
           "block_discharge_with": "Block discharging with",
-          "power_step_w": "Smallest limit change that is written (W)"
+          "power_step_w": "Smallest limit change that is written (W)",
+          "device_model": "Model"
         },
         "data_description": {
           "grid_source": "Only turn on if this device reads the meter at the house connection.",
@@ -478,7 +479,7 @@
           "backup_detection_enabled": "Detects through the Solar API when the house runs on backup power.",
           "backup_api_url": "Empty = the same address as above.",
           "charge_limit": "Control from Home Assistant (a number) that limits the charging power or current.",
-          "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
+          "grid_charge_supported": "On if the storage can charge from the grid on purpose. Marstek: if Home Assistant fails meanwhile, the storage may go on charging until it is full.",
           "battery_power": "A measurement from Home Assistant that changes its sign between charging and discharging (W or kW). If there is none: leave empty, EOS then plans with the state of charge only.",
           "battery_voltage": "Needed when the charge limit is set in amperes.",
           "house_total": "All consumers together, including car and heat pump (W or kW).",
@@ -522,10 +523,11 @@
           "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
           "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
           "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-          "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-          "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+          "battery_max_charge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: Home Assistant only knows a limit far above it, and the value is also set on release. Marstek: at most 2500 W, Venus D 2200 W, Venus A 1200 W.",
+          "battery_max_discharge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: the value is also set on release. Marstek: the power chosen in the Marstek app, at a socket usually 800 W. EOS never sets more. If Home Assistant fails, the last limit stays in the storage until EOS runs again or you choose the power in the app once more.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+          "device_model": "It is on the type plate and in the app. It decides where the device keeps its measurements and how much power EOS sets at most."
         },
         "sections": {
           "advanced": {
@@ -612,7 +614,8 @@
               "battery_max_charge_w": "Highest charging power of the battery (W)",
               "battery_max_discharge_w": "Highest discharging power of the battery (W)",
               "block_discharge_with": "Block discharging with",
-              "power_step_w": "Smallest limit change that is written (W)"
+              "power_step_w": "Smallest limit change that is written (W)",
+              "device_model": "Model"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -637,7 +640,7 @@
               "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
               "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
               "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
-              "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
+              "grid_charge_supported": "On if the storage can charge from the grid on purpose. Marstek: if Home Assistant fails meanwhile, the storage may go on charging until it is full.",
               "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
               "grid_discharge_supported": "Lets EOS discharge the storage into the grid on purpose. Usually off.",
               "grid_meter_enabled": "On if the grid meter is connected to the device and no grid sensor of your own is set.",
@@ -692,10 +695,11 @@
               "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
               "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
               "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-              "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-              "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+              "battery_max_charge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: Home Assistant only knows a limit far above it, and the value is also set on release. Marstek: at most 2500 W, Venus D 2200 W, Venus A 1200 W.",
+              "battery_max_discharge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: the value is also set on release. Marstek: the power chosen in the Marstek app, at a socket usually 800 W. EOS never sets more. If Home Assistant fails, the last limit stays in the storage until EOS runs again or you choose the power in the app once more.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+              "device_model": "It is on the type plate and in the app. It decides where the device keeps its measurements and how much power EOS sets at most."
             }
           },
           "inverter_values": {
@@ -812,7 +816,8 @@
           "battery_max_charge_w": "Highest charging power of the battery (W)",
           "battery_max_discharge_w": "Highest discharging power of the battery (W)",
           "block_discharge_with": "Block discharging with",
-          "power_step_w": "Smallest limit change that is written (W)"
+          "power_step_w": "Smallest limit change that is written (W)",
+          "device_model": "Model"
         },
         "data_description": {
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -835,7 +840,7 @@
           "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
           "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
           "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
-          "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
+          "grid_charge_supported": "On if the storage can charge from the grid on purpose. Marstek: if Home Assistant fails meanwhile, the storage may go on charging until it is full.",
           "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
           "grid_discharge_supported": "Lets EOS discharge the storage into the grid on purpose. Usually off.",
           "grid_meter_enabled": "On if the grid meter is connected to the device and no grid sensor of your own is set.",
@@ -887,10 +892,11 @@
           "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
           "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
           "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-          "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-          "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+          "battery_max_charge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: Home Assistant only knows a limit far above it, and the value is also set on release. Marstek: at most 2500 W, Venus D 2200 W, Venus A 1200 W.",
+          "battery_max_discharge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: the value is also set on release. Marstek: the power chosen in the Marstek app, at a socket usually 800 W. EOS never sets more. If Home Assistant fails, the last limit stays in the storage until EOS runs again or you choose the power in the app once more.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+          "device_model": "It is on the type plate and in the app. It decides where the device keeps its measurements and how much power EOS sets at most."
         },
         "sections": {
           "advanced": {
@@ -977,7 +983,8 @@
               "battery_max_charge_w": "Highest charging power of the battery (W)",
               "battery_max_discharge_w": "Highest discharging power of the battery (W)",
               "block_discharge_with": "Block discharging with",
-              "power_step_w": "Smallest limit change that is written (W)"
+              "power_step_w": "Smallest limit change that is written (W)",
+              "device_model": "Model"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -1002,7 +1009,7 @@
               "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
               "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
               "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
-              "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
+              "grid_charge_supported": "On if the storage can charge from the grid on purpose. Marstek: if Home Assistant fails meanwhile, the storage may go on charging until it is full.",
               "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
               "grid_discharge_supported": "Lets EOS discharge the storage into the grid on purpose. Usually off.",
               "grid_meter_enabled": "On if the grid meter is connected to the device and no grid sensor of your own is set.",
@@ -1057,10 +1064,11 @@
               "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
               "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
               "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-              "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-              "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+              "battery_max_charge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: Home Assistant only knows a limit far above it, and the value is also set on release. Marstek: at most 2500 W, Venus D 2200 W, Venus A 1200 W.",
+              "battery_max_discharge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: the value is also set on release. Marstek: the power chosen in the Marstek app, at a socket usually 800 W. EOS never sets more. If Home Assistant fails, the last limit stays in the storage until EOS runs again or you choose the power in the app once more.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+              "device_model": "It is on the type plate and in the app. It decides where the device keeps its measurements and how much power EOS sets at most."
             }
           }
         }
@@ -1144,7 +1152,8 @@
           "battery_max_charge_w": "Highest charging power of the battery (W)",
           "battery_max_discharge_w": "Highest discharging power of the battery (W)",
           "block_discharge_with": "Block discharging with",
-          "power_step_w": "Smallest limit change that is written (W)"
+          "power_step_w": "Smallest limit change that is written (W)",
+          "device_model": "Model"
         },
         "data_description": {
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -1167,7 +1176,7 @@
           "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
           "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
           "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
-          "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
+          "grid_charge_supported": "On if the storage can charge from the grid on purpose. Marstek: if Home Assistant fails meanwhile, the storage may go on charging until it is full.",
           "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
           "grid_discharge_supported": "Lets EOS discharge the storage into the grid on purpose. Usually off.",
           "grid_meter_enabled": "On if the grid meter is connected to the device and no grid sensor of your own is set.",
@@ -1219,10 +1228,11 @@
           "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
           "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
           "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-          "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-          "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+          "battery_max_charge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: Home Assistant only knows a limit far above it, and the value is also set on release. Marstek: at most 2500 W, Venus D 2200 W, Venus A 1200 W.",
+          "battery_max_discharge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: the value is also set on release. Marstek: the power chosen in the Marstek app, at a socket usually 800 W. EOS never sets more. If Home Assistant fails, the last limit stays in the storage until EOS runs again or you choose the power in the app once more.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+          "device_model": "It is on the type plate and in the app. It decides where the device keeps its measurements and how much power EOS sets at most."
         },
         "sections": {
           "advanced": {
@@ -1309,7 +1319,8 @@
               "battery_max_charge_w": "Highest charging power of the battery (W)",
               "battery_max_discharge_w": "Highest discharging power of the battery (W)",
               "block_discharge_with": "Block discharging with",
-              "power_step_w": "Smallest limit change that is written (W)"
+              "power_step_w": "Smallest limit change that is written (W)",
+              "device_model": "Model"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -1334,7 +1345,7 @@
               "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
               "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
               "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
-              "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
+              "grid_charge_supported": "On if the storage can charge from the grid on purpose. Marstek: if Home Assistant fails meanwhile, the storage may go on charging until it is full.",
               "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
               "grid_discharge_supported": "Lets EOS discharge the storage into the grid on purpose. Usually off.",
               "grid_meter_enabled": "On if the grid meter is connected to the device and no grid sensor of your own is set.",
@@ -1389,10 +1400,11 @@
               "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
               "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
               "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-              "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-              "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+              "battery_max_charge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: Home Assistant only knows a limit far above it, and the value is also set on release. Marstek: at most 2500 W, Venus D 2200 W, Venus A 1200 W.",
+              "battery_max_discharge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: the value is also set on release. Marstek: the power chosen in the Marstek app, at a socket usually 800 W. EOS never sets more. If Home Assistant fails, the last limit stays in the storage until EOS runs again or you choose the power in the app once more.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+              "device_model": "It is on the type plate and in the app. It decides where the device keeps its measurements and how much power EOS sets at most."
             }
           }
         }
@@ -1476,7 +1488,8 @@
           "battery_max_charge_w": "Highest charging power of the battery (W)",
           "battery_max_discharge_w": "Highest discharging power of the battery (W)",
           "block_discharge_with": "Block discharging with",
-          "power_step_w": "Smallest limit change that is written (W)"
+          "power_step_w": "Smallest limit change that is written (W)",
+          "device_model": "Model"
         },
         "data_description": {
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -1499,7 +1512,7 @@
           "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
           "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
           "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
-          "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
+          "grid_charge_supported": "On if the storage can charge from the grid on purpose. Marstek: if Home Assistant fails meanwhile, the storage may go on charging until it is full.",
           "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
           "grid_discharge_supported": "Lets EOS discharge the storage into the grid on purpose. Usually off.",
           "grid_meter_enabled": "On if the grid meter is connected to the device and no grid sensor of your own is set.",
@@ -1551,10 +1564,11 @@
           "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
           "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
           "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-          "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-          "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+          "battery_max_charge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: Home Assistant only knows a limit far above it, and the value is also set on release. Marstek: at most 2500 W, Venus D 2200 W, Venus A 1200 W.",
+          "battery_max_discharge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: the value is also set on release. Marstek: the power chosen in the Marstek app, at a socket usually 800 W. EOS never sets more. If Home Assistant fails, the last limit stays in the storage until EOS runs again or you choose the power in the app once more.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+          "device_model": "It is on the type plate and in the app. It decides where the device keeps its measurements and how much power EOS sets at most."
         },
         "sections": {
           "advanced": {
@@ -1641,7 +1655,8 @@
               "battery_max_charge_w": "Highest charging power of the battery (W)",
               "battery_max_discharge_w": "Highest discharging power of the battery (W)",
               "block_discharge_with": "Block discharging with",
-              "power_step_w": "Smallest limit change that is written (W)"
+              "power_step_w": "Smallest limit change that is written (W)",
+              "device_model": "Model"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -1666,7 +1681,7 @@
               "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
               "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
               "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
-              "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
+              "grid_charge_supported": "On if the storage can charge from the grid on purpose. Marstek: if Home Assistant fails meanwhile, the storage may go on charging until it is full.",
               "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
               "grid_discharge_supported": "Lets EOS discharge the storage into the grid on purpose. Usually off.",
               "grid_meter_enabled": "On if the grid meter is connected to the device and no grid sensor of your own is set.",
@@ -1721,10 +1736,11 @@
               "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
               "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
               "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-              "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-              "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+              "battery_max_charge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: Home Assistant only knows a limit far above it, and the value is also set on release. Marstek: at most 2500 W, Venus D 2200 W, Venus A 1200 W.",
+              "battery_max_discharge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: the value is also set on release. Marstek: the power chosen in the Marstek app, at a socket usually 800 W. EOS never sets more. If Home Assistant fails, the last limit stays in the storage until EOS runs again or you choose the power in the app once more.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+              "device_model": "It is on the type plate and in the app. It decides where the device keeps its measurements and how much power EOS sets at most."
             }
           }
         }
@@ -1808,7 +1824,8 @@
           "battery_max_charge_w": "Highest charging power of the battery (W)",
           "battery_max_discharge_w": "Highest discharging power of the battery (W)",
           "block_discharge_with": "Block discharging with",
-          "power_step_w": "Smallest limit change that is written (W)"
+          "power_step_w": "Smallest limit change that is written (W)",
+          "device_model": "Model"
         },
         "data_description": {
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -1831,7 +1848,7 @@
           "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
           "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
           "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
-          "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
+          "grid_charge_supported": "On if the storage can charge from the grid on purpose. Marstek: if Home Assistant fails meanwhile, the storage may go on charging until it is full.",
           "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
           "grid_discharge_supported": "Lets EOS discharge the storage into the grid on purpose. Usually off.",
           "grid_meter_enabled": "On if the grid meter is connected to the device and no grid sensor of your own is set.",
@@ -1883,10 +1900,11 @@
           "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
           "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
           "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-          "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-          "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+          "battery_max_charge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: Home Assistant only knows a limit far above it, and the value is also set on release. Marstek: at most 2500 W, Venus D 2200 W, Venus A 1200 W.",
+          "battery_max_discharge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: the value is also set on release. Marstek: the power chosen in the Marstek app, at a socket usually 800 W. EOS never sets more. If Home Assistant fails, the last limit stays in the storage until EOS runs again or you choose the power in the app once more.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+          "device_model": "It is on the type plate and in the app. It decides where the device keeps its measurements and how much power EOS sets at most."
         },
         "sections": {
           "advanced": {
@@ -1973,7 +1991,8 @@
               "battery_max_charge_w": "Highest charging power of the battery (W)",
               "battery_max_discharge_w": "Highest discharging power of the battery (W)",
               "block_discharge_with": "Block discharging with",
-              "power_step_w": "Smallest limit change that is written (W)"
+              "power_step_w": "Smallest limit change that is written (W)",
+              "device_model": "Model"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -1998,7 +2017,7 @@
               "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
               "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
               "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
-              "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
+              "grid_charge_supported": "On if the storage can charge from the grid on purpose. Marstek: if Home Assistant fails meanwhile, the storage may go on charging until it is full.",
               "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
               "grid_discharge_supported": "Lets EOS discharge the storage into the grid on purpose. Usually off.",
               "grid_meter_enabled": "On if the grid meter is connected to the device and no grid sensor of your own is set.",
@@ -2053,10 +2072,11 @@
               "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
               "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
               "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-              "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-              "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+              "battery_max_charge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: Home Assistant only knows a limit far above it, and the value is also set on release. Marstek: at most 2500 W, Venus D 2200 W, Venus A 1200 W.",
+              "battery_max_discharge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: the value is also set on release. Marstek: the power chosen in the Marstek app, at a socket usually 800 W. EOS never sets more. If Home Assistant fails, the last limit stays in the storage until EOS runs again or you choose the power in the app once more.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+              "device_model": "It is on the type plate and in the app. It decides where the device keeps its measurements and how much power EOS sets at most."
             }
           }
         }
@@ -2140,7 +2160,8 @@
           "battery_max_charge_w": "Highest charging power of the battery (W)",
           "battery_max_discharge_w": "Highest discharging power of the battery (W)",
           "block_discharge_with": "Block discharging with",
-          "power_step_w": "Smallest limit change that is written (W)"
+          "power_step_w": "Smallest limit change that is written (W)",
+          "device_model": "Model"
         },
         "data_description": {
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -2163,7 +2184,7 @@
           "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
           "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
           "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
-          "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
+          "grid_charge_supported": "On if the storage can charge from the grid on purpose. Marstek: if Home Assistant fails meanwhile, the storage may go on charging until it is full.",
           "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
           "grid_discharge_supported": "Lets EOS discharge the storage into the grid on purpose. Usually off.",
           "grid_meter_enabled": "On if the grid meter is connected to the device and no grid sensor of your own is set.",
@@ -2215,10 +2236,11 @@
           "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
           "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
           "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-          "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-          "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+          "battery_max_charge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: Home Assistant only knows a limit far above it, and the value is also set on release. Marstek: at most 2500 W, Venus D 2200 W, Venus A 1200 W.",
+          "battery_max_discharge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: the value is also set on release. Marstek: the power chosen in the Marstek app, at a socket usually 800 W. EOS never sets more. If Home Assistant fails, the last limit stays in the storage until EOS runs again or you choose the power in the app once more.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+          "device_model": "It is on the type plate and in the app. It decides where the device keeps its measurements and how much power EOS sets at most."
         },
         "sections": {
           "advanced": {
@@ -2305,7 +2327,8 @@
               "battery_max_charge_w": "Highest charging power of the battery (W)",
               "battery_max_discharge_w": "Highest discharging power of the battery (W)",
               "block_discharge_with": "Block discharging with",
-              "power_step_w": "Smallest limit change that is written (W)"
+              "power_step_w": "Smallest limit change that is written (W)",
+              "device_model": "Model"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -2330,7 +2353,7 @@
               "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
               "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
               "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
-              "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
+              "grid_charge_supported": "On if the storage can charge from the grid on purpose. Marstek: if Home Assistant fails meanwhile, the storage may go on charging until it is full.",
               "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
               "grid_discharge_supported": "Lets EOS discharge the storage into the grid on purpose. Usually off.",
               "grid_meter_enabled": "On if the grid meter is connected to the device and no grid sensor of your own is set.",
@@ -2385,10 +2408,11 @@
               "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
               "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
               "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-              "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-              "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+              "battery_max_charge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: Home Assistant only knows a limit far above it, and the value is also set on release. Marstek: at most 2500 W, Venus D 2200 W, Venus A 1200 W.",
+              "battery_max_discharge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: the value is also set on release. Marstek: the power chosen in the Marstek app, at a socket usually 800 W. EOS never sets more. If Home Assistant fails, the last limit stays in the storage until EOS runs again or you choose the power in the app once more.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+              "device_model": "It is on the type plate and in the app. It decides where the device keeps its measurements and how much power EOS sets at most."
             }
           }
         }
@@ -2518,7 +2542,8 @@
           "battery_max_charge_w": "Highest charging power of the battery (W)",
           "battery_max_discharge_w": "Highest discharging power of the battery (W)",
           "block_discharge_with": "Block discharging with",
-          "power_step_w": "Smallest limit change that is written (W)"
+          "power_step_w": "Smallest limit change that is written (W)",
+          "device_model": "Model"
         },
         "data_description": {
           "capacity_kwh": "E.g. 10. Take the usable size if both are given.",
@@ -2544,7 +2569,7 @@
           "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
           "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
           "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
-          "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
+          "grid_charge_supported": "On if the storage can charge from the grid on purpose. Marstek: if Home Assistant fails meanwhile, the storage may go on charging until it is full.",
           "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
           "grid_discharge_supported": "Lets EOS discharge the storage into the grid on purpose. Usually off.",
           "grid_meter_enabled": "On if the grid meter is connected to the device and no grid sensor of your own is set.",
@@ -2595,10 +2620,11 @@
           "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
           "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
           "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-          "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-          "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+          "battery_max_charge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: Home Assistant only knows a limit far above it, and the value is also set on release. Marstek: at most 2500 W, Venus D 2200 W, Venus A 1200 W.",
+          "battery_max_discharge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: the value is also set on release. Marstek: the power chosen in the Marstek app, at a socket usually 800 W. EOS never sets more. If Home Assistant fails, the last limit stays in the storage until EOS runs again or you choose the power in the app once more.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+          "device_model": "It is on the type plate and in the app. It decides where the device keeps its measurements and how much power EOS sets at most."
         },
         "sections": {
           "advanced": {
@@ -2685,7 +2711,8 @@
               "battery_max_charge_w": "Highest charging power of the battery (W)",
               "battery_max_discharge_w": "Highest discharging power of the battery (W)",
               "block_discharge_with": "Block discharging with",
-              "power_step_w": "Smallest limit change that is written (W)"
+              "power_step_w": "Smallest limit change that is written (W)",
+              "device_model": "Model"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -2710,7 +2737,7 @@
               "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
               "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
               "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
-              "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
+              "grid_charge_supported": "On if the storage can charge from the grid on purpose. Marstek: if Home Assistant fails meanwhile, the storage may go on charging until it is full.",
               "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
               "grid_discharge_supported": "Lets EOS discharge the storage into the grid on purpose. Usually off.",
               "grid_meter_enabled": "On if the grid meter is connected to the device and no grid sensor of your own is set.",
@@ -2765,10 +2792,11 @@
               "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
               "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
               "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-              "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-              "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+              "battery_max_charge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: Home Assistant only knows a limit far above it, and the value is also set on release. Marstek: at most 2500 W, Venus D 2200 W, Venus A 1200 W.",
+              "battery_max_discharge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: the value is also set on release. Marstek: the power chosen in the Marstek app, at a socket usually 800 W. EOS never sets more. If Home Assistant fails, the last limit stays in the storage until EOS runs again or you choose the power in the app once more.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+              "device_model": "It is on the type plate and in the app. It decides where the device keeps its measurements and how much power EOS sets at most."
             }
           }
         }
@@ -4342,6 +4370,7 @@
         "victron_ha": "Victron – through the \"Victron MQTT\" integration (HACS)",
         "victron_modbus": "Victron – directly at the GX device (Modbus)",
         "solaredge_ha": "SolarEdge – through the \"SolarEdge Modbus\" integration in Home Assistant",
+        "marstek_modbus": "Marstek Venus (Modbus)",
         "sungrow_modbus": "Sungrow hybrid inverter (Modbus)"
       }
     },
@@ -4538,6 +4567,7 @@
         "victron": "Victron",
         "other": "Another maker (through Home Assistant)",
         "solaredge": "SolarEdge",
+        "marstek": "Marstek",
         "sungrow": "Sungrow"
       }
     },
@@ -4608,6 +4638,14 @@
         "no_wallbox": "Save this car without a wallbox of its own",
         "skip": "It is the same car: do not add it again"
       }
+    },
+    "plugin_battery_marstek_modbus_device_model": {
+      "options": {
+        "venus_e3": "Venus E, generation 3",
+        "venus_e": "Venus E, generation 1 or 2, and Venus C (RS485 through a gateway)",
+        "venus_d": "Venus D",
+        "venus_a": "Venus A"
+      }
     }
   },
   "exceptions": {
@@ -4642,7 +4680,7 @@
         },
         "address": {
           "title": "Storage: address",
-          "description": "Where is the storage in your home network? If a matching device was found, its address is already filled in; otherwise enter it here. EOS then asks the device for its size and power.\n\nIf the device is not found or does not answer, \"Modbus TCP\" is usually still switched off there.",
+          "description": "Where is the storage in your home network? If a matching device was found, its address is already filled in; otherwise enter it here. EOS then asks the device for its size and power, as far as it names them.\n\nIf the device is not found or does not answer, \"Modbus TCP\" is usually still switched off there.",
           "data": {
             "host": "Address of the device in your home network"
           },
@@ -4771,7 +4809,8 @@
             "battery_max_charge_w": "Highest charging power of the battery (W)",
             "battery_max_discharge_w": "Highest discharging power of the battery (W)",
             "block_discharge_with": "Block discharging with",
-            "power_step_w": "Smallest limit change that is written (W)"
+            "power_step_w": "Smallest limit change that is written (W)",
+            "device_model": "Model"
           },
           "data_description": {
             "grid_source": "Only turn on if this device reads the meter at the house connection.",
@@ -4803,7 +4842,7 @@
             "backup_detection_enabled": "Detects through the Solar API when the house runs on backup power.",
             "backup_api_url": "Empty = the same address as above.",
             "charge_limit": "Control from Home Assistant (a number) that limits the charging power or current.",
-            "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
+            "grid_charge_supported": "On if the storage can charge from the grid on purpose. Marstek: if Home Assistant fails meanwhile, the storage may go on charging until it is full.",
             "battery_power": "A measurement from Home Assistant that changes its sign between charging and discharging (W or kW). If there is none: leave empty, EOS then plans with the state of charge only.",
             "battery_voltage": "Needed when the charge limit is set in amperes.",
             "house_total": "All consumers together, including car and heat pump (W or kW).",
@@ -4847,10 +4886,11 @@
             "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
             "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
             "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-            "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-            "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+            "battery_max_charge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: Home Assistant only knows a limit far above it, and the value is also set on release. Marstek: at most 2500 W, Venus D 2200 W, Venus A 1200 W.",
+            "battery_max_discharge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: the value is also set on release. Marstek: the power chosen in the Marstek app, at a socket usually 800 W. EOS never sets more. If Home Assistant fails, the last limit stays in the storage until EOS runs again or you choose the power in the app once more.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+            "device_model": "It is on the type plate and in the app. It decides where the device keeps its measurements and how much power EOS sets at most."
           },
           "sections": {
             "advanced": {
@@ -4937,7 +4977,8 @@
                 "battery_max_charge_w": "Highest charging power of the battery (W)",
                 "battery_max_discharge_w": "Highest discharging power of the battery (W)",
                 "block_discharge_with": "Block discharging with",
-                "power_step_w": "Smallest limit change that is written (W)"
+                "power_step_w": "Smallest limit change that is written (W)",
+                "device_model": "Model"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -4962,7 +5003,7 @@
                 "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
                 "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
                 "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
-                "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
+                "grid_charge_supported": "On if the storage can charge from the grid on purpose. Marstek: if Home Assistant fails meanwhile, the storage may go on charging until it is full.",
                 "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
                 "grid_discharge_supported": "Lets EOS discharge the storage into the grid on purpose. Usually off.",
                 "grid_meter_enabled": "On if the grid meter is connected to the device and no grid sensor of your own is set.",
@@ -5017,10 +5058,11 @@
                 "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
                 "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
                 "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-                "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-                "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+                "battery_max_charge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: Home Assistant only knows a limit far above it, and the value is also set on release. Marstek: at most 2500 W, Venus D 2200 W, Venus A 1200 W.",
+                "battery_max_discharge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: the value is also set on release. Marstek: the power chosen in the Marstek app, at a socket usually 800 W. EOS never sets more. If Home Assistant fails, the last limit stays in the storage until EOS runs again or you choose the power in the app once more.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+                "device_model": "It is on the type plate and in the app. It decides where the device keeps its measurements and how much power EOS sets at most."
               }
             },
             "inverter_values": {
@@ -5137,7 +5179,8 @@
             "battery_max_charge_w": "Highest charging power of the battery (W)",
             "battery_max_discharge_w": "Highest discharging power of the battery (W)",
             "block_discharge_with": "Block discharging with",
-            "power_step_w": "Smallest limit change that is written (W)"
+            "power_step_w": "Smallest limit change that is written (W)",
+            "device_model": "Model"
           },
           "data_description": {
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -5160,7 +5203,7 @@
             "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
             "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
             "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
-            "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
+            "grid_charge_supported": "On if the storage can charge from the grid on purpose. Marstek: if Home Assistant fails meanwhile, the storage may go on charging until it is full.",
             "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
             "grid_discharge_supported": "Lets EOS discharge the storage into the grid on purpose. Usually off.",
             "grid_meter_enabled": "On if the grid meter is connected to the device and no grid sensor of your own is set.",
@@ -5212,10 +5255,11 @@
             "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
             "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
             "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-            "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-            "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+            "battery_max_charge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: Home Assistant only knows a limit far above it, and the value is also set on release. Marstek: at most 2500 W, Venus D 2200 W, Venus A 1200 W.",
+            "battery_max_discharge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: the value is also set on release. Marstek: the power chosen in the Marstek app, at a socket usually 800 W. EOS never sets more. If Home Assistant fails, the last limit stays in the storage until EOS runs again or you choose the power in the app once more.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+            "device_model": "It is on the type plate and in the app. It decides where the device keeps its measurements and how much power EOS sets at most."
           },
           "sections": {
             "advanced": {
@@ -5302,7 +5346,8 @@
                 "battery_max_charge_w": "Highest charging power of the battery (W)",
                 "battery_max_discharge_w": "Highest discharging power of the battery (W)",
                 "block_discharge_with": "Block discharging with",
-                "power_step_w": "Smallest limit change that is written (W)"
+                "power_step_w": "Smallest limit change that is written (W)",
+                "device_model": "Model"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -5327,7 +5372,7 @@
                 "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
                 "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
                 "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
-                "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
+                "grid_charge_supported": "On if the storage can charge from the grid on purpose. Marstek: if Home Assistant fails meanwhile, the storage may go on charging until it is full.",
                 "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
                 "grid_discharge_supported": "Lets EOS discharge the storage into the grid on purpose. Usually off.",
                 "grid_meter_enabled": "On if the grid meter is connected to the device and no grid sensor of your own is set.",
@@ -5382,10 +5427,11 @@
                 "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
                 "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
                 "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-                "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-                "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+                "battery_max_charge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: Home Assistant only knows a limit far above it, and the value is also set on release. Marstek: at most 2500 W, Venus D 2200 W, Venus A 1200 W.",
+                "battery_max_discharge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: the value is also set on release. Marstek: the power chosen in the Marstek app, at a socket usually 800 W. EOS never sets more. If Home Assistant fails, the last limit stays in the storage until EOS runs again or you choose the power in the app once more.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+                "device_model": "It is on the type plate and in the app. It decides where the device keeps its measurements and how much power EOS sets at most."
               }
             }
           }
@@ -5469,7 +5515,8 @@
             "battery_max_charge_w": "Highest charging power of the battery (W)",
             "battery_max_discharge_w": "Highest discharging power of the battery (W)",
             "block_discharge_with": "Block discharging with",
-            "power_step_w": "Smallest limit change that is written (W)"
+            "power_step_w": "Smallest limit change that is written (W)",
+            "device_model": "Model"
           },
           "data_description": {
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -5492,7 +5539,7 @@
             "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
             "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
             "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
-            "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
+            "grid_charge_supported": "On if the storage can charge from the grid on purpose. Marstek: if Home Assistant fails meanwhile, the storage may go on charging until it is full.",
             "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
             "grid_discharge_supported": "Lets EOS discharge the storage into the grid on purpose. Usually off.",
             "grid_meter_enabled": "On if the grid meter is connected to the device and no grid sensor of your own is set.",
@@ -5544,10 +5591,11 @@
             "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
             "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
             "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-            "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-            "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+            "battery_max_charge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: Home Assistant only knows a limit far above it, and the value is also set on release. Marstek: at most 2500 W, Venus D 2200 W, Venus A 1200 W.",
+            "battery_max_discharge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: the value is also set on release. Marstek: the power chosen in the Marstek app, at a socket usually 800 W. EOS never sets more. If Home Assistant fails, the last limit stays in the storage until EOS runs again or you choose the power in the app once more.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+            "device_model": "It is on the type plate and in the app. It decides where the device keeps its measurements and how much power EOS sets at most."
           },
           "sections": {
             "advanced": {
@@ -5634,7 +5682,8 @@
                 "battery_max_charge_w": "Highest charging power of the battery (W)",
                 "battery_max_discharge_w": "Highest discharging power of the battery (W)",
                 "block_discharge_with": "Block discharging with",
-                "power_step_w": "Smallest limit change that is written (W)"
+                "power_step_w": "Smallest limit change that is written (W)",
+                "device_model": "Model"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -5659,7 +5708,7 @@
                 "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
                 "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
                 "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
-                "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
+                "grid_charge_supported": "On if the storage can charge from the grid on purpose. Marstek: if Home Assistant fails meanwhile, the storage may go on charging until it is full.",
                 "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
                 "grid_discharge_supported": "Lets EOS discharge the storage into the grid on purpose. Usually off.",
                 "grid_meter_enabled": "On if the grid meter is connected to the device and no grid sensor of your own is set.",
@@ -5714,10 +5763,11 @@
                 "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
                 "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
                 "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-                "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-                "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+                "battery_max_charge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: Home Assistant only knows a limit far above it, and the value is also set on release. Marstek: at most 2500 W, Venus D 2200 W, Venus A 1200 W.",
+                "battery_max_discharge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: the value is also set on release. Marstek: the power chosen in the Marstek app, at a socket usually 800 W. EOS never sets more. If Home Assistant fails, the last limit stays in the storage until EOS runs again or you choose the power in the app once more.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+                "device_model": "It is on the type plate and in the app. It decides where the device keeps its measurements and how much power EOS sets at most."
               }
             }
           }
@@ -5801,7 +5851,8 @@
             "battery_max_charge_w": "Highest charging power of the battery (W)",
             "battery_max_discharge_w": "Highest discharging power of the battery (W)",
             "block_discharge_with": "Block discharging with",
-            "power_step_w": "Smallest limit change that is written (W)"
+            "power_step_w": "Smallest limit change that is written (W)",
+            "device_model": "Model"
           },
           "data_description": {
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -5824,7 +5875,7 @@
             "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
             "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
             "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
-            "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
+            "grid_charge_supported": "On if the storage can charge from the grid on purpose. Marstek: if Home Assistant fails meanwhile, the storage may go on charging until it is full.",
             "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
             "grid_discharge_supported": "Lets EOS discharge the storage into the grid on purpose. Usually off.",
             "grid_meter_enabled": "On if the grid meter is connected to the device and no grid sensor of your own is set.",
@@ -5876,10 +5927,11 @@
             "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
             "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
             "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-            "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-            "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+            "battery_max_charge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: Home Assistant only knows a limit far above it, and the value is also set on release. Marstek: at most 2500 W, Venus D 2200 W, Venus A 1200 W.",
+            "battery_max_discharge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: the value is also set on release. Marstek: the power chosen in the Marstek app, at a socket usually 800 W. EOS never sets more. If Home Assistant fails, the last limit stays in the storage until EOS runs again or you choose the power in the app once more.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+            "device_model": "It is on the type plate and in the app. It decides where the device keeps its measurements and how much power EOS sets at most."
           },
           "sections": {
             "advanced": {
@@ -5966,7 +6018,8 @@
                 "battery_max_charge_w": "Highest charging power of the battery (W)",
                 "battery_max_discharge_w": "Highest discharging power of the battery (W)",
                 "block_discharge_with": "Block discharging with",
-                "power_step_w": "Smallest limit change that is written (W)"
+                "power_step_w": "Smallest limit change that is written (W)",
+                "device_model": "Model"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -5991,7 +6044,7 @@
                 "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
                 "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
                 "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
-                "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
+                "grid_charge_supported": "On if the storage can charge from the grid on purpose. Marstek: if Home Assistant fails meanwhile, the storage may go on charging until it is full.",
                 "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
                 "grid_discharge_supported": "Lets EOS discharge the storage into the grid on purpose. Usually off.",
                 "grid_meter_enabled": "On if the grid meter is connected to the device and no grid sensor of your own is set.",
@@ -6046,10 +6099,11 @@
                 "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
                 "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
                 "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-                "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-                "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+                "battery_max_charge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: Home Assistant only knows a limit far above it, and the value is also set on release. Marstek: at most 2500 W, Venus D 2200 W, Venus A 1200 W.",
+                "battery_max_discharge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: the value is also set on release. Marstek: the power chosen in the Marstek app, at a socket usually 800 W. EOS never sets more. If Home Assistant fails, the last limit stays in the storage until EOS runs again or you choose the power in the app once more.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+                "device_model": "It is on the type plate and in the app. It decides where the device keeps its measurements and how much power EOS sets at most."
               }
             }
           }
@@ -6133,7 +6187,8 @@
             "battery_max_charge_w": "Highest charging power of the battery (W)",
             "battery_max_discharge_w": "Highest discharging power of the battery (W)",
             "block_discharge_with": "Block discharging with",
-            "power_step_w": "Smallest limit change that is written (W)"
+            "power_step_w": "Smallest limit change that is written (W)",
+            "device_model": "Model"
           },
           "data_description": {
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -6156,7 +6211,7 @@
             "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
             "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
             "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
-            "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
+            "grid_charge_supported": "On if the storage can charge from the grid on purpose. Marstek: if Home Assistant fails meanwhile, the storage may go on charging until it is full.",
             "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
             "grid_discharge_supported": "Lets EOS discharge the storage into the grid on purpose. Usually off.",
             "grid_meter_enabled": "On if the grid meter is connected to the device and no grid sensor of your own is set.",
@@ -6208,10 +6263,11 @@
             "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
             "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
             "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-            "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-            "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+            "battery_max_charge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: Home Assistant only knows a limit far above it, and the value is also set on release. Marstek: at most 2500 W, Venus D 2200 W, Venus A 1200 W.",
+            "battery_max_discharge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: the value is also set on release. Marstek: the power chosen in the Marstek app, at a socket usually 800 W. EOS never sets more. If Home Assistant fails, the last limit stays in the storage until EOS runs again or you choose the power in the app once more.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+            "device_model": "It is on the type plate and in the app. It decides where the device keeps its measurements and how much power EOS sets at most."
           },
           "sections": {
             "advanced": {
@@ -6298,7 +6354,8 @@
                 "battery_max_charge_w": "Highest charging power of the battery (W)",
                 "battery_max_discharge_w": "Highest discharging power of the battery (W)",
                 "block_discharge_with": "Block discharging with",
-                "power_step_w": "Smallest limit change that is written (W)"
+                "power_step_w": "Smallest limit change that is written (W)",
+                "device_model": "Model"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -6323,7 +6380,7 @@
                 "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
                 "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
                 "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
-                "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
+                "grid_charge_supported": "On if the storage can charge from the grid on purpose. Marstek: if Home Assistant fails meanwhile, the storage may go on charging until it is full.",
                 "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
                 "grid_discharge_supported": "Lets EOS discharge the storage into the grid on purpose. Usually off.",
                 "grid_meter_enabled": "On if the grid meter is connected to the device and no grid sensor of your own is set.",
@@ -6378,10 +6435,11 @@
                 "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
                 "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
                 "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-                "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-                "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+                "battery_max_charge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: Home Assistant only knows a limit far above it, and the value is also set on release. Marstek: at most 2500 W, Venus D 2200 W, Venus A 1200 W.",
+                "battery_max_discharge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: the value is also set on release. Marstek: the power chosen in the Marstek app, at a socket usually 800 W. EOS never sets more. If Home Assistant fails, the last limit stays in the storage until EOS runs again or you choose the power in the app once more.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+                "device_model": "It is on the type plate and in the app. It decides where the device keeps its measurements and how much power EOS sets at most."
               }
             }
           }
@@ -6465,7 +6523,8 @@
             "battery_max_charge_w": "Highest charging power of the battery (W)",
             "battery_max_discharge_w": "Highest discharging power of the battery (W)",
             "block_discharge_with": "Block discharging with",
-            "power_step_w": "Smallest limit change that is written (W)"
+            "power_step_w": "Smallest limit change that is written (W)",
+            "device_model": "Model"
           },
           "data_description": {
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -6488,7 +6547,7 @@
             "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
             "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
             "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
-            "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
+            "grid_charge_supported": "On if the storage can charge from the grid on purpose. Marstek: if Home Assistant fails meanwhile, the storage may go on charging until it is full.",
             "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
             "grid_discharge_supported": "Lets EOS discharge the storage into the grid on purpose. Usually off.",
             "grid_meter_enabled": "On if the grid meter is connected to the device and no grid sensor of your own is set.",
@@ -6540,10 +6599,11 @@
             "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
             "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
             "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-            "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-            "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+            "battery_max_charge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: Home Assistant only knows a limit far above it, and the value is also set on release. Marstek: at most 2500 W, Venus D 2200 W, Venus A 1200 W.",
+            "battery_max_discharge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: the value is also set on release. Marstek: the power chosen in the Marstek app, at a socket usually 800 W. EOS never sets more. If Home Assistant fails, the last limit stays in the storage until EOS runs again or you choose the power in the app once more.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+            "device_model": "It is on the type plate and in the app. It decides where the device keeps its measurements and how much power EOS sets at most."
           },
           "sections": {
             "advanced": {
@@ -6630,7 +6690,8 @@
                 "battery_max_charge_w": "Highest charging power of the battery (W)",
                 "battery_max_discharge_w": "Highest discharging power of the battery (W)",
                 "block_discharge_with": "Block discharging with",
-                "power_step_w": "Smallest limit change that is written (W)"
+                "power_step_w": "Smallest limit change that is written (W)",
+                "device_model": "Model"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -6655,7 +6716,7 @@
                 "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
                 "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
                 "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
-                "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
+                "grid_charge_supported": "On if the storage can charge from the grid on purpose. Marstek: if Home Assistant fails meanwhile, the storage may go on charging until it is full.",
                 "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
                 "grid_discharge_supported": "Lets EOS discharge the storage into the grid on purpose. Usually off.",
                 "grid_meter_enabled": "On if the grid meter is connected to the device and no grid sensor of your own is set.",
@@ -6710,10 +6771,11 @@
                 "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
                 "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
                 "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-                "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-                "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+                "battery_max_charge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: Home Assistant only knows a limit far above it, and the value is also set on release. Marstek: at most 2500 W, Venus D 2200 W, Venus A 1200 W.",
+                "battery_max_discharge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: the value is also set on release. Marstek: the power chosen in the Marstek app, at a socket usually 800 W. EOS never sets more. If Home Assistant fails, the last limit stays in the storage until EOS runs again or you choose the power in the app once more.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+                "device_model": "It is on the type plate and in the app. It decides where the device keeps its measurements and how much power EOS sets at most."
               }
             }
           }
@@ -6843,7 +6905,8 @@
             "battery_max_charge_w": "Highest charging power of the battery (W)",
             "battery_max_discharge_w": "Highest discharging power of the battery (W)",
             "block_discharge_with": "Block discharging with",
-            "power_step_w": "Smallest limit change that is written (W)"
+            "power_step_w": "Smallest limit change that is written (W)",
+            "device_model": "Model"
           },
           "data_description": {
             "capacity_kwh": "E.g. 10. Take the usable size if both are given.",
@@ -6869,7 +6932,7 @@
             "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
             "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
             "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
-            "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
+            "grid_charge_supported": "On if the storage can charge from the grid on purpose. Marstek: if Home Assistant fails meanwhile, the storage may go on charging until it is full.",
             "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
             "grid_discharge_supported": "Lets EOS discharge the storage into the grid on purpose. Usually off.",
             "grid_meter_enabled": "On if the grid meter is connected to the device and no grid sensor of your own is set.",
@@ -6920,10 +6983,11 @@
             "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
             "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
             "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-            "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-            "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+            "battery_max_charge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: Home Assistant only knows a limit far above it, and the value is also set on release. Marstek: at most 2500 W, Venus D 2200 W, Venus A 1200 W.",
+            "battery_max_discharge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: the value is also set on release. Marstek: the power chosen in the Marstek app, at a socket usually 800 W. EOS never sets more. If Home Assistant fails, the last limit stays in the storage until EOS runs again or you choose the power in the app once more.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+            "device_model": "It is on the type plate and in the app. It decides where the device keeps its measurements and how much power EOS sets at most."
           },
           "sections": {
             "advanced": {
@@ -7010,7 +7074,8 @@
                 "battery_max_charge_w": "Highest charging power of the battery (W)",
                 "battery_max_discharge_w": "Highest discharging power of the battery (W)",
                 "block_discharge_with": "Block discharging with",
-                "power_step_w": "Smallest limit change that is written (W)"
+                "power_step_w": "Smallest limit change that is written (W)",
+                "device_model": "Model"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -7035,7 +7100,7 @@
                 "firmware_version": "Only needed if it is not detected, e.g. v3.66.",
                 "grid": "Positive when importing, negative when exporting (W or kW). SolarEdge: the field \"Sign of the grid power\" under \"Advanced\" decides.",
                 "grid_charge": "Control from Home Assistant (a number) for charging from the grid.",
-                "grid_charge_supported": "On if the storage can charge from the grid on purpose.",
+                "grid_charge_supported": "On if the storage can charge from the grid on purpose. Marstek: if Home Assistant fails meanwhile, the storage may go on charging until it is full.",
                 "grid_discharge": "Control from Home Assistant (a number) for discharging into the grid. Empty = not used.",
                 "grid_discharge_supported": "Lets EOS discharge the storage into the grid on purpose. Usually off.",
                 "grid_meter_enabled": "On if the grid meter is connected to the device and no grid sensor of your own is set.",
@@ -7090,10 +7155,11 @@
                 "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
                 "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
                 "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-                "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-                "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+                "battery_max_charge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: Home Assistant only knows a limit far above it, and the value is also set on release. Marstek: at most 2500 W, Venus D 2200 W, Venus A 1200 W.",
+                "battery_max_discharge_w": "From the data sheets of battery and inverter; the lower value counts. SolarEdge: the value is also set on release. Marstek: the power chosen in the Marstek app, at a socket usually 800 W. EOS never sets more. If Home Assistant fails, the last limit stays in the storage until EOS runs again or you choose the power in the app once more.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+                "device_model": "It is on the type plate and in the app. It decides where the device keeps its measurements and how much power EOS sets at most."
               }
             }
           }

@@ -16,6 +16,7 @@ wird die Tabelle angepasst.
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
+| Marstek Venus / Modbus TCP | `marstek_modbus` | Emulator | Hardwaretest steht aus |
 | Sungrow hybrid inverter / Modbus TCP | `sungrow_modbus` | Kurzer Hardwaretest | SH10RT-20 am LAN-Anschluss mit Pylontech-Akku: Messwerte, Einrichtung, Netzladen nach Plan, Entladesperre, Freigabe, Neustart während des Netzladens ([#281](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/281)). Offen: Ende des Netzladens ohne Lebenszeichen, Dauerbetrieb, WiNet-S und andere Bauarten |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
@@ -830,6 +831,174 @@ Steuerung stammen aus Projekten wie evcc und Nutzerberichten, nicht aus einer SM
 Implementierung ist mit einem lokalen Geräteemulator geprüft. An einem Sunny Tripower Smart
 Energy (STP10.0-3SE-40) wurden Messwerte, Entladesperre, Entladegrenze, Netzladen und Freigabe
 jeweils kurz geprüft. Ein Dauerbetrieb und die anderen Bauarten stehen aus.
+
+## Marstek Venus über Modbus TCP
+
+Das Plugin `marstek_modbus` liest die Steckerspeicher Marstek Venus E, C, D und A direkt vom Gerät.
+Auf Wunsch begrenzt es Laden und Entladen und lädt, getrennt erlaubt, aus dem Netz. Ab Werk ist
+beides aus, dann schreibt es keine Register.
+
+**Stand:** Bisher nur mit einem Geräteemulator geprüft, noch an keinem echten Gerät. Die Steuerung
+erst einschalten, wenn Ladestand und Leistung mit der Anzeige der Marstek-App übereinstimmen.
+
+| Modell in der Einrichtung | Anschluss | Höchste Leistung, die das Plugin annimmt |
+| --- | --- | --- |
+| Venus E, Generation 3 | Netzwerkkabel, nicht WLAN | 2500 W |
+| Venus E, Generation 1 oder 2, und Venus C | RS485 über ein Gateway auf Modbus TCP, 115200 Baud, 8N1 | 2500 W |
+| Venus D | Netzwerkkabel, nicht WLAN | 2200 W |
+| Venus A | Netzwerkkabel, nicht WLAN | 1200 W |
+
+Nicht dabei sind Venus E Max, Jupiter, B2500 und Geräte, die nur die lokale UDP-Schnittstelle haben.
+Meldet das Gerät eine andere Kennung als das gewählte Modell, liest und schreibt das Plugin nichts.
+
+**Vorbereitung**
+
+- In der Marstek-App den Betriebsmodus **Eigenverbrauch** einstellen, Zeitpläne, KI- und
+  Handelsmodus ausschalten.
+- Der Speicher nimmt nur **eine** Modbus-Verbindung an. Andere Programme und Integrationen, die ihn
+  über Modbus abfragen, vorher beenden. Die lokale UDP-Schnittstelle laut Marstek nicht gleichzeitig nutzen.
+- Der Speicher misst weder Netz noch Haus. Dafür den eigenen Netzzähler angeben.
+
+**Einstellungen**
+
+| Feld | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Speichers oder des Gateways. |
+| `device_model` | Modell, siehe oben. Pflichtfeld. |
+| `port` | Modbus-TCP-Port, Vorgabe 502. |
+| `unit_id` | Modbus-Adresse des Speichers, Vorgabe 1. |
+| `remote_control` | Steuerung erlauben, Vorgabe aus. |
+| `battery_max_charge_w`, `battery_max_discharge_w` | Größte Lade- und Entladeleistung, Pflicht für die Steuerung, ohne Vorgabe. EOS plant mit diesen Werten. |
+| `grid_charge_supported` | Nur mit `remote_control`: Laden aus dem Netz erlauben, Vorgabe aus. |
+
+**Messwerte** (alle mit Funktion 03)
+
+| Wert | Venus E Gen 3 | Venus E Gen 1/2, Venus C | Venus D, Venus A |
+| --- | --- | --- | --- |
+| Ladestand | 34002 | 32104 | 32104 |
+| AC-Leistung (positiv = Abgabe) | 30006 | 32202 | 30006 |
+| PV-Eingänge | – | – | 30037–30040 |
+| Bluetooth-Adresse, nur zum Wiedererkennen | 30304 | 30402 | 30304 |
+
+Die Akkuleistung ist die AC-Leistung, bei Venus D und A die AC-Leistung minus der PV-Leistung der
+eigenen Eingänge. Diese beiden liefern zusätzlich PV- und AC-Leistung.
+
+**Leistungsgrenze (800 W)**
+
+Die Entladegrenze im Gerät ist zugleich die Leistungsklasse, die in der Marstek-App gewählt wird, an
+einer Steckdose meist 800 W. Das Plugin hebt sie nie an:
+
+- Es stellt nie mehr ein, als eingetragen ist, auch nicht bei der Freigabe.
+- Steht im Gerät eine niedrigere Leistungsklasse der App (800 oder 2200 W) als eingetragen, gilt die niedrigere. Mehr
+  Leistung also **zuerst in der App** wählen, dann hier eintragen.
+- Ist weniger eingetragen, als im Gerät steht, stellt schon der erste Befehl die eingetragene Leistung ein. Sie bleibt
+  auch nach der Freigabe.
+- Steht im Gerät 0 W oder ein anderer niedrigerer Wert, der keine Leistungsklasse ist, kann er von einer Steuerung übrig
+  sein, auch von dieser: etwa wenn der Speicher eine neue IP-Adresse bekommen hat oder die gemerkten Werte fehlen. Das
+  Plugin schreibt dann nichts, und die Steuerung schaltet sich ab (`power_limits_invalid`). Abhilfe: in der App die
+  Leistung neu wählen. Ist der Wert Absicht, genau ihn hier eintragen.
+- Ändert der Nutzer in der App eine Leistung, die das Plugin gerade begrenzt, bleibt sein neuer Wert stehen. Die
+  Steuerung schaltet sich mit dem nächsten Befehl ab (`forcible_foreign`), die Freigabe überschreibt ihn nicht.
+  Nach einem Neustart von Home Assistant gilt wieder höchstens die eingetragene Leistung.
+- **Venus D und A** zeigen ihre Grenzen nicht zuverlässig an. Dort zählt nur, was eingetragen ist.
+  Bitte genau den Wert aus der App eintragen. Das Plugin schreibt ihn, sobald die Steuerung den Speicher übernimmt, und
+  nach 2 Minuten ein zweites Mal. Lehnt der Speicher ihn ab, schaltet sich die Steuerung ab.
+
+**Steuerung** (`remote_control`)
+
+Der Speicher regelt weiter selbst auf Eigenverbrauch, das Plugin setzt ihm nur Grenzen:
+
+| Befehl | Wirkung |
+| --- | --- |
+| Grenzen | Größte Ladeleistung (44002) und größte Entladeleistung (44003), auf 50 W abgerundet |
+| Entladen sperren | Entladen 0 W, Laden bleibt möglich |
+| Netzladen | Nur mit `grid_charge_supported`, siehe unten. Sonst sperrt die Steuerung stattdessen das Entladen und meldet das. |
+| Volle Leistung, Freigabe | Eigene Grenzen des Speichers. Danach schreibt das Plugin sie nur noch, wenn der Speicher sie nicht zeigt, siehe Bestätigung. |
+
+- **Wenig schreiben:** Der Speicher merkt sich die Grenzen dauerhaft; wie oft er das verträgt, sagt
+  Marstek nicht. Das Plugin schreibt nur Änderungen ab 100 W, senkt eine Grenze sofort und hebt sie
+  höchstens alle 5 Minuten an. Nur wenn sich die Steuerung sofort auf das Entladen verlässt (Akku hilft beim
+  Autoladen), wartet das Anheben nicht; darf oder kann der Speicher nicht so viel abgeben, lehnt das Plugin den Befehl
+  ab (`not_acknowledged`). Nach 100 Schreibvorgängen einer Grenze in
+  24 Stunden (gezählt ab dem Laden der Integration) hebt es sie nicht mehr an und senkt sie nur noch
+  auf 0 W, bis wieder Platz ist. Die Freigabe geht immer. Der Schreibmonitor zeigt die Zahl.
+- **In Gruppen** mit anderen Speichern folgt jeder dem Zähler des ganzen Hauses. Ein Anteil, der den Bedarf deckt, ist
+  keine Grenze; das Plugin schreibt nur, wenn EOS wirklich begrenzt oder sperrt. Wechselt das Haus zwischen Überschuss
+  und Bedarf, schreibt es deshalb nichts. Entlädt ein Speicher 30 s lang, obwohl das Haus nichts braucht, sperrt es dort
+  das Entladen, damit er nicht den anderen lädt; ebenso umgekehrt beim Laden.
+- **Bei einem Ausfall bleibt die letzte Grenze im Speicher.** War das Entladen gesperrt, entlädt er
+  nicht, bis Home Assistant wieder läuft oder die Leistung in der App neu gewählt wird.
+- **Bestätigung:** Zeigt der Speicher eine Grenze nach 2 Minuten nicht an, schreibt das Plugin sie noch
+  bis zu dreimal und meldet dann `settings_unconfirmed`. Danach versucht es das bei eingeschalteter Steuerung
+  alle 6 Stunden, nach der Freigabe gar nicht mehr. Solange die Steuerung läuft, wiederholt nur ihr nächster Befehl eine
+  Grenze, nie das Abfragen der Messwerte. Venus D und A zeigen die Grenzen nicht an; dort sendet
+  es die Freigabe nach 2 Minuten ein zweites Mal. Lassen sich die Grenzen nach der Freigabe eine halbe Stunde lang
+  nicht lesen, meldet es das ebenfalls.
+- **Bekannte Grenzen nach einem Neustart:** Antwortet der Speicher in den ersten 2 Minuten dreimal hintereinander leer,
+  überschreibt die Freigabe eine inzwischen in der App geänderte Leistung mit der gemerkten. Zeigt er länger als 2
+  Minuten einen alten Wert an und lehnt zugleich die Freigabe ab, hält das Plugin sie für erledigt, und die Grenze
+  bleibt im Speicher. Dann in der App die Leistung neu wählen.
+- **Abgelehnt:** Lehnt der Speicher es ab, eine Grenze zu senken, schaltet sich die Steuerung ab. Lehnt er es ab, eine
+  anzuheben, bleibt die niedrigere, und das Plugin versucht es nach 10, 20 und höchstens 60 s erneut. Die andere Grenze
+  stellt es trotzdem ein.
+- **Wirkung:** Liegt die Akkuleistung 75 s lang mehr als 300 W über der Grenze (bei einer Grenze von 0 W mehr als
+  100 W), sendet das Plugin sie noch einmal, nach 150 s schaltet sich die Steuerung ab (`readback_mismatch`).
+  Solange die Leistung sinkt (um je 500 W), wartet das Plugin weiter.
+- **Leere Antworten:** Manche Geräte antworten zeitweise mit lauter Nullen. Das Plugin liest daraus erst nach 2 Minuten
+  0 W oder den Modus „manuell“, auch wenn nur der Modus so aussieht. Bis dahin schreibt es nichts, und die Steuerung
+  pausiert.
+- **Nur ein Regler:** Steht der Speicher nicht im Eigenverbrauch (`storage_mode`) oder steuert ihn
+  etwas anderes fern (`forcible_foreign`), schaltet sich die Steuerung ab. Geprüft wird jede Minute, unmittelbar vor jeder
+  neuen Grenze und jedem Netzladen, währenddessen bei jedem Befehl und vor seinem Ende: Hat etwas anderes die
+  Fernsteuerung übernommen, beendet das Plugin sie nicht. Wurde während eines Netzladens in der App der Handels- oder
+  KI-Modus gewählt, beendet es nur das eigene Laden, der Modus bleibt. Den Modus „manuell“ kann das Plugin nicht vom
+  eigenen Laden unterscheiden und stellt ihn auf Eigenverbrauch zurück.
+- **Anderer Speicher unter derselben Adresse:** Das Plugin merkt sich eine Prüfsumme der Bluetooth-Adresse und liest
+  sie vor jeder Änderung und jeder Freigabe neu. Antwortet ein anderer Speicher, bekommt er weder Grenzen noch
+  Freigabe, und die Steuerung schaltet sich ab (`device_identity`). Bleibt es länger als 2 Minuten bei dem anderen,
+  gilt der Speicher als ausgetauscht: Im Protokoll steht `device_exchanged`, und die Steuerung kann bei ihm von vorn
+  beginnen. Der ausgetauschte Speicher behält seine letzte Grenze, und ein Netzladen läuft dort womöglich weiter: Dann
+  in der App den Eigenverbrauch und die Leistung neu wählen. Nennt ein Gerät keine Bluetooth-Adresse, entfällt diese
+  Prüfung.
+- **Gemerkte Werte verloren:** Fehlen nach einem Neustart die gespeicherten Angaben, schreibt die Freigabe nichts. Der
+  nächste Befehl nimmt an, was im Speicher steht (`settings_assumed`), wenn es eine Leistungsklasse der App oder die
+  eingetragene Leistung ist. Sonst schaltet sich die Steuerung ab (`power_limits_invalid`). Ist die Fernsteuerung
+  eingeschaltet, ist unklar, wer lädt: Dann rührt das Plugin das Laden nicht an, und die Steuerung schaltet sich ab
+  (`forcible_foreign`). Abhilfe in beiden Fällen: in der App Eigenverbrauch und Leistung wählen.
+- **Venus D und A bei vollem Akku:** Ist das Entladen gesperrt, regelt der Speicher laut
+  Nutzerberichten seine eigenen PV-Eingänge ab.
+
+**Netzladen** (`grid_charge_supported`, ab Werk aus)
+
+- **Start:** Vor jedem Schritt prüft das Plugin, ob derselbe Speicher antwortet und ihn nichts anderes steuert. Es löscht
+  einen alten Befehl (42010) und schaltet die Fernsteuerung (42000) erst ein, wenn der Speicher keinen mehr anzeigt.
+  Dann setzt es die Ladeleistung (42020) und startet das Laden erst, wenn er genau diese Leistung anzeigt.
+- Eine niedrigere Ladeleistung setzt es sofort, eine höhere erst ab 100 W Unterschied.
+- **Ende:** Es stoppt das Laden, stellt den Betriebsmodus Eigenverbrauch ein (43000) und schaltet die Fernsteuerung
+  aus, auch wenn sich die Grenzen gerade nicht lesen lassen. Zeigt der Speicher das nach 2 Minuten nicht an, wiederholt es
+  alles bis zu dreimal und meldet dann `settings_unconfirmed`. Lädt der Speicher danach weiter, versucht es das alle
+  6 Stunden noch einmal. Den Stopp sendet es immer, auch wenn der Speicher gar kein Laden anzeigt.
+- **Abbruch:** Das Plugin bricht ab und hält den Ladestand, wenn der Speicher einen Schritt ablehnt, eine geänderte
+  Ladeleistung nach 2 Minuten nicht anzeigt, das Laden in den ersten 5 Minuten selbst beendet oder 180 s lang nicht lädt
+  (unter 95 % Ladestand; entlädt er dabei, auch bei vollem Akku). Nach 15 Minuten versucht es das erneut, nach drei
+  erfolglosen Versuchen nur noch alle 6 Stunden. Bei einer Vorgabe bis 300 W zählt ein Versuch nicht mit: Vielleicht
+  nimmt der Akku nur so wenig Leistung nicht an. Beendet der Speicher ein längeres Laden
+  selbst, startet es das Plugin gleich neu.
+- **Achtung bei einem Ausfall:** Ein Zeitlimit ist nicht beschrieben. Manche Speicher beenden das Laden
+  nach Sekunden selbst, andere laden weiter. Fällt Home Assistant dabei aus, lädt der Speicher
+  womöglich weiter, bis er voll ist. Nach einem Neustart beendet es der erste Befehl oder die Freigabe.
+
+**Bekannte Eigenheiten der Firmware** (Nutzerberichte)
+
+- V150 antwortet etwa jede halbe Stunde rund eine Minute lang nicht. Die Steuerung kann dann kurz
+  pausieren und macht danach von selbst weiter.
+- V148 stellte die Leistungsklasse auf 2500 W zurück. Nach jedem Update die Leistung in der App prüfen.
+
+Quellen: Protokoll des baugleichen Speichers Duravolt (Venus E Gen 1/2), dazu
+[evcc](https://github.com/evcc-io/evcc),
+[marstek_venus_modbus](https://github.com/ViperRNMC/marstek_venus_modbus) und
+[marstek-modbus-suite](https://github.com/sphings79/marstek-modbus-suite) (alle MIT) sowie
+Nutzerberichte. Für Venus E Gen 3, D und A gibt es keine öffentliche Registerliste von Marstek.
 
 ## Sungrow-Hybridwechselrichter über Modbus TCP
 
@@ -1934,6 +2103,20 @@ Die Regelung speichert nur Änderungen, sofort auf den Datenträger (`held_limit
 offene Rückgabe nach dem Start nach. Derzeit nutzen das `victron_modbus` und
 `sungrow_modbus`.
 
+**Grenzen, die dauerhaft im Gerät stehen.** Begrenzt ein Plugin den Speicher über Einstellungen ohne
+Zeitlimit, übernimmt `KeptSettings` (`energy/plugins/_transport/kept_settings.py`) das Merken, Bestätigen,
+Wiederholen und Zurückstellen, für jede Einstellung einzeln. Das Plugin leitet eine Klasse ab, nennt
+Register und mögliche Werte und liefert `read`, `write`, `refused` und `possible`; `device` erkennt auf
+Wunsch ein ausgetauschtes Gerät, `valid` Werte, die einzeln möglich sind, aber nicht zusammen passen. Der
+Treiber ruft `confirm` bei jeder Messung, auch einer gescheiterten, `command` für einen Befehl und `give_back`
+für die Freigabe auf. Vor jedem Schreiben werden Gerät und Einstellungen neu gelesen; die Funktion, die `command`
+die Grenzen nennt, läuft danach und rechnet mit der Messung, die dann gilt. Ein Befehl endet mit der ersten
+Anfrage, die scheitert; die Rückgabe macht mit den übrigen Einstellungen weiter. Ein Wert ohne Antwort wird
+höchstens dreimal hintereinander gesendet, dann entscheidet nach `SETTLE_S`, was das Gerät zeigt. Sind die
+gemerkten Werte nicht brauchbar, schreibt die Freigabe nichts und scheitert; der nächste Befehl nimmt die Werte
+im Gerät als die des Nutzers. Ausgenommen sind Werte in `BLOCKS`, die den Speicher sperren: Dann muss der Nutzer
+sie zuerst am Gerät ändern.
+
 Ein Plugin mit eigenem Transport kann den Probebetrieb trotzdem anbieten, wenn es `shadow_capable = True`
 setzt (Klassenattribut von `WallboxDriver`). Es übergibt dann **jeden** Schreibzugriff zuerst an
 `self.ha.hold(schlüssel, wert)` (der Schlüssel ist der eigene Name der Einstellung, etwa `goe.amp`) und
@@ -2100,6 +2283,9 @@ und Wechselrichterleistung abgeleitete Messung nicht als Standortsumme verwendet
 Speicher können `nameplate(self)` implementieren und ein `BatteryNameplate` liefern (Größe, größte
 Lade- und Entladeleistung, Hybrid, misst den Netzanschluss; `None`, wo das Gerät nichts sagt). Die
 Einrichtung fragt es einmal, nachdem die Adresse feststeht, nur lesend, und schlägt die Werte vor.
+Ein Passwortfeld mit `required=True` steht mit auf der Adressseite. Braucht das Plugin weitere Pflichtangaben,
+z. B. eine Zählrichtung, fragt die geführte Einrichtung erst beim Speichern und übernimmt dann nur noch,
+ob das Gerät den Netzanschluss misst.
 
 Speicher können `power_limits(self, states)` implementieren und aktuelle
 Hardwaregrenzen als Tupel `(max_charge_w, max_discharge_w)` melden. `None` verwendet
