@@ -1663,7 +1663,7 @@ frischen Messwert pausiert es kurz.
 Manche Wallboxen warten nach dem Anstecken nur kurz auf einen Ladestart (`ConnectionTimeOut`,
 oft 60 Sekunden) und lehnen danach jeden Start ab. Soll das Fahrzeug noch nicht laden, öffnet
 das Plugin den Ladevorgang deshalb schon beim Anstecken **mit 0 A**; später hebt es nur noch den
-Strom an. Das geschieht einmal je Anstecken und nur, wenn die Steuerung des E-Autos an ist. Lehnt
+Strom an. Das geschieht einmal je Anstecken (nach einem Verbindungsabbruch erneut) und nur, wenn die Steuerung des E-Autos an ist. Lehnt
 die Wallbox ab, startet das Plugin erst beim Laden. Wartet die Wallbox nicht mehr (`Finishing`
 ohne Ladevorgang seit dem Anstecken), obwohl geladen werden soll, erscheint nach drei Minuten der
 Hinweis `vehicle_idle` mit der Ursache `replug_needed`: Fahrzeug ab- und wieder anstecken.
@@ -1763,7 +1763,7 @@ Netzwerk und Protokollverarbeitung laufen in einem eigenen Hintergrundthread;
 Steuerbefehle bleiben im serialisierten Backend. Nach bestätigter Rückgabe beim
 Entladen/HA-Stopp wird der Listener geschlossen. Bei unbestätigter Rückgabe bleibt
 sie sichtbar und die Integration zum erneuten Pausieren verfügbar. Ist die Wallbox dabei nicht
-verbunden, wird trotzdem entladen: Ohne Erneuerung fällt ihr Ladeprofil nach 180 Sekunden auf 0 A.
+verbunden oder antwortet sie nicht, wird trotzdem entladen: Ohne Erneuerung fällt ihr Ladeprofil nach 180 Sekunden auf 0 A.
 Einstellungen lassen sich so auch speichern, während die Wallbox neu startet.
 Protokoll-Rohdaten, Passwörter und RFID-/Transaktionskennungen werden nicht geloggt.
 
@@ -2110,7 +2110,7 @@ Nutzt ein Plugin eine eingestellte Phasenumschaltung nicht, setzt es beim Lesen 
 `'unsupported'` oder `'unconfirmed'`, sonst auf `None`. Das erzeugt nur den Hinweis; ob die Regelung
 umschalten darf, bestimmt weiterhin `features.phase_switching`.
 
-Optional sind `prepare(self, state)` (die Regelung hält ein angestecktes Fahrzeug an; das Plugin darf
+Optional sind `prepare(self, state)` (ein angestecktes Fahrzeug lädt noch nicht; das Plugin darf
 den Ladevorgang schon öffnen, aber keinen Strom freigeben) und `stops_by_itself(self)` (die Wallbox ist
 nicht erreichbar und beendet das Laden ohne neue Befehle selbst; das Entladen der Integration wartet
 dann nicht auf die Stoppbestätigung).

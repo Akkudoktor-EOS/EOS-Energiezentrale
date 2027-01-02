@@ -139,6 +139,8 @@ class Session(ChargePoint):
                 server.other_connectors = True
             else:
                 server.status = 'Faulted' if error_code != 'NoError' else status
+                if status == 'Preparing' and server.had_session is None:
+                    server.had_session = False
                 if status == 'Available' and error_code == 'NoError':
                     # Unplugged: any remembered transaction is over, the next vehicle may switch again.
                     server.forget_transaction()
@@ -173,6 +175,8 @@ class Session(ChargePoint):
         with server.changed:
             server.seen()
             if server.transaction == transaction_id:
+                if server.prepared:
+                    server.had_session = False  # Ended before any current flowed.
                 server.forget_transaction()
             server.finished_transactions.append(transaction_id)
             server.changed.notify_all()
@@ -265,7 +269,9 @@ class Server:
         self.start_at = None
         # A session opened ahead at 0 A; no current was released in it yet.
         self.prepared = False
-        self.prepare_tried = self.had_session = False  # since the vehicle was plugged in
+        self.prepare_tried = False  # since the vehicle was plugged in
+        self.had_session = None  # likewise; unknown for a vehicle found at the start
+        self.unanswered = False  # the last command got no answer, and nothing arrived since
         tags = {tag.strip().casefold() for tag in settings.get('allowed_tags', '').split(',') if tag.strip()}
         self.allowed_tags = tags | {settings['id_tag'].casefold()} if tags else None
         self.transaction_tag = None  # the tag that started the running transaction, if known
@@ -292,6 +298,7 @@ class Server:
     # --- state helpers; callers hold self.changed ---
     def seen(self):
         self.last_seen, self.seen_at = monotonic(), utc_now()
+        self.unanswered = False
 
     def forget_transaction(self):
         self.transaction = self.start_at = self.transaction_tag = None
@@ -444,8 +451,11 @@ class Server:
             return self.watts, self.watts_time
         if self.transaction is None and self.status in ('Available', 'Preparing', 'Finishing'):
             return 0., self.seen_at
-        if self.prepared and self.limit == 0 and self.status in ('Preparing', 'SuspendedEV', 'SuspendedEVSE'):
-            return 0., self.seen_at  # Some chargers send no readings before any current flows.
+        if (self.limit == 0 and self.status in ('SuspendedEV', 'SuspendedEVSE')
+                and (self.prepared or self.watts_at is None)):
+            # Paused by the own 0 A, and the charger reports that nothing flows. Some send no
+            # readings then: not in a session opened ahead, nor after a reconnect or restart.
+            return 0., self.seen_at
         return None, None
 
     def meter_values(self, blocks, transaction):
@@ -581,7 +591,7 @@ class Server:
                 self.session = None
                 self.status = 'unavailable'
                 self.watts = self.watts_at = self.offered = self.limit = None
-                self.prepared = False
+                self.prepared = self.prepare_tried = False
                 self.changed.notify_all()
             await websocket.close()
         return websocket
@@ -624,6 +634,7 @@ class Server:
             if profiles and listed(profiles, 'Core'):
                 self.remote_trigger = listed(profiles, 'RemoteTrigger')
                 self.smart_charging = listed(profiles, 'SmartCharging')
+            self.other_connectors |= (number(options.get('NumberOfConnectors')) or 1) > 1
             supported = str(options.get(PHASE_SWITCH_KEY) or '').strip().lower()
             if supported in ('true', 'false'):
                 # Chargers without this optional setting rely on the choice of the user.
@@ -755,6 +766,8 @@ class Server:
             pending.cancel()
             if sent:
                 report_write(self._report_command, message)
+                with self.changed:
+                    self.unanswered = True
             raise OCPPError('OCPP command timed out', reason='ocpp_command_timeout') from None
         except ProtocolError:
             pending.cancel()

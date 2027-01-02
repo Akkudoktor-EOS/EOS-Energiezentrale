@@ -150,6 +150,8 @@ class OCPPWallbox(WallboxDriver):
         server = self.server
         with server.changed:
             requested = phases or server.kept_phases()
+            # No current so far, but without a reading of it (see ``Server.power``).
+            assumed = server.status in ('SuspendedEV', 'SuspendedEVSE') and not server.fresh() and server.power()[0] == 0
         try:
             server.request(server.profile(amps, requested))
         except HardwareAPIError as error:
@@ -167,9 +169,9 @@ class OCPPWallbox(WallboxDriver):
                 server.sent = requested
             if amps == 0:
                 server.pending_since = None  # Only charging time counts.
-            elif server.prepared:
+            else:
                 server.prepared = False
-                if not server.fresh():
+                if assumed:
                     # Nothing flowed until now; the readings of the charge follow.
                     server.watts, server.watts_at, server.watts_time = 0., monotonic(), server.seen_at
         self.profile_at = monotonic()
@@ -278,21 +280,25 @@ class OCPPWallbox(WallboxDriver):
             return
         with server.changed:
             if (server.status != 'Preparing' or server.transaction is not None or server.start_at is not None
-                    or server.limit != 0 or server.prepare_tried or not server.healthy_for_charging()):
+                    or server.prepare_tried or not server.healthy_for_charging()):
                 return
-            server.prepare_tried = server.prepared = True
-            server.start_at = monotonic()
+            server.prepare_tried = True
+            paused = server.limit == 0
         try:
+            if not paused:
+                self._limit(0)
+            with server.changed:
+                server.prepared, server.start_at = True, monotonic()
             server.request(call.RemoteStartTransaction(connector_id=server.connector, id_tag=self.settings['id_tag']))
         except HardwareAPIError as error:
             # No failure of control: the charge itself starts the session again and reports it.
             _LOGGER.info('OCPP charge point did not open the session ahead: %s', error.reason)
             with server.changed:
-                server.start_at, server.prepared = None, False
+                server.start_at = None
 
     def stops_by_itself(self):
-        # A charger without a connection gets no renewal: its profile falls back to 0 A.
-        return self.server is None or not self.server.online()
+        # A charger that is out of reach gets no renewal: its profile falls back to 0 A.
+        return self.server is None or not self.server.online() or self.server.unanswered
 
     def _without_late_start(self):
         """No late start may inherit a positive default profile."""
@@ -364,7 +370,7 @@ class OCPPWallbox(WallboxDriver):
         status, transaction = getattr(self, 'ocpp_status', None), getattr(self, 'ocpp_transaction', None)
         if status == 'Preparing' and transaction is None:
             return 'access_control'
-        if status == 'Finishing' and transaction is None and not getattr(self, 'ocpp_session', True):
+        if status == 'Finishing' and transaction is None and getattr(self, 'ocpp_session', None) is False:
             return 'replug_needed'
         return {'SuspendedEV':'vehicle_waiting', 'SuspendedEVSE':'charger_logic',
                 'Finishing':'vehicle_complete', 'Faulted':'charger_error'}.get(status)

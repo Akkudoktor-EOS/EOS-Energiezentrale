@@ -346,7 +346,7 @@ def test_no_early_start_after_a_session_ended_until_the_vehicle_is_plugged_in_ag
             assert [command[0] for command in cp.control()].count('start')==1
             await cp.status('Finishing')
             await asyncio.to_thread(read,box)
-            assert box.idle_reason()=='vehicle_complete'
+            assert box.idle_reason()=='replug_needed'
             await cp.status('Available')
             await cp.status('Preparing')
             await waiting(box,cp)
@@ -366,6 +366,56 @@ def test_a_running_session_is_taken_over_at_its_measured_current():
             with box.server.changed:
                 box.server.watts_at-=121
             assert (await asyncio.to_thread(read,box)).amps is None  # Old readings are no basis.
+    asyncio.run(scenario())
+
+
+def test_a_waiting_session_without_readings_charges_after_a_reconnect(monkeypatch):
+    async def scenario():
+        async with station() as (box,cp,_,_):
+            await waiting(box,cp)
+            await asyncio.gather(*cp.tasks)
+            with box.server.changed:  # As after a reconnect or a restart: nothing is known.
+                box.server.watts=box.server.watts_at=box.server.limit=None
+                box.server.prepared=False
+            await cp.status('SuspendedEVSE')
+            state=await asyncio.to_thread(read,box)
+            assert state.watts is None
+            await asyncio.to_thread(box.pause,state)
+            state=await asyncio.to_thread(read,box)
+            assert state.watts==0
+            await asyncio.to_thread(box.charge,10,state)
+            assert cp.limits()[-1][0]['limit']==10
+            # While current may flow, a missing reading stays unknown.
+            with box.server.changed:
+                box.server.watts_at-=121
+            assert (await asyncio.to_thread(read,box)).watts is None
+    asyncio.run(scenario())
+
+
+def test_the_early_start_first_secures_zero_current():
+    async def scenario():
+        async with station() as (box,cp,_,_):
+            await asyncio.to_thread(box.prepare,await asyncio.to_thread(read,box))
+            assert [command[0] for command in cp.control()]==['profile','start']
+            assert cp.limits()[0][0]['limit']==0
+            await asyncio.gather(*cp.tasks)
+            # The charger gives up the waiting session: only plugging in again helps.
+            await cp.call(call.StopTransaction(transaction_id=cp.transaction,meter_stop=0,
+                timestamp=datetime.now(timezone.utc).isoformat()))
+            await cp.status('Finishing')
+            await asyncio.to_thread(read,box)
+            assert box.idle_reason()=='replug_needed'
+    asyncio.run(scenario())
+
+
+def test_a_finished_vehicle_found_at_the_start_is_not_told_to_plug_in_again():
+    async def scenario():
+        async with station() as (box,cp,_,_):
+            with box.server.changed:
+                box.server.had_session=None
+            await cp.status('Finishing')
+            await asyncio.to_thread(read,box)
+            assert box.idle_reason()=='vehicle_complete'
     asyncio.run(scenario())
 
 
@@ -406,6 +456,12 @@ def test_only_an_unreachable_charger_stops_by_itself():
             with box.server.changed:
                 box.server.last_seen-=181
             assert box.stops_by_itself()
+            with box.server.changed:
+                box.server.seen()
+                box.server.unanswered=True  # A lost connection is noticed late.
+            assert box.stops_by_itself()
+            await cp.status('Preparing')
+            assert not box.stops_by_itself()
     asyncio.run(scenario())
 
 

@@ -1834,8 +1834,6 @@ class Controller:
         over = grid is not None and grid > self.config.options['grid_limit_w']
         if over or self.config.wallbox.stop_due(box):
             self.config.wallbox.pause(box)
-        if not over and box.plugged:
-            self.config.wallbox.prepare(box)
 
     def stop_idle_wallbox(self, box, grid):
         """Stop a wallbox that must not charge, tolerating an unreachable one.
@@ -1886,6 +1884,9 @@ class Controller:
             self.errors.pop('wallbox', None)
             if not self.stop_unconfirmed:
                 self.errors.pop('wallbox_stop', None)
+                if box.plugged and not box.enabled and not self.commanded_car_w:
+                    # In every waiting cycle: some chargers allow a start only right after plugging in.
+                    self.config.wallbox.prepare(box)
 
     def begin_cycle(self, now):
         self.storage_power.begin_cycle(now)

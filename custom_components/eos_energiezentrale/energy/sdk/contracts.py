@@ -381,8 +381,9 @@ class WallboxDriver(ABC):
         return True
 
     def prepare(self, state: WallboxReading) -> None:  # noqa: B027 - optional for plugins
-        """Regulation keeps the vehicle paused: a plugin may open its charging session already, without
-        releasing any current. Called in every such cycle, never when control gives the wallbox back."""
+        """The plugged-in vehicle does not charge yet: a plugin may open its charging session already,
+        without releasing any current. Called in every such cycle of the regulation, never when
+        control gives the wallbox back."""
 
     def stops_by_itself(self) -> bool:
         """Whether the wallbox is out of reach and ends the charge on its own without new commands.
