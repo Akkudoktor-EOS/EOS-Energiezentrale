@@ -261,6 +261,52 @@ class EnergySliceServiceTest(HomeAssistantCase):
         self.assertEqual((await async_get_config_entry_diagnostics(self.hass, self.entry))['energy_slices'], summary)
 
 
+class ChangedSourceTest(HomeAssistantCase):
+    """A total whose sources changed is another meter, and holds nothing the former source measured."""
+
+    def site(self, pv):
+        coordinator, app = self.controller()
+        app.config.options.update(pv_entity=pv, grid_entity='sensor.grid', devices='[]', battery_type='none',
+                                  wallbox_type='generic', wallbox_parameters=json.dumps({'power': 'sensor.box'}))
+        return coordinator, app
+
+    @staticmethod
+    def readings(second, solar):
+        """PV and grid report with every poll; the wallbox rests at 0 W and reports only on change."""
+        stamp = (T0 + timedelta(seconds=second)).isoformat()
+        watts = {'solar': solar, 'grid': 600, 'battery_charge': 0, 'battery_discharge': 0}
+        return {'time': stamp, 'counters': {}, 'expected': [*watts, 'car'],
+                'readings': {**{key: [value, stamp] for key, value in watts.items()}, 'car': [0, T0.isoformat()],
+                             'heat': None, 'house_total': None}}
+
+    async def test_a_new_edition_begins_after_the_slices_of_the_former_source(self):
+        coordinator, app = self.site('sensor.wrong_pv')
+        for second in range(0, 600, 5):
+            # The sensor entered by mistake shows 6 kW.
+            app.energy_inputs = self.readings(second, 6000)
+            await self.poll(coordinator)
+        self.assertEqual(coordinator.energy_slices.edition('solar'), 1)
+        await coordinator.async_stop()
+        # The user corrects the PV sensor and the entry reloads at once; the right sensor shows 0 W (it is night).
+        for first, last in ((605, 900), (905, 1200)):
+            coordinator, app = self.site('sensor.right_pv')
+            seen = {'solar': [], 'grid_import': []}
+            for second in range(first, last, 5):
+                app.energy_inputs = self.readings(second, 0)
+                data = await self.poll(coordinator)
+                for name, values in seen.items():
+                    values.extend([data['energy_totals'][name]] if name in data['energy_totals'] else [])
+            self.assertEqual(coordinator.energy_slices.edition('solar'), 2)
+            # Nothing of the 6 kW: neither in the slices that were open at the change nor joined across it.
+            self.assertEqual(max(seen['solar']), 0)
+            # The grid meter stayed what it was and goes on.
+            self.assertEqual(coordinator.energy_slices.edition('grid_import'), 1)
+            self.assertEqual(seen['grid_import'], sorted(seen['grid_import']))
+            self.assertGreater(seen['grid_import'][0], 0.05)
+            # A second start in between changes nothing: where the new meter begins is saved.
+            await coordinator.async_stop()
+
+
 class EnergyCounterOptionsTest(HomeAssistantCase):
     def flow(self):
         flow = OptionsFlow()

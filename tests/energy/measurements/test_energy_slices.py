@@ -335,7 +335,29 @@ def test_a_car_without_a_reading_is_never_counted_as_house_consumption():
     assert result.measured == {'solar', 'grid_import', 'grid_export'} and result.kwh['load'] == 0
 
 
-@pytest.mark.parametrize('state, until', [({'load': -1}, None), ({'load': 1}, {'load': 'now'}), ({}, {'car': 5}), ([], None), ({}, [1])])
-def test_damaged_totals_are_rejected(state, until):
+def test_a_total_that_starts_again_with_other_sources_counts_only_the_slices_from_then_on():
+    site = Site(**dict.fromkeys(WATTS, 5))
+    site.run(0, 1200, constant(**WATTS))
+    result, seen = EnergyTotals(), []
+    for row in site.settled:
+        if row['start'] == START + 300:
+            # The sources of the load changed in the minute before 10 minutes; slices up to there are still open.
+            result.restart(['load', 'car'], START + 600)
+            result = EnergyTotals(result.state(), result.until, result.since)
+        result.add(row)
+        seen.append(((row['start'] - START) // 60, result.values()))
+    load = {minute: values.get('load') for minute, values in seen}
+    assert load[4] == pytest.approx(4 * 2 / 60, abs=.002)
+    assert [load[minute] for minute in range(5, 10)] == [None] * 5 and load[10] == 0
+    assert load[12] == pytest.approx(2 * 2 / 60, abs=.002)
+    # Grid import is the same meter all the time.
+    assert [values['grid_import'] for _, values in seen] == sorted(values['grid_import'] for _, values in seen)
+    assert seen[-1][1]['grid_import'] == pytest.approx(seen[-1][0] * 3 / 60, abs=.002)
+
+
+@pytest.mark.parametrize('state, until, since', [
+    ({'load': -1}, None, None), ({'load': 1}, {'load': 'now'}, None), ({}, {'car': 5}, None), ([], None, None), ({}, [1], None),
+    ({}, None, {'load': 'now'}), ({}, None, {'car': 5}), ({}, None, [1])])
+def test_damaged_totals_are_rejected(state, until, since):
     with pytest.raises(ValueError):
-        EnergyTotals(state, until)
+        EnergyTotals(state, until, since)

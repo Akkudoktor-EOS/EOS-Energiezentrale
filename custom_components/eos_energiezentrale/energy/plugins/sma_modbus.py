@@ -273,14 +273,16 @@ class SmaConnection:
     def counters(self,now,battery,grid):
         """Lifetime energy (kWh), after the power of the same device was read; ``grid``: the energy meter answered."""
         found=self.device_energy.read(now,self._storage_energy if battery else self._generated_energy)
-        return {**found,**self.grid_energy.read(now,self._grid_energy)} if self.grid and grid else found
+        # A cycle waits for one block without an answer at most.
+        if not self.grid or not grid or self.device_energy.missed(now): return found
+        return {**found,**self.grid_energy.read(now,self._grid_energy)}
 
     def _counted(self,address,*offsets,wide=False):
         """Energies in Wh of one block, asked past ``registers``: a missing counter is no failure of the device.
         0 and NaN are no counter reading."""
         if address in self.absent: return [None]*len(offsets)
         size=4 if wide else 2
-        try: data=self.client.read(address,offsets[-1]+size)
+        try: data=self.client.read(address,offsets[-1]+size,retry=False)
         except ModbusError as error:
             if error.exception_code!=ILLEGAL_ADDRESS: raise
             self.absent.add(address)

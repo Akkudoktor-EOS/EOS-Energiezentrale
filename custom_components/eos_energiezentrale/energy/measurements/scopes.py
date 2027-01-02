@@ -13,7 +13,7 @@ import re
 # What measures: a number or a switch is what a device is controlled with.
 SENSOR = re.compile(r'sensor\.[a-z0-9_]+')
 # Fingerprints made in another way say nothing about a change: they are taken over as they come.
-SCHEME = '2:'
+SCHEME = '3:'
 # Parameters of a device that say nothing about which energy it measures, also where a sensor is named: states,
 # what a device is set to, and what it reports back about that.
 IGNORED = re.compile(r'soc|mode|state|status|temp|volt|price|energy|counter|backup|phase|current|limit|target|setpoint'
@@ -59,7 +59,8 @@ def _measured(parameters, defaults):
 
 def _devices(options, defaults):
     rows = [row for row in _decoded(options.get('devices'), []) if isinstance(row, dict)]
-    if not rows and options.get('battery_type', 'none') != 'none':
+    # Only without a device list: an empty list is a site without storage, whatever the default plugin says.
+    if options.get('devices') in (None, 'null') and options.get('battery_type', 'none') != 'none':
         rows = [{'id': 'primary', 'kind': 'battery', 'plugin': options['battery_type'], 'grid_source': True,
                  'parameters': options.get('battery_parameters')}]
     found = [(row.get('kind') == 'battery', bool(row.get('grid_source')),
@@ -71,8 +72,10 @@ def _cars(options, defaults):
     rows = [row for row in _decoded(options.get('vehicles'), []) if isinstance(row, dict)]
     if not rows and options.get('wallbox_type', 'none') != 'none':
         rows = [{'id': '', **{key: options.get(key) for key in ('wallbox_type', 'wallbox_parameters')}}]
-    found = [[str(row.get('wallbox_type')), _measured(row.get('wallbox_parameters'), defaults(row.get('wallbox_type')))]
-             for row in rows if row.get('wallbox_type', 'none') != 'none']
+    # A row of an old list without its type is read as the wallbox that was the only one then (``fleet.vehicle_options``).
+    rows = [{**row, 'wallbox_type': row.get('wallbox_type', 'nrgkick')} for row in rows]
+    found = [[str(row['wallbox_type']), _measured(row.get('wallbox_parameters'), defaults(row['wallbox_type']))]
+             for row in rows if row['wallbox_type'] != 'none']
     return sorted(found, key=lambda row: json.dumps(row, sort_keys=True))
 
 

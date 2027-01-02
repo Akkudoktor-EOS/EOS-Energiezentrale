@@ -12,7 +12,7 @@ from custom_components.eos_energiezentrale.energy.measurements.plugin_counters i
 from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_tcp import ModbusError
 from custom_components.eos_energiezentrale.energy.sdk import BatteryReading, Measurement, PluginContractError
 from custom_components.eos_energiezentrale.energy.sdk.energy_counters import (
-    COUNTER_INTERVAL_S, COUNTER_RETRY_S, CounterPoll, checked_counters,
+    COUNTER_INTERVAL_S, COUNTER_RETRY_MAX_S, COUNTER_RETRY_S, CounterPoll, checked_counters,
 )
 
 from helpers.common import NOW
@@ -77,14 +77,42 @@ def test_counters_are_asked_once_a_minute_and_later_again_after_a_failure(caplog
     failed = COUNTER_INTERVAL_S
     assert poll.read(later(failed), collect) == {}
     assert poll.read(later(failed + COUNTER_RETRY_S - 1), collect) == {} and len(calls) == 2
+    assert poll.missed(later(failed)) and not poll.missed(later(failed + 5))
     assert poll.read(later(failed + COUNTER_RETRY_S), collect) == {}
-    again = later(failed + 2 * COUNTER_RETRY_S)
-    assert poll.read(again, collect) == {'car': Measurement(14., again)}
+    # After the second failure in a row the next attempt waits twice as long.
+    assert poll.read(later(failed + 3 * COUNTER_RETRY_S - 1), collect) == {} and len(calls) == 3
+    again = later(failed + 3 * COUNTER_RETRY_S)
+    assert poll.read(again, collect) == {'car': Measurement(14., again)} and not poll.missed(again)
     messages = [record.getMessage() for record in caplog.records if 'Energy counters' in record.getMessage()]
     assert messages == ['Energy counters not readable: plugin=box exception=TimeoutError',
                         'Energy counters readable again: plugin=box']
     # A clock set back does not stop the counters.
     assert poll.read(NOW, collect)['car'].sample == NOW
+
+
+def test_counters_that_never_answer_are_asked_once_an_hour_in_the_end_and_as_before_after_an_answer():
+    calls, poll, silent = [], CounterPoll('box'), [True]
+
+    def collect():
+        calls.append(second)
+        if silent[0]:
+            raise TimeoutError('silent')
+        return {'car': 1.}
+    for second in range(0, 6 * 3600, 5):
+        poll.read(later(second), collect)
+    waits = [after - before for before, after in zip(calls, calls[1:])]
+    assert waits[:3] == [COUNTER_RETRY_S, 2 * COUNTER_RETRY_S, COUNTER_RETRY_MAX_S] and set(waits[2:]) == {COUNTER_RETRY_MAX_S}
+    silent[0], start = False, calls[-1] + COUNTER_RETRY_MAX_S
+    del calls[:]
+    for second in range(start, start + 2 * COUNTER_INTERVAL_S + 5, 5):
+        poll.read(later(second), collect)
+    silent[0] = True
+    second = start + 3 * COUNTER_INTERVAL_S
+    assert poll.read(later(second), collect) == {}
+    second += COUNTER_RETRY_S
+    assert poll.read(later(second - 5), collect) == {} and calls[-1] != second - 5
+    poll.read(later(second), collect)
+    assert calls[-1] == second
 
 
 # NRGkick ------------------------------------------------------------------------------------
@@ -166,7 +194,7 @@ def test_huawei_a_register_the_model_does_not_know_costs_only_its_own_counter():
     with huawei() as (driver, server, _):
         huawei_energy(server)
         original = driver.client.read
-        def read(address, count):
+        def read(address, count, **options):
             if address == 32108:
                 raise ModbusError('rejected', exception_code=2, reason='rejected')
             return original(address, count)
@@ -268,13 +296,37 @@ def test_a_counter_request_without_answer_costs_no_measurement(name):
     with context as parts:
         driver, server = parts[0], parts[1]
         original = driver.connection.client.read
-        def read(address, count):
+        def read(address, count, **options):
             if address in (32108, 37119, 516, 31397, 30581):
                 raise TimeoutError('busy')
-            return original(address, count)
+            return original(address, count, **options)
         driver.connection.client.read = read
         reading = driver.read({}, NOW)
         assert reading.counters == {} and reading.soc is not None and reading.measurements['grid'].value is not None
+        assert driver.telemetry_status == [] and driver.read_diagnostics['failure'] is None
+
+
+@pytest.mark.parametrize('name', ['huawei', 'sma', 'deye'])
+def test_counter_registers_that_stay_silent_cost_a_cycle_one_timeout_and_the_next_one_at_most_one_more(name):
+    """The device answers for its power but not at all for a counter register. The transport waits its timeout,
+    and would send a read once more; two blocks of counters would double that again."""
+    context = {'huawei': huawei, 'deye': deye, 'sma': lambda: sma(dict(HYBRID))}[name]()
+    with context as parts:
+        driver = parts[0]
+        client = driver.connection.client
+        original, waited = client._exchange, []
+
+        def exchange(function, payload):
+            if struct.unpack('>HH', payload[:4])[0] in (32108, 37780, 37119, 516, 31397, 30581):
+                client.close()
+                waited.append(1)
+                raise TimeoutError('Modbus response deadline exceeded')
+            return original(function, payload)
+        client._exchange = exchange
+        for cycle, most in enumerate((1, 2, 2, 2)):
+            reading = driver.read({}, later(5 * cycle))
+            assert reading.soc is not None and reading.counters == {} and len(waited) <= most
+        assert len(waited) == (1 if name == 'deye' else 2)
         assert driver.telemetry_status == [] and driver.read_diagnostics['failure'] is None
 
 
@@ -329,7 +381,7 @@ def test_a_failing_counter_read_costs_neither_grid_nor_storage_values():
         driver.backup = None
         integer_meter(server)
         original = driver.grid_client.read
-        def read(address, count):
+        def read(address, count, **options):
             if address == 40107:
                 raise TimeoutError('busy meter')
             return original(address, count)

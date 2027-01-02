@@ -641,7 +641,8 @@ Messwerte des Hauses** an (`load_energy_entity`): Dann sendet sie dessen Stand.
 
 - Fehlt eine Leistung, sendet die Energiezentrale für diese Energie nichts. Antwortet die Wallbox nicht,
   fehlt auch der Verbrauch, weil das Auto darin stecken könnte; eine mobile Wallbox, die nicht angeschlossen ist, und eine ausgeschaltete Steckdose zählen als 0 W.
-- Eine Lücke bis 10 Minuten wird überbrückt. Nach einer längeren beginnt der Stand bei null: EOS lässt diese
+- Eine kurze Lücke wird überbrückt: nach einem Neustart bis 10 Minuten, beim Ausfall einer einzelnen Quelle
+  im laufenden Betrieb rund 3 Minuten. Nach einer längeren beginnt der Stand bei null: EOS lässt diese
   Stunde aus, statt zu wenig Verbrauch zu lernen.
 - Die Werte folgen der Messung um etwa eine bis drei Minuten, mit Zählern bis zehn Minuten.
 - Misst die Solaranlage ihre Leistung auf der Gleichstromseite, stecken die Verluste des Wechselrichters

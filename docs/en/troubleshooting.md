@@ -175,8 +175,9 @@ add nothing.
 
 - Between two changes of a counter at least 5 minutes apart, the energy of the time slices is brought to the
   counter. The power value provides the distribution over time, the counter the total.
-- If the counter kept counting during a gap (up to 6 hours, for example across a restart), this energy is spread
-  evenly over the gap.
+- If the counter kept counting during a gap, this energy is spread evenly over the gap: up to 6 hours across a
+  restart, about 5 minutes if a source fails during operation. The time slices do not wait longer for a counter
+  that does not answer; the energy of a longer gap is then missing in the time slices.
 - A closed time slice waits up to 10 minutes for a counter that is changing; it does not wait for one that
   stands still.
 - If a counter does not fit the power value (less than half or more than double), it corrects nothing; the

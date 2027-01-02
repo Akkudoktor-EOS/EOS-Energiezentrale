@@ -335,7 +335,7 @@ class VictronModbus(BatteryDriver):
     def _grid_energy(self):
         """Import and export (0.01 kWh) of the service com.victronenergy.grid. The connection is not kept:
         it is used once a minute, and the GX serves few clients at a time."""
-        try: words=self.meter.read(2634,4)
+        try: words=self.meter.read(2634,4,retry=False)
         finally: self.meter.close()
         values=[words[index]<<16 | words[index+1] for index in (0,2)]
         return {key:value/100 if 0<value<0xFFFFFFFF else None for key,value in zip(self.counter_keys,values)}

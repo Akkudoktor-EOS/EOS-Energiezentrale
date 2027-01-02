@@ -157,13 +157,17 @@ class ModbusTCP:
         """Read input registers (FC04), where some makers keep their measurements."""
         return self.read(address, count, function=4)
 
-    def read(self, address, count, *, function=3):
+    def read(self, address, count, *, function=3, retry=True):
+        """``retry`` False for a value the cycle can do without: a device that stays silent then costs one
+        timeout instead of two."""
         if not 1 <= count <= 125 or not 0 <= address <= 65536 - count:
             raise ValueError("Invalid Modbus read range")
         payload = struct.pack(">HH", address, count)
         try:
             response = self._request(function, payload)
         except TimeoutError:
+            if not retry:
+                raise
             # A busy server (e.g. a Victron GX shared with other clients) sometimes misses
             # one deadline. A read has no effect, so it is sent once more on a new
             # connection; the timed-out one is already closed, so a late answer to it can

@@ -9,6 +9,7 @@ every ``SAVE_INTERVAL_S`` and when the integration stops, so a restart continues
 from datetime import datetime, timezone
 import json
 import logging
+from math import ceil
 from time import monotonic
 
 from ..energy.adapters.storage import save_json
@@ -41,15 +42,35 @@ def plugin_defaults(plugin):
             if plugin in registry for field in registry[plugin].configuration}
 
 
+def measures_grid(plugin, parameters):
+    """Whether a storage is the grid meter too, from its parameters: plugins have a switch or a sensor for it."""
+    fields = plugin_defaults(plugin)
+    for key in ('grid_meter_enabled', 'grid'):
+        if key in fields:
+            return bool(parameters.get(key, fields[key]))
+    return 'grid' in getattr(BATTERY_DRIVERS.get(plugin), 'measurement_keys', ())
+
+
 def site_scopes(options):
     """The fingerprints of the totals (``scopes``). A single storage from before the device list is told as the
-    device it becomes when its form is saved, so that saving it is no other meter."""
+    device it becomes when its form is saved, so that saving it is no other meter. One that measures the grid goes
+    on doing so only as the grid meter of the house, which is how it is told here."""
     if options.get('devices') in (None, 'null') and options.get('battery_type', 'none') != 'none':
         try:
-            options = {**options, 'devices': device_rows(options)}
-        except (KeyError, ValueError, TypeError):
+            rows = device_rows(options)
+            rows[0] = {**rows[0], 'grid_source': measures_grid(rows[0]['plugin'], rows[0]['parameters'])}
+            options = {**options, 'devices': rows}
+        except (KeyError, ValueError, TypeError, IndexError, AttributeError):
             pass
     return scopes(options, plugin_defaults)
+
+
+def changed_keys(changed):
+    """The power readings (keys of ``POWER``) that may come from another source when these totals changed. The
+    load is made of all of them; PV and grid have a total of their own that tells."""
+    changed = set(changed)
+    return ({'solar'} & changed | ({'grid'} if changed & {'grid_import', 'grid_export'} else set())
+            | ({'battery_charge', 'battery_discharge', 'car', 'heat', 'house_total'} if changed & {'load', 'house'} else set()))
 
 
 def site_options(app):
@@ -86,7 +107,11 @@ class EnergySliceService:
         self.restore()
         changed = self.editions.follow(site_scopes(site_options(self.coordinator.app)), self.registered)
         if changed:
-            self.energy.restart(changed)
+            # The slices up to the last poll hold what the former sources measured: the new meter begins after them.
+            polled = self.recorder.polled
+            self.energy.restart(changed, 0. if polled is None else ceil(polled / SLICE_S) * SLICE_S)
+            for key in changed_keys(changed):
+                self.recorder.forget_source(key)
             self.dirty = True
             _LOGGER.info('Energy totals start again as new sensors, their sources changed (energy_total_sources_changed): %s',
                          ', '.join(sorted(changed)))
@@ -103,7 +128,7 @@ class EnergySliceService:
         try:
             saved = json.loads(content.decode('utf-8'))
             recorder, hours, energy = EnergySlices(saved['slices']), HourTotals(saved['hours']), EnergyTotals(
-                saved.get('totals'), saved.get('totals_until'))
+                saved.get('totals'), saved.get('totals_until'), saved.get('totals_since'))
             editions = Editions(saved.get('editions'))
             self.recorder, self.hours, self.energy, self.editions = recorder, hours, energy, editions
             # Not in a state of the first version: the counters then start again.
@@ -122,6 +147,7 @@ class EnergySliceService:
             return
         save_json(self.path, {'slices': self.recorder.state(), 'hours': self.hours.state(), 'sources': self.sources,
                               'totals': self.energy.state(), 'totals_until': self.energy.until,
+                              'totals_since': self.energy.since,
                               'editions': self.editions.state()})
         self.saved_at, self.dirty = monotonic(), False
 

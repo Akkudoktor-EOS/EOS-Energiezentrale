@@ -586,8 +586,9 @@ you have a counter of your own without both, enter it under **Configure → Hous
 
 - If a power value is missing, nothing is sent for that energy. If the wallbox does not answer, the consumption is
   missing too, because the car could be in it; a mobile wallbox that is not connected and a socket that is switched off count as 0 W.
-- A gap of up to 10 minutes is bridged. After a longer one the reading starts at zero: EOS leaves out that hour
-  instead of learning too little consumption.
+- A short gap is bridged: up to 10 minutes after a restart, about 3 minutes if a single source fails during
+  operation. After a longer one the reading starts at zero: EOS leaves out that hour instead of learning too
+  little consumption.
 - The values follow the measurement by about one to three minutes, with counters by up to ten minutes.
 - If the solar system measures its power on the DC side, the losses of the inverter are part of the house
   consumption.

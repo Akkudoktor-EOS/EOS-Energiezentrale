@@ -313,8 +313,14 @@ class FleetController(Controller):
         """One cycle of every vehicle, then their exchange with EOS that control does not wait for."""
         for _,app,_ in self.controllers:
             app.begin_cycle(now)
+        whole=self.energy_inputs
         try:
             self.fleet_tick(now,clock)
+        except BaseException:
+            # The first vehicle's own cycle left the readings of its wallbox alone: the energy slices keep those
+            # of the last whole cycle, which they have already taken.
+            self.energy_inputs=whole
+            raise
         finally:
             # The snapshot only holds for this cycle: a release afterwards needs current states.
             for _,_,proxy in self.controllers:

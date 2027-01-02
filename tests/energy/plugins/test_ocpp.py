@@ -780,6 +780,41 @@ def test_a_register_that_starts_again_with_each_session_is_no_counter():
     asyncio.run(scenario())
 
 
+def test_a_block_that_arrives_late_is_no_register_that_starts_again(monkeypatch):
+    """After a pause of the meter values an older block is taken again (the clock of the charger may have been set
+    back); its lower register is an earlier reading of the same counter."""
+    monkeypatch.setattr(_ocpp_server, 'REBASE_S', 0)
+
+    async def scenario():
+        async with station() as (box, cp, _, _):
+            now = datetime.now(timezone.utc)
+            await cp.call(call.MeterValues(connector_id=1, meter_value=[energy_block({'value':'1234500'}, stamp=now)]))
+            late = energy_block({'value':'1234400'}, stamp=now - timedelta(minutes=5))
+            await cp.call(call.MeterValues(connector_id=1, meter_value=[late]))
+            assert (await asyncio.to_thread(read, box)).counters['car'].value == 1234.5
+            for value in ('1234600', '1240000'):
+                await cp.call(call.MeterValues(connector_id=1, meter_value=[energy_block({'value':value})]))
+            assert (await asyncio.to_thread(read, box)).counters['car'].value == 1240
+            # A lower register at a later time of the charger still is one that starts again.
+            await cp.call(call.MeterValues(connector_id=1, meter_value=[energy_block({'value':'500'})]))
+            assert (await asyncio.to_thread(read, box)).counters == {}
+    asyncio.run(scenario())
+
+
+def test_a_charger_that_keeps_its_selection_is_written_to_once_and_not_with_every_connection():
+    """It answers 'Accepted' but goes on reporting the selection this plugin wrote before it read energy."""
+    async def scenario():
+        configuration = {'MeterValuesSampledData':'Power.Active.Import,Current.Offered', 'MeterValueSampleInterval':'10'}
+        async with station(configuration=configuration) as (box, cp, _, _):
+            for _ in range(3):
+                before = len([command for command in cp.commands if command[0] == 'get_configuration'])
+                await cp.call(call.BootNotification(charge_point_vendor='Simulator', charge_point_model='Test'))
+                await until(lambda: len([command for command in cp.commands if command[0] == 'get_configuration']) > before)
+                await until(lambda: box.server.setup_task.done())
+            assert len([command for command in cp.commands if command[0] == 'change_configuration']) == 1
+    asyncio.run(scenario())
+
+
 @pytest.mark.parametrize('current, written', [
     ('Power.Active.Import,Current.Offered', True), ('Power.Active.Import', False), ('Power.Active.Import,Voltage', False)])
 def test_only_the_selection_of_this_plugin_is_completed_with_the_energy(current, written):

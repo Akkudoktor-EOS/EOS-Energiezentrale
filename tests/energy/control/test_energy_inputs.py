@@ -2,6 +2,7 @@
 from dataclasses import replace
 from datetime import timedelta
 import json
+from unittest.mock import patch
 
 from custom_components.eos_energiezentrale.energy.sdk import BatteryReading, Measurement
 
@@ -81,3 +82,26 @@ class FleetEnergyInputsTest(FleetCase):
         ha.rows['sensor.second_total'] = state('unavailable', 'kWh')
         app.tick(NOW, 0)
         self.assertEqual(app.energy_inputs['counters'], {'car': None})
+
+    def test_a_cycle_that_fails_at_the_second_vehicle_hands_on_nothing_of_the_first_alone(self):
+        """The first vehicle's own cycle knows its wallbox only: with its 2 kW for both, the 7 kW of the second
+        one would be house consumption. The slices keep the cycle before, whose time they have already taken."""
+        app, ha, _, _ = self.setup_fleet()
+        first, second = (row['wallbox_parameters']['power'] for row in definitions())
+        ha.rows[first].update(state='2000')
+        ha.rows[second].update(state='7000')
+        app.tick(NOW, 0)
+        whole = app.energy_inputs
+        self.assertEqual(whole['readings']['car'][0], 9000.0)
+        later = NOW + timedelta(seconds=5)
+        for row in ha.rows.values():
+            row['last_reported'] = row['last_updated'] = later.isoformat()
+        with patch.object(app.controllers[1][1], 'control_tick', side_effect=TimeoutError('wallbox write')):
+            with self.assertRaises(TimeoutError):
+                app.tick(later, 5)
+        self.assertIs(app.energy_inputs, whole)
+        # The next whole cycle hands on both again.
+        app.tick(later + timedelta(seconds=5), 10)
+        self.assertEqual((app.energy_inputs['readings']['car'][0], app.energy_inputs['time']),
+                         (9000.0, (later + timedelta(seconds=5)).isoformat()))
+

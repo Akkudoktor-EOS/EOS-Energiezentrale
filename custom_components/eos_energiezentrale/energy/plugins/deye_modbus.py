@@ -154,7 +154,7 @@ class DeyeConnection:
         return {key:value for key,value in found.items() if battery or not key.startswith('battery_')}
 
     def _energy(self):
-        data=self.client.read(516,20)
+        data=self.client.read(516,20,retry=False)
         def total(address):
             """Low word first, 0.1 kWh; 0 and "unset" are no counter reading."""
             value=data[address-516] | data[address-515]<<16

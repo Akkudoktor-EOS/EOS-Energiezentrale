@@ -10,7 +10,7 @@ from custom_components.eos_energiezentrale.energy.sdk.energy_counters import Cou
 from custom_components.eos_energiezentrale.flow.validation import validate_options
 from helpers.common import NOW
 from helpers.controller import state
-from helpers.forms import suggested
+from helpers.forms import browser_start, browser_view, suggested
 from test_device_subentries import EOS_CONFIG, EOS_WITHOUT_VEHICLES, SubentryCase, fields, wallbox_input
 
 
@@ -32,6 +32,13 @@ def inverter(name, **counters):
 def box(name):
     return {'power': f'sensor.{name}_w', 'plugged': f'binary_sensor.{name}_plugged', 'enable': f'input_boolean.{name}_enable',
             'current': f'input_number.{name}_current', 'phases': f'sensor.{name}_phases', 'phase_switching': False}
+
+
+def sent(form, change):
+    """The page as the browser holds it, after ``change``, and as the flow manager hands it on (through the schema)."""
+    data = browser_start(browser_view(form))
+    change(data)
+    return form['data_schema'](data)
 
 
 def test_the_counters_of_several_storages_and_inverters_are_added_up():
@@ -86,6 +93,32 @@ class DeviceCounterPages(SubentryCase):
         await flow.async_step_measurements({**page, 'inverter_values': {'grid_source': False}})
         self.assertNotIn('counters', json.loads(self.options()['devices'])[0])
         validate_options(self.options())
+
+    async def test_a_section_that_is_not_sent_at_all_keeps_its_values_and_counters(self):
+        """The schema completes a section that is missing: as the form shows it, not empty."""
+        row = storage('keller', battery_charge='sensor.keller_in', solar='sensor.keller_pv', grid_import='sensor.meter_in')
+        row['parameters']['solar'] = 'sensor.keller_pv_w'
+        subentry = self.add('storage', row)
+        flow = self.flow('storage', subentry)
+        await flow.async_step_reconfigure()
+        form = await flow.async_step_measurements()
+        result = await flow.async_step_measurements(sent(form, lambda data: data.pop('inverter_values')))
+        self.assertEqual(result['type'], 'abort', result.get('errors'))
+        saved = json.loads(self.options()['devices'])[0]
+        self.assertEqual((saved['counters'], saved['parameters']['solar']), (row['counters'], 'sensor.keller_pv_w'))
+
+    async def test_a_counter_entered_twice_for_a_new_storage_is_refused_on_the_page_it_is_entered_on(self):
+        """Further pages follow while a storage is added; they do not show the counters."""
+        self.add('inverter', inverter('west', solar='sensor.west'))
+        with patch('socket.create_connection'):
+            flow, form = await self.through_basics('storage', 'generic')
+            page = {'soc': 'sensor.soc', 'battery_power': 'sensor.power'}
+            result = await flow.async_step_measurements(sent(form, lambda data: data.update(page, counter_battery_charge='sensor.west')))
+            self.assertEqual((result.get('step_id'), result.get('errors')), ('measurements', {'base': 'counter_twice'}))
+            marker = next(key for key in result['data_schema'].schema if str(key) == 'counter_battery_charge')
+            self.assertEqual(suggested(marker), 'sensor.west')
+            result = await flow.async_step_measurements(sent(result, lambda data: data.update(counter_battery_charge='sensor.keller_in')))
+            self.assertNotEqual(result.get('step_id'), 'measurements', result.get('errors'))
 
     async def test_each_inverter_has_its_own_counter_and_a_counter_is_entered_only_once(self):
         self.add('inverter', inverter('west', solar='sensor.west'))

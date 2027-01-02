@@ -258,8 +258,9 @@ class HuaweiConnection:
         """Lifetime energy (kWh), after the power of the same device was read. Asked past ``registers``:
         a counter that is missing is no failure of the device."""
         found=self.device_energy.read(now,lambda:self._device_energy(battery))
-        # Without a reachable meter its counters cost no further waiting time.
-        return {**found,**self.grid_energy.read(now,self._grid_energy)} if self.grid and self.metered else found
+        # Without a reachable meter its counters cost no further waiting time, and a cycle waits for one block at most.
+        if not self.grid or not self.metered or self.device_energy.missed(now): return found
+        return {**found,**self.grid_energy.read(now,self._grid_energy)}
 
     def _device_energy(self,battery):
         # DC input of the PV strings; the yield of the inverter (32106) also contains what the battery gave.
@@ -271,7 +272,7 @@ class HuaweiConnection:
 
     def _counted(self,address,count):
         """Registers of a counter; zeros where this model does not know them, so that the others stay."""
-        try: return self.client.read(address,count)
+        try: return self.client.read(address,count,retry=False)
         except ModbusError as error:
             if error.exception_code!=2: raise
             return [0]*count

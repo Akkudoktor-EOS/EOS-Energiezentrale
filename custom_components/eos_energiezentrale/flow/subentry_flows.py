@@ -60,7 +60,7 @@ from .plugin_forms import (
     plugin_field_errors, plugin_fields, plugin_input, typed_secrets,
 )
 from .translations import _translations, flow_language
-from .validation import validate_options
+from .validation import counter_entities, validate_options
 
 _LOGGER = logging.getLogger(__name__)
 # Plugins whose devices can be searched for in the network, when Home Assistant does not know them.
@@ -356,6 +356,15 @@ class DeviceFlow(Detected, ConfigSubentryFlow):
             return plugin_configuration_error(getattr(error, 'plugin_identifier', plugin), error)
         configuration_success(self, stage)
         return {}
+
+    def counter_twice(self, data, extra=()):
+        """The form error when an energy counter of ``data`` is entered somewhere else too. Asked on the page the
+        counters are entered on: the pages that follow do not show them."""
+        try:
+            chosen = [entity for entity in counter_entities(self.candidate(data, extra)) if entity]
+            return {'base': 'counter_twice'} if len(set(chosen)) != len(chosen) else {}
+        except (ValueError, TypeError, KeyError):
+            return {}  # Said when the device is saved.
 
     def save(self, data, title, extra=()):
         """Create the subentry or update the one being reconfigured; the entry then reloads."""
@@ -905,7 +914,7 @@ class StorageFlow(DeviceFlow):
                 data['counters'] = counters
             if self.sequence and control_styles(factory):
                 errors = page_errors(factory, data['parameters'], (*shown, *inverter), self.hidden) \
-                    or self.duplicate(data) or await self.unanswered(data)
+                    or self.counter_twice(data, self.extra) or self.duplicate(data) or await self.unanswered(data)
                 if not errors:
                     self.data = data
                     return await self.async_step_control()

@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from custom_components.eos_energiezentrale.energy.measurements.scopes import GRID_METER, Editions, scopes
+from custom_components.eos_energiezentrale.energy.measurements.scopes import GRID_METER, SCHEME, Editions, scopes
 
 ALL = {'solar', 'grid_import', 'grid_export', 'load', 'house', GRID_METER}
 
@@ -127,8 +127,10 @@ def test_the_first_power_of_the_heat_pump_makes_the_first_house_total():
     assert editions.follow(scopes({**HOME, 'heat_entity': 'sensor.other_heat'}), {}) == ['house']
 
 
-def test_fingerprints_made_in_a_former_way_are_taken_over_without_a_new_meter():
-    former = {name: ['0123456789abcdef', 2] for name in scopes(HOME)}
+@pytest.mark.parametrize('fingerprint', ['0123456789abcdef', '2:0123456789abcdef'])
+def test_fingerprints_made_in_a_former_way_are_taken_over_without_a_new_meter(fingerprint):
+    assert not fingerprint.startswith(SCHEME)
+    former = {name: [fingerprint, 2] for name in scopes(HOME)}
     editions = Editions(former)
     assert editions.follow(scopes(HOME), {}) == []
     assert set(editions.numbers().values()) == {2}
@@ -147,11 +149,11 @@ def test_a_single_device_and_wallbox_of_the_plain_options_count_too():
 def test_an_edition_rises_with_each_change_and_never_falls_behind_the_known_sensors():
     editions = Editions()
     # The first run and a lost state change nothing, but take over the number Home Assistant knows.
-    assert editions.follow({'solar': '2:a', 'load': '2:x'}, {'solar': 3}) == []
+    assert editions.follow({'solar': SCHEME + 'a', 'load': SCHEME + 'x'}, {'solar': 3}) == []
     assert editions.numbers() == {'solar': 3, 'load': 1}
     editions = Editions(json.loads(json.dumps(editions.state())))
-    assert editions.follow({'solar': '2:b', 'load': '2:x'}, {'solar': 3}) == ['solar']
-    assert editions.follow({'solar': '2:b', 'load': '2:x'}, {'solar': 4}) == []
+    assert editions.follow({'solar': SCHEME + 'b', 'load': SCHEME + 'x'}, {'solar': 3}) == ['solar']
+    assert editions.follow({'solar': SCHEME + 'b', 'load': SCHEME + 'x'}, {'solar': 4}) == []
     assert editions.numbers() == {'solar': 4, 'load': 1}
 
 

@@ -200,8 +200,10 @@ Leistungswert nicht und bringen deshalb nichts.
 - Zwischen zwei Änderungen eines Zählers, die mindestens 5 Minuten auseinanderliegen, wird
   die Energie der Zeitscheiben auf den Zähler gebracht. Der Leistungswert liefert die
   Verteilung über die Zeit, der Zähler die Summe.
-- Hat der Zähler während einer Lücke weitergezählt (bis 6 Stunden, etwa über einen
-  Neustart), wird diese Energie gleichmäßig auf die Lücke verteilt.
+- Hat der Zähler während einer Lücke weitergezählt, wird diese Energie gleichmäßig auf die
+  Lücke verteilt: über einen Neustart bis 6 Stunden, beim Ausfall einer Quelle im laufenden
+  Betrieb rund 5 Minuten. Länger warten die Zeitscheiben nicht auf einen Zähler, der nicht
+  antwortet; die Energie einer längeren Lücke fehlt dann in den Zeitscheiben.
 - Eine abgeschlossene Zeitscheibe wartet bis zu 10 Minuten auf einen Zähler, der sich gerade
   ändert; auf einen stehenden Zähler wartet sie nicht.
 - Passt ein Zähler nicht zum Leistungswert (weniger als die Hälfte oder mehr als das

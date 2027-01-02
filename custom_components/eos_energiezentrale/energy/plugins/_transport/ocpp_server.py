@@ -231,8 +231,10 @@ class Server:
         self.watts = self.watts_at = self.watts_time = self.offered = self.limit = self.transaction = None
         self.last_seen = self.seen_at = None
         # Meter reading (kWh) and its receipt; a register that ran backwards counts per session, not for life.
-        self.energy_kwh = self.energy_time = None
+        self.energy_kwh = self.energy_time = self.energy_stamp = None
         self.energy_restarts = False
+        # The selection written before energy was read was completed once; a charger that keeps it is left alone.
+        self.selection_completed = False
         # Newest charger time so far and the receipt of it.
         self.charger_stamp = self.stamp_at = None
         self.failed_at = None
@@ -278,14 +280,18 @@ class Server:
             return 0., self.seen_at
         return None, None
 
-    def count(self, kwh):
+    def count(self, kwh, stamp):
+        """``stamp``: the charger time of the block the reading came in."""
         if kwh is None or self.energy_restarts:
             return
         if self.energy_kwh is not None and kwh < self.energy_kwh:
+            if self.energy_stamp is not None and stamp < self.energy_stamp:
+                # A block that arrives late holds an earlier reading: the register did not run backwards.
+                return
             self.energy_restarts, self.energy_kwh = True, None
             _LOGGER.info('OCPP energy register of the charge point starts again; it is not used as a counter')
             return
-        self.energy_kwh, self.energy_time = kwh, utc_now()
+        self.energy_kwh, self.energy_time, self.energy_stamp = kwh, utc_now(), stamp
 
     def energy(self):
         """The charged energy as an optional counter; without a transaction it cannot have changed."""
@@ -309,7 +315,7 @@ class Server:
             self.charger_stamp, self.stamp_at = stamp, monotonic()
             values = [value for value in block.get('sampled_value', [])
                       if value.get('context') not in BOUNDARY_CONTEXTS]
-            self.count(energy_kwh(values, self.phases))
+            self.count(energy_kwh(values, self.phases), stamp)
             watts = power_watts(values, self.phases)
             if watts is not None:
                 self.watts, self.watts_at, self.watts_time = watts, monotonic(), utc_now()
@@ -479,10 +485,13 @@ class Server:
         current = options.get('MeterValuesSampledData')
         # The selection this plugin wrote before it read energy is completed; any other one stays.
         own = current is not None and current.replace(' ', '') == MEASURANDS[1]
-        if own or current is None or not listed(current, 'Power.Active.Import'):
+        # A charger that accepts the completed selection but goes on reporting the former one is not written to
+        # with every connection: its power is read either way.
+        if own and not self.selection_completed or current is None or not listed(current, 'Power.Active.Import'):
             for value in MEASURANDS[:1] if own else MEASURANDS:
                 if await self._change('MeterValuesSampledData', value):
                     changed.append('MeterValuesSampledData')
+                    self.selection_completed = self.selection_completed or own
                     break
         interval = number(options.get('MeterValueSampleInterval'))
         if interval is None or not 0 < interval <= TRIGGER_S:

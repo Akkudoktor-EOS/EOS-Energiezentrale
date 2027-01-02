@@ -2,10 +2,13 @@
 import json
 from types import SimpleNamespace
 
+import pytest
+
 from custom_components.eos_energiezentrale.bridge.configuration import options_from
 from custom_components.eos_energiezentrale.bridge.energy_slices import plugin_defaults, site_scopes
 from custom_components.eos_energiezentrale.const import DEFAULTS
-from custom_components.eos_energiezentrale.energy.control.devices import device_rows
+from custom_components.eos_energiezentrale.energy.control.devices import battery_driver, device_rows
+from custom_components.eos_energiezentrale.energy.control.fleet import vehicle_options
 from custom_components.eos_energiezentrale.energy.eos.meters import meter_keys
 from custom_components.eos_energiezentrale.energy.measurements.scopes import Editions, scopes
 
@@ -81,3 +84,53 @@ def test_the_first_power_sensor_of_the_heat_pump_makes_the_first_house_total():
     changed = editions.follow(scopes({**HOME, 'heat_entity': 'sensor.heat_pump_power'}, plugin_defaults), {})
     keys = meter_keys(lambda name: editions.numbers()[name], heat_measured=True)
     assert (changed, editions.numbers()['house'], keys['house']) == ([], 1, 'energiezentrale-house-emr')
+
+
+@pytest.mark.parametrize('plugin, parameters', [
+    ('huawei_modbus', {'host': '192.0.2.10'}), ('deye_modbus', {'host': '192.0.2.10'}),
+    ('generic', {'soc': 'sensor.soc', 'battery_power': 'sensor.battery', 'grid': 'sensor.meter', 'solar': 'sensor.pv'})])
+def test_a_legacy_storage_that_is_the_grid_meter_stays_the_same_meter_as_the_grid_meter_of_the_house(plugin, parameters):
+    """Nothing else measures the grid. After its form was saved, the storage goes on doing so only with "grid
+    meter of the house" ticked; without it the grid is no longer measured, which is another meter."""
+    house = {'pv_entity': '', 'grid_entity': '', 'heat_entity': '', 'wallbox_type': 'none'}
+    legacy = {'battery_type': plugin, 'battery_parameters': json.dumps(parameters)}
+    before = options_from(house, {'a': subentry('storage', {'id': 'primary', 'name': '', 'legacy': legacy})})
+    assert 'grid' in battery_driver(before, None).measurement_keys
+    row = {**device_rows({**DEFAULTS, **legacy, 'devices': 'null'})[0], 'id': 'primary', 'name': 'Speicher'}
+    ticked = options_from(house, {'a': subentry('storage', {**row, 'grid_source': True})})
+    assert 'grid' in battery_driver(ticked, None).measurement_keys
+    assert changed(before, ticked) == []
+    assert {'grid_import', 'grid_export', 'load'} <= set(changed(before, options_from(house, {'a': subentry('storage', row)})))
+
+
+def test_a_legacy_storage_that_does_not_measure_the_grid_is_told_as_no_grid_meter():
+    house = {'pv_entity': '', 'grid_entity': '', 'heat_entity': '', 'wallbox_type': 'none'}
+    legacy = {'battery_type': 'generic', 'battery_parameters': json.dumps({'soc': 'sensor.soc', 'battery_power': 'sensor.battery'})}
+    before = options_from(house, {'a': subentry('storage', {'id': 'primary', 'name': '', 'legacy': legacy})})
+    assert 'grid' not in battery_driver(before, None).measurement_keys
+    row = {**device_rows({**DEFAULTS, **legacy, 'devices': 'null'})[0], 'id': 'primary', 'name': 'Speicher'}
+    assert changed(before, options_from(house, {'a': subentry('storage', row)})) == []
+
+
+def test_the_first_inverter_of_a_site_without_storage_leaves_the_load_the_same_meter():
+    """PV and grid come from sensors of the house. Without a device the options still name the default storage
+    plugin, which no one reads: an empty device list is a site without storage."""
+    house = {'pv_entity': 'sensor.pv', 'grid_entity': 'sensor.grid', 'heat_entity': '', 'wallbox_type': 'none'}
+    before = options_from(house, {})
+    assert (before['devices'], before['battery_type']) == ('[]', 'fronius')
+    inverter = {'id': 'roof', 'name': 'Roof', 'kind': 'inverter', 'plugin': 'generic', 'grid_source': False,
+                'parameters': {'solar': 'sensor.roof', 'inverter_ac': 'sensor.roof_ac'}}
+    assert changed(before, options_from(house, {'a': subentry('inverter', inverter)})) == []
+
+
+def test_a_wallbox_of_an_old_vehicle_list_without_its_type_is_a_source_of_the_load():
+    """``fleet.vehicle_options`` reads a vehicle row without 'wallbox_type' as an NRGkick."""
+    def site(power):
+        rows = [{'id': 'first', 'name': 'A', 'resource': 'ev1', 'wallbox_parameters': {'power': power}},
+                {'id': 'second', 'name': 'B', 'resource': 'ev2', 'wallbox_type': 'generic',
+                 'wallbox_parameters': {'power': 'sensor.b', 'status': 'sensor.b_status'}}]
+        return options_from({'pv_entity': 'sensor.pv', 'grid_entity': 'sensor.grid', 'battery_type': 'none'},
+                            {'a': subentry('vehicle', rows[0]), 'b': subentry('vehicle', rows[1])})
+    assert [values['wallbox_type'] for _, values in vehicle_options(site('sensor.a'))] == ['nrgkick', 'generic']
+    assert changed(site('sensor.a'), site('sensor.other')) == ['load']
+

@@ -39,7 +39,9 @@ class FoldedSchema(vol.Schema):
 
     The key of a section carries no default. With one, Home Assistant's form starts the section as that
     (empty) default instead of the defaults of its fields and then refuses to send the page: "not all required
-    fields are filled in". A caller that omits a section gets the defaults of its fields here instead.
+    fields are filled in". A caller that omits a section gets it here as the form shows it instead: the values
+    the fields suggest, which are what is stored, and the defaults of the others. So a section that is not sent
+    changes nothing.
     """
 
     def __call__(self, data):
@@ -47,8 +49,10 @@ class FoldedSchema(vol.Schema):
             for key, control in self.schema.items():
                 if not isinstance(key, vol.Optional) or not isinstance(control, section) or key.schema in data:
                     continue
+                shown = {field.schema: field.description['suggested_value'] for field in control.schema.schema
+                         if isinstance(getattr(field, 'description', None), dict) and 'suggested_value' in field.description}
                 try:
-                    data = {**data, key.schema: control.schema({})}
+                    data = {**data, key.schema: control.schema(shown)}
                 except vol.Invalid:
                     continue
         return super().__call__(data)

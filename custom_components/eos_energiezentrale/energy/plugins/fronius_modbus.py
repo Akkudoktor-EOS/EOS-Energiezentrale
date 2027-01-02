@@ -332,7 +332,7 @@ class FroniusModbus(BatteryDriver):
         if identity < 210:
             if length < 53:
                 return {}
-            words = self.grid_client.read(address + 38, 17)
+            words = self.grid_client.read(address + 38, 17, retry=False)
             scale = signed(words[16])
             if not measurement_scale(scale):
                 return {}
@@ -340,7 +340,7 @@ class FroniusModbus(BatteryDriver):
         else:
             if length < 68:
                 return {}
-            words = self.grid_client.read(address + 60, 10)
+            words = self.grid_client.read(address + 60, 10, retry=False)
             exported, imported = (struct.unpack(">f", struct.pack(">HH", *words[index:index + 2]))[0] for index in (0, 8))
         if self.grid_invert:
             exported, imported = imported, exported

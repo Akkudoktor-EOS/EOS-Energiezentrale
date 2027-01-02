@@ -12,7 +12,9 @@ balance is made on the energies of one closed slice:
   as estimated; a longer one stays uncovered. Missing readings never become zero energy.
 - An optional energy counter (kWh) is the sum that the power can only approximate: between two
   changes of the counter at least ``SPAN_MIN_S`` apart, the energy of the slices is scaled to the
-  counter, and energy the counter saw during a gap is spread over the gap.
+  counter, and energy the counter saw during a gap is spread over the gap. That needs slices which are not
+  handed on yet: across a restart all of them are, while polls go on they wait ``SETTLE_WAIT_S`` after the last
+  change of the counter at most.
 
 The state is plain data (``state``), so open slices survive a restart. Times are epoch seconds.
 """
@@ -397,6 +399,15 @@ class EnergySlices:
         self._anchor(now)
         return self._settle(now)
 
+    def forget_source(self, key):
+        """Something else measures ``key`` from now on: the last value of the former source holds up to the last
+        poll that found it, nothing is joined across to the new one, and its counters start again."""
+        self._release(key)
+        if key in self.traces:
+            self.traces[key]['last'] = None
+        for name in POWER[key]:
+            self.counters.pop(name, None)
+
     def forget_counter(self, name):
         """The counter now comes from elsewhere: its earlier value says nothing about the new one."""
         self.counters.pop(name, None)
@@ -458,17 +469,19 @@ class EnergyTotals:
     ``values`` leaves out a total whose last slice had no measurement: standing still would say that no energy
     flowed. After slices without a measurement it starts again at zero: EOS leaves out the hour in which a meter
     falls, while a meter that goes on would pass the missing energy off as little consumption. ``until`` is the end
-    of the last slice each total has counted."""
+    of the last slice each total has counted, ``since`` the start of the first one a total counts after its sources
+    changed: earlier slices still hold what the former sources measured."""
     NAMES = ('solar', 'grid_import', 'grid_export', 'load', 'house')
 
-    def __init__(self, state=None, until=None):
-        state, until = {} if state is None else state, {} if until is None else until
-        for values in (state, until):
+    def __init__(self, state=None, until=None, since=None):
+        state, until, since = ({} if values is None else values for values in (state, until, since))
+        for values in (state, until, since):
             if not isinstance(values, dict) or values.keys() - set(self.NAMES) or not all(
                     _finite(value) and value >= 0 for value in values.values()):
                 raise ValueError('Invalid energy totals')
         self.kwh = {name: float(state.get(name, 0.)) for name in self.NAMES}
         self.until = dict(until)
+        self.since = dict(since)
         self.measured = frozenset()
 
     def add(self, row):
@@ -480,17 +493,20 @@ class EnergyTotals:
             found['load'] = (result['house_wh'] or 0.) + (result['heat_wh'] or 0.)
             if 'heat' in row['expected'] and result['heat_wh'] is not None:
                 found['house'] = result['house_wh']
+        found = {name: energy for name, energy in found.items() if row['start'] >= self.since.get(name, 0.)}
         for name, energy in found.items():
             # The first slice after a gap is where the total begins: its own energy is not in it yet.
             self.kwh[name] = self.kwh[name] + energy / 1000 if self.until.get(name) == row['start'] else 0.
             self.until[name] = row['start'] + SLICE_S
         self.measured = frozenset(found)
 
-    def restart(self, names):
-        """Begin again at zero: the sources of these totals changed, so they are other meters now."""
+    def restart(self, names, since=0.):
+        """Begin again at zero: the sources of these totals changed, so they are other meters now. They count the
+        slices that start at ``since`` or later."""
         for name in self.kwh.keys() & set(names):
             self.kwh[name] = 0.
             self.until.pop(name, None)
+            self.since[name] = float(since)
 
     def values(self):
         return {name: round(self.kwh[name], 3) for name in self.NAMES if name in self.measured}
