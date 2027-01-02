@@ -523,6 +523,10 @@ For **SMA** (hybrid, battery and PV inverters) there is a local connection over 
 discharging and, with separate permission, charge from the grid (checked briefly on a Sunny Tripower Smart Energy).
 [Requirements, measurements and control](../PLUGINS.md#sma-über-modbus-tcp).
 
+For the **sonnenBatterie** with the JSON API v2 there is a local connection. Measurements need no API token. With it, the plugin can optionally block
+discharging, hold the battery and, with separate permission, charge from the grid (so far only checked with a device emulator).
+[Requirements, measurements and control](../PLUGINS.md#sonnenbatterie-über-die-lokale-json-api-v2) (German).
+
 For **Sungrow** hybrid inverters (SH, MG) there is a local connection over Modbus TCP. It can optionally limit charging and discharging and, with
 separate permission, charge from the grid (briefly checked on an SH10RT-20).
 [Requirements, measurements and control](../PLUGINS.md#sungrow-hybridwechselrichter-über-modbus-tcp) (German).

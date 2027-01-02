@@ -6,6 +6,7 @@ import pytest
 
 from custom_components.eos_energiezentrale.energy.sdk import diagnostics as plugin_diagnostics
 from custom_components.eos_energiezentrale.energy.plugins._transport.modbus_tcp import ModbusError
+from custom_components.eos_energiezentrale.energy.plugins.sonnen_http_v2 import SonnenError
 from custom_components.eos_energiezentrale.energy.control.controller import COMMAND_RETRY_S
 from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryCommand
 from custom_components.eos_energiezentrale.energy.sdk.failures import brief_device_failure
@@ -86,6 +87,8 @@ def test_brief_device_failures():
      'notice.runtime_power_limits_invalid'),
     (ModbusError('ess', exception_code=10, reason='ess_service_missing'), 'ess_service_missing',
      'notice.runtime_ess_service_missing'),
+    *((SonnenError('state', cause), cause, f'notice.runtime_{cause}') for cause in (
+        'access_denied', 'read_only_device', 'automatic_mode_off', 'backup_reserve_full')),
     (ValueError('other'), None, 'notice.runtime'),
 ])
 def test_a_failed_command_names_its_cause_in_diagnostics_and_notice(error, reason, message):

@@ -251,7 +251,11 @@ wiederholt; `runtime` nennt die Ursache unter `details.reason` mit eigenem Hinwe
 (Deye: Register 1100 liefert `0xFFFF`), `forcible_foreign` (fremde
 erzwungene Ladung/Entladung), `telemetry_missing` (kein gültiger Akkuzustand),
 `device_identity` (anderes Gerät am Anschluss), `protocol_unsupported` (Deye: Protokoll
-älter als V104), `power_limits_invalid`, `limit_unit_missing`
+älter als V104), `access_denied` (sonnen: API-Schlüssel falsch
+oder Schreibzugriff aus), `read_only_device` (sonnen: Gerät im virtuellen Kraftwerk oder mit
+eigenen PV-Eingängen), `automatic_mode_off` (sonnen: Betriebsart „Manuell“ oder eine andere ohne
+eigene Regelung), `backup_reserve_full` (sonnen: Notstromreserve auf 100 %, ohne dass ein eigener
+Wert gemerkt ist), `power_limits_invalid`, `limit_unit_missing`
 (Speicher über Home Assistant: einer Lade- oder Entladegrenze fehlt die Einheit W oder kW)
 oder `limit_range_unsuitable` (ebenso: ungeeigneter Wertebereich, z. B. `min` über 100 W).
 `device_identity` und `protocol_unsupported` verhindern schon das Lesen: Sie stehen auch in
@@ -277,7 +281,8 @@ Freigabe bestätigt ist oder die wieder aufgenommene Steuerung das Gerät erneut
 Genauso pausiert die Steuerung, wenn ein Victron GX keine ESS-Regelung (`hub4`) anbietet,
 z. B. mit Multi RS oder kurz nach einem Neustart des GX. `control_resume` erscheint dann
 sofort, mit `details.reason` `ess_service_missing` und eigenem Hinweistext; nach 30 Minuten
-nennt `runtime` denselben Grund. Ebenso mit `limit_not_returnable`, wenn ein
+nennt `runtime` denselben Grund. Ebenso mit `storage_fault`, wenn der Speicher
+eine Störung meldet, und mit `limit_not_returnable`, wenn ein
 Sungrow-Wechselrichter zurzeit weder seine eigene Lade- oder Entladegrenze annimmt noch die
 Leistung, die der Akku gerade zulässt, oder wenn der Akku keine nennt.
 
@@ -366,6 +371,10 @@ Fahrzeuge. Bei Victron-Modbusfehlern werden Leseabschnitt, Unit, Registeradresse
 Anzahl und Ausnahme-Code übernommen, soweit vorhanden. Wiederholungen werden pro
 Plugin-Instanz dedupliziert; ein wieder erfolgreicher Abruf erzeugt einen INFO-Eintrag.
 Dies gilt auch für die bisherige Fronius-Speichergruppe.
+
+Kann die Einrichtung einen Speicher nicht nach Größe, Leistung und Netzzähler fragen, steht der
+Grund unter `configuration/device_nameplate` im Log. Die Seite fragt den Benutzer dann selbst
+nach Größe und Leistung; als Netzquelle wird das Gerät nicht übernommen.
 
 Alle drei Victron-Plugins (`victron_modbus`, `victron_ha`, `victron_gx`) erfassen
 zusätzlich Fehler beim Ermitteln der Leistungsgrenzen, bei ESS-Steuerbefehlen und
@@ -553,6 +562,25 @@ meldet „nicht verfügbar“), `scale_invalid` (Skalierungsfaktor außerhalb �
 oder `out_of_range` (unplausibler skalierter Wert), dazu Stufe `mppt`, Unit-ID und
 Registeradresse.
 
+Beim Plugin `sonnen_http_v2` heißt `sign_conflict`, dass die Richtung der Akkuleistung nicht zu dem
+passt, was das Gerät über Laden und Entladen meldet. Vier Warnungen erscheinen je einmal bis zum
+Neuladen der Integration:
+
+- `sonnen_http_v2 rests_above_limit`: Der Akku ruht, weil er sonst eine Teilgrenze überschreiten würde.
+- `sonnen_http_v2 reserve_refills`: Das Gerät füllt die volle Notstromreserve aus dem Netz auf; das Plugin
+  sperrt das Entladen dann nur noch über Sollwerte.
+- `sonnen_http_v2 pv_charges_on`: PV lädt den Akku weiter, obwohl das Plugin ihn ruhen lässt oder mit weniger
+  laden will. Die Steuerung läuft weiter.
+- `sonnen_http_v2 charges_in_manual_mode`: Das Gerät steht auf „Manuell“ und lädt den Akku aus dem Netz. Das
+  geht weiter, bis es jemand am Gerät beendet.
+
+Begrenzt ein Plugin den Speicher über Einstellungen, die im Gerät stehen bleiben, gibt es zwei Warnungen mit
+seinem Namen davor: `settings_assumed`, wenn die gemerkten eigenen Einstellungen nicht mehr lesbar sind und
+die im Gerät jetzt als die eigenen gelten, obwohl eine Begrenzung von früher darin stehen kann; und
+`device_exchanged`, wenn unter der Adresse ein anderes Gerät antwortet und im alten noch Begrenzungen
+stehen können. Ändert etwas anderes eine Einstellung, mit der das Plugin gerade begrenzt, wird die Steuerung
+mit `forcible_foreign` abgeschaltet.
+
 Das OCPP-Plugin protokolliert nach jeder Verbindung oder jedem Neustart der Wallbox
 das Ergebnis der automatischen Einrichtung als INFO `OCPP charge point setup`
 (Profilebene, Einheit, Remote Trigger und geänderte Konfigurationsschlüssel) und warnt,
@@ -667,7 +695,8 @@ every cycle. It ends once a release is confirmed or resumed control commands the
 Control pauses in the same way if a Victron GX offers no ESS control (`hub4`), e.g. with a
 Multi RS or shortly after a restart of the GX. `control_resume` then appears at once, with
 `details.reason` `ess_service_missing` and its own notice text; after 30 minutes `runtime`
-names the same cause. The same happens with `limit_not_returnable` if a Sungrow inverter
+names the same cause. The same happens with `storage_fault` if the storage reports
+a fault, and with `limit_not_returnable` if a Sungrow inverter
 accepts neither its own charge or discharge limit at the moment nor the power the battery
 allows right now, or if the battery reports none.
 
@@ -769,8 +798,10 @@ If the state of a storage forbids a command, nothing is written and nothing is r
 (Huawei: not "Maximise self-consumption"), `remote_block_unreadable` (Deye: register 1100
 reads `0xFFFF`), `forcible_foreign` (a forced charge/discharge
 from elsewhere), `telemetry_missing` (no valid battery state), `device_identity` (another
-device at the connection), `protocol_unsupported` (Deye: protocol older than V104),
-`power_limits_invalid`, `limit_unit_missing` (storage through Home
+device at the connection), `protocol_unsupported` (Deye: protocol older than V104), `access_denied` (sonnen: wrong API token or no write access),
+`read_only_device` (sonnen: device in the virtual power plant or with PV inputs of its own),
+`automatic_mode_off` (sonnen: mode "Manual" or another one without its own regulation),
+`backup_reserve_full` (sonnen: backup reserve at 100 % and no value of the user remembered), `power_limits_invalid`, `limit_unit_missing` (storage through Home
 Assistant: a charge or discharge limit has no unit W or kW) or `limit_range_unsuitable`
 (likewise: unsuitable range, e.g. `min` above 100 W). `device_identity` and
 `protocol_unsupported` already prevent reading: they also appear in `plugin_read_failed` under
@@ -954,6 +985,24 @@ If the `fronius_modbus` plugin lacks an MPPT power, `plugin_measurements_incompl
 names the cause per measurement: `not_implemented` (register reports "not
 available"), `scale_invalid` (scale factor outside -10 to +10) or `out_of_range`
 (implausible scaled value), with stage `mppt`, unit ID and register address.
+
+For the plugin `sonnen_http_v2`, `sign_conflict` means that the direction of the battery power does
+not match what the device says about charging and discharging. Four warnings appear once each until
+the integration is reloaded:
+
+- `sonnen_http_v2 rests_above_limit`: the battery rests because it would otherwise exceed a partial limit.
+- `sonnen_http_v2 reserve_refills`: the device fills the full backup reserve from the grid; the plugin then
+  blocks discharging with setpoints only.
+- `sonnen_http_v2 pv_charges_on`: PV goes on charging the battery although the plugin lets it rest or wants it
+  to charge with less. Control keeps running.
+- `sonnen_http_v2 charges_in_manual_mode`: the device is in "Manual" and charges the battery from the grid. That
+  goes on until somebody ends it at the device.
+
+If a plugin limits the storage by settings that stay in the device, there are two warnings with its name in
+front: `settings_assumed` when the remembered settings of the user cannot be read any more and those in the
+device now count as such, although a limit of before may be left among them; and `device_exchanged` when
+another device answers at the address and the former one may still have limits. If something else changes a
+setting the plugin is limiting with at the moment, control is switched off with `forcible_foreign`.
 
 After every connection or charger reboot, the OCPP plugin logs the result of its
 automatic setup at INFO as `OCPP charge point setup` (stack level, rate unit, remote

@@ -18,6 +18,7 @@ wird die Tabelle angepasst.
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
 | Sungrow hybrid inverter / Modbus TCP | `sungrow_modbus` | Kurzer Hardwaretest | SH10RT-20 am LAN-Anschluss mit Pylontech-Akku: Messwerte, Einrichtung, Netzladen nach Plan, Entladesperre, Freigabe, Neustart während des Netzladens ([#281](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/281)). Offen: Ende des Netzladens ohne Lebenszeichen, Dauerbetrieb, WiNet-S und andere Bauarten |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
+| sonnenBatterie / local JSON API v2 | `sonnen_http_v2` | Emulator | Hardwaretest steht aus |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
 | OCPP 1.6J – direct connection | `ocpp` | Emulator | Kein Hardwaretest dokumentiert |
 | Victron GX (Home Assistant official) | `victron_gx` | Simulierte Entitäten | Hardwaretest steht aus |
@@ -1290,6 +1291,166 @@ Befehlsmodus (`Storage command mode`) läuft nach einer Zeit ab, für die es kei
 - Fällt Home Assistant aus, bleibt der letzte Modus aktiv.
 - Keine Einspeisesperre bei negativem Preis.
 
+## sonnenBatterie über die lokale JSON-API v2
+
+Das Plugin `sonnen_http_v2` liest eine sonnenBatterie direkt vom Gerät. Auf Wunsch sperrt es das
+Entladen, hält den Akku an und lädt ihn, getrennt erlaubt, aus dem Netz. Ab Werk ist beides aus, dann
+schreibt es nichts.
+
+**Stand:** Bisher nur mit einem Geräteemulator geprüft, noch an keinem echten Gerät. Die Steuerung
+erst einschalten, wenn Ladestand und Leistungen mit der Anzeige des Geräts übereinstimmen.
+
+| Gerät | Messwerte | Steuerung |
+| --- | --- | --- |
+| sonnenBatterie 10, 10 performance und andere AC-gekoppelte Geräte mit JSON-API v2 | ja | ja |
+| sonnenBatterie 10 hybrid und andere mit eigenen PV-Eingängen | ja, siehe Messwerte | nein (`read_only_device`): PV lädt den Akku dort trotz Sollwert |
+| Geräte im virtuellen Kraftwerk von sonnen | ja | nein (`read_only_device`): Das Gerät lehnt Befehle ab |
+| ältere Reihen ohne JSON-API v2 (eco 4 bis 6, comfort, oem) | nein | nein |
+
+**Voraussetzungen**
+
+1. Feste IP-Adresse im lokalen Netz. Für die Messwerte genügt das.
+2. Nur zum Steuern: In der Weboberfläche des Geräts unter **Software-Integration** die JSON-API v2 mit
+   **Lese- und Schreibzugriff** einschalten und den API-Schlüssel kopieren.
+3. Nur zum Steuern: Betriebsart **Eigenverbrauch** (oder Zeittarif, Optimierung), nicht „Manuell“. Das
+   Plugin stellt sie nie um; in „Manuell“ würde ein Sollwert unbegrenzt gelten.
+4. Nur zum Steuern: Als Ladeverhalten der Notstromreserve das **umweltverträgliche** wählen. Sonst
+   füllt das Gerät die Reserve aus dem Netz auf. Über die Schnittstelle ist die Einstellung nicht
+   lesbar.
+5. Nur zum Steuern: **ein einziger Regler**. evcc und andere Steuerungen dürfen denselben Akku nicht
+   steuern.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Geräts. |
+| `port` | HTTP-Port, Vorgabe 80. |
+| `grid_meter_enabled` | Netz-, PV- und Hauswerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
+| `remote_control` | Steuerung erlauben, Vorgabe aus. |
+| `api_token` | API-Schlüssel, nur zum Steuern nötig. Er ist ein Geheimnis: Die Einrichtung zeigt ihn nie wieder an, ein leeres Feld behält ihn, und er steht in keinem Log und keiner Diagnose. |
+| `battery_charge_power`, `battery_discharge_power` | Höchste Lade- und Entladeleistung in W, nötig mit Steuerung. Es gilt der kleinere Wert aus den Datenblättern von Akku und Wechselrichter. |
+| `grid_charge_supported` | Nur mit `remote_control`: Laden aus dem Netz erlauben, Vorgabe aus. |
+
+**Keine kleineren Leistungen eintragen, als der Speicher kann.** Mit den beiden Werten plant EOS, außer
+beim Speicher ist schon eine eigene größte Lade- oder Entladeleistung eingetragen. Das Gerät selbst kennt
+keine Leistungsgrenzen. Ist die eigene kleiner, ruht der Akku deshalb ganz, sobald er sie überschreiten
+würde: Braucht das Haus mehr, entlädt er nicht, und liefert PV mehr Überschuss, lädt er auch nicht.
+
+**Messwerte** (`/api/v2/status`, ohne Schlüssel)
+
+| Wert | Feld |
+| --- | --- |
+| Ladestand | `USOC` (nutzbarer Teil, wie in der Anzeige) |
+| Akku- und AC-Leistung | `Pac_total_W` |
+| PV-Leistung, Hausverbrauch, Netzleistung | `Production_W`, `Consumption_W`, `GridFeedIn_W` |
+| Netzbetrieb oder Notstrom | `SystemStatus`: `OnGrid` oder `OffGrid`. Fehlt er oder steht dort etwas anderes, gilt die letzte Meldung noch zwei Minuten; danach pausiert die Steuerung. |
+
+- Netz-, PV- und Hauswerte stammen von den Stromsensoren der sonnenBatterie. Sie misst die PV-Anlage
+  schon mit: Denselben PV-Wechselrichter nicht zusätzlich in die Geräteliste aufnehmen, sonst zählt er
+  doppelt.
+- Bei der 10 hybrid ist nicht belegt, ob `Pac_total_W` auch PV-Leistung enthält. Passt die Richtung ab
+  300 W nicht zu dem, was das Gerät über Laden und Entladen meldet, oder meldet es weder das eine noch das
+  andere, fehlt die Akkuleistung (`sign_conflict`).
+- Wiederholt das Gerät eine Antwort mit demselben Zeitstempel, gelten die Werte als so alt wie beim ersten
+  Mal; nach 60 s zählt die Antwort nicht mehr.
+- Die Einrichtung schlägt die sonnenBatterie als gemeinsamen Netzzähler vor, wenn am Netzanschluss gerade
+  Leistung fließt und Netz-, PV-, Akku- und Hausleistung auf 300 W zusammenpassen.
+
+**Steuerung** (`remote_control`)
+
+| Befehl | Wirkung |
+| --- | --- |
+| Volle Leistung | Das Gerät regelt selbst, das Plugin schreibt nichts. |
+| Entladen sperren | Notstromreserve (`EM_USOC`) auf 100 %; PV-Laden bleibt möglich |
+| Ruhen | Sollwert 0 W, spätestens im ersten Regelzyklus nach 8 s wiederholt. Laut einem Nutzerbericht lädt die 10 performance dabei aus PV weiter. Das steht einmal als Warnung `pv_charges_on` im Log, die Steuerung läuft weiter. |
+| Teilgrenze | Der Akku regelt frei, solange er die Grenze einhält. Würde er sie überschreiten oder überschreitet er sie, etwa beim Auffüllen seiner Reserve, ruht er, mindestens 60 s lang. Die Warnung `rests_above_limit` im Log weist einmal darauf hin. |
+| Netzladen | Nur mit `grid_charge_supported`: Sollwert der Ladeleistung, ebenso wiederholt. Sonst sperrt die Steuerung stattdessen das Entladen und meldet das. |
+| Freigabe | Eigene Notstromreserve wieder einstellen, danach schreibt das Plugin nichts mehr |
+
+- **Bei einem Ausfall** endet ein Sollwert nach 30 s von selbst. Die volle Notstromreserve bleibt dagegen
+  stehen: Der Akku lädt aus PV, entlädt aber nicht. Das Plugin merkt sich deshalb den eigenen Wert, bevor
+  es ihn ändert, und stellt ihn nach einem Neustart mit dem ersten Befehl oder der Freigabe wieder ein, außer
+  das Entladen bleibt gesperrt. Vor dem Entfernen der Energiezentrale
+  die Steuerung ausschalten und prüfen, dass die Reserve am Gerät wieder stimmt.
+- **Bekannte Grenze:** Stellt jemand das Gerät während eines Netzladens auf „Manuell“, lädt der Akku weiter,
+  bis jemand das am Gerät beendet. Das Plugin kann es dort nicht beenden; die Steuerung schaltet sich mit
+  `automatic_mode_off` ab. Nach einem Neustart von Home Assistant kennt das Plugin dieses Laden nicht mehr.
+  Lädt der Akku in „Manuell“ zwei Minuten lang mit mindestens 300 W aus dem Netz, steht aber weiterhin die
+  Warnung `charges_in_manual_mode` im Log.
+- **Neue IP-Adresse:** Vorher bitte die Steuerung ausschalten, denn die gemerkte Reserve gehört zur Adresse.
+  Ändert sich die Adresse, während das Plugin das Entladen über die Reserve sperrt, bleibt sie auf 100 %.
+  Unter der neuen Adresse steuert das Plugin dann nicht und meldet `backup_reserve_full`: Die Reserve bitte am
+  Gerät von Hand zurückstellen. Ihr früherer Wert steht noch in `held_limits.json` im Datenverzeichnis der
+  Energiezentrale, bei der alten Adresse unter `backup_reserve`. Ist diese Datei verloren gegangen, kommt
+  dieselbe Meldung.
+- Vor dem ersten Ändern der Reserve sendet das Plugin einen Sollwert von 0 W. Lehnt das Gerät ihn ab
+  (virtuelles Kraftwerk), bleibt die Reserve, wie sie ist. Nach diesem Sollwert ruht der Akku bis zu 30 s.
+- Die Reserve ist eine gespeicherte Einstellung. Nach dem Zurückstellen füllt das Plugin sie deshalb
+  frühestens nach 15 Minuten wieder; bis dahin sperrt es das Entladen mit Sollwerten.
+- Eine eigene Reserve von 1 bis 4 % nimmt das Gerät nicht an; das Plugin stellt dann 5 % ein.
+- Zeigt das Gerät nach fünf Minuten noch die vorige Reserve, schreibt das Plugin die aktuelle erneut,
+  höchstens dreimal. Danach meldet es `settings_unconfirmed`. Solange es das Entladen sperrt, versucht es
+  das alle 6 Stunden wieder, nach dem Zurückstellen nicht mehr. Zeigt das Gerät die volle Reserve eine
+  Stunde nach dem letzten Schreiben noch, beginnt die Zählung neu. Dieselbe Meldung kommt, wenn sich die
+  Reserve nach dem Zurückstellen 30 Minuten lang nicht prüfen lässt.
+- Steht die Reserve schon auf 100 %, ohne dass sich das Plugin einen eigenen Wert gemerkt hat, steuert es
+  nicht und meldet `backup_reserve_full`. Ändert jemand die Reserve, während das Plugin das Entladen
+  sperrt, gilt der neue Wert, und die Steuerung endet mit `forcible_foreign`. Auch die Freigabe
+  überschreibt ihn nicht, ebenso wenig nach einem Neustart.
+- **Austausch des Geräts:** Die Schnittstelle nennt keine Seriennummer, das Plugin erkennt einen Austausch
+  unter derselben Adresse deshalb nicht. Die Reserve des neuen Geräts gilt dann als die eigene, außer sie
+  steht auf 100 %: Dann stellt die Freigabe dort den Wert des alten ein. Vor einem Austausch bitte die
+  Steuerung ausschalten.
+- Meldet das Gerät eine Störung (`latestdata`: Zustand der Batterie, des Wechselrichters oder des Geräts),
+  gibt das Plugin keine neuen Befehle; die Steuerung pausiert mit `storage_fault`. Das gilt, bis das Gerät
+  denselben Teil ohne Störung meldet. Dauert es länger als 30 Minuten, schaltet sich die Steuerung ab und
+  muss danach wieder übernommen werden. Nennt ein Gerät, das diese Zustände schon gemeldet hat, fünf Minuten
+  lang keinen mehr, gibt das Plugin ebenfalls keine neuen Befehle (`invalid_response`). Die eigene Reserve
+  stellt es trotzdem zurück. Scheitert diese Abfrage direkt nach einem Neustart, erfährt es eine Störung
+  erst bei der nächsten, bis zu 60 s später.
+- Nennt das Gerät seine Betriebsart nicht, gibt das Plugin keine neuen Befehle, und die Steuerung pausiert.
+  Auch hier schaltet sie sich nach 30 Minuten ab.
+- Meldet das Gerät erst unmittelbar vor einem Befehl Notstrom, sendet das Plugin den Befehl nicht. Die
+  Freigabe ist auch dann möglich.
+- Lässt sich ein Netzladen nicht beenden, gelten der nächste Befehl und die Freigabe als fehlgeschlagen,
+  bis das Gerät das Ende bestätigt oder der Sollwert abgelaufen ist (35 s). Wechselt es dabei in die
+  Betriebsart „Manuell“, gilt der Sollwert unbegrenzt, und das Plugin sendet keinen anderen. Die Freigabe
+  schlägt dann mit `automatic_mode_off` fehl, bis der Akku 35 s lang nicht mehr lädt: Bitte die
+  Betriebsart am Gerät zurückstellen.
+- Füllt das Gerät die Reserve 75 s lang mit mindestens 300 W aus dem Netz auf, auch neben PV, stellt das
+  Plugin sie zurück und sperrt das Entladen nur noch mit Sollwerten (`reserve_refills` im Log). Sinkt die
+  Leistung dabei, etwa nach dem Ende eines Netzladens, wartet das Plugin weiter.
+- Ob ein Befehl wirkt, prüft das Plugin an der Akkuleistung. Entlädt der Akku trotz Sperre mit mehr als
+  300 W, sendet es nach 75 s erneut und meldet nach 150 s `readback_mismatch`. Dann füllt es die Reserve
+  nicht mehr, sondern stellt nur noch die eigene wieder ein. Dasselbe meldet es, wenn der Akku 120 s lang
+  mehr als 10 % und 100 W über dem Sollwert lädt oder trotz Ruhen mit mindestens 300 W lädt oder entlädt.
+  Solange die Leistung sinkt (um je 500 W), wartet das Plugin weiter.
+  Kommt das Laden aus PV-Überschuss, meldet es nur `pv_charges_on` im Log.
+- Lädt der Akku beim Netzladen 60 s lang nicht, etwa weil er zu kalt ist, beendet das Plugin den Versuch.
+  Ab 98 % Ladestand gilt das nur, wenn er dabei entlädt. Danach hält die Steuerung den Ladestand und
+  meldet das. Das Plugin versucht es nach 15 Minuten erneut, nach drei Fehlschlägen in Folge erst nach
+  sechs Stunden.
+- **Eigene PV-Eingänge** erkennt das Plugin erst bei Tageslicht (ab 300 W PV-Leistung) an der
+  PV-Spannung. Eine 10 hybrid, die nachts eingerichtet wird, kann bis dahin Befehle bekommen. Ihre eigene
+  Reserve stellt die Freigabe danach trotzdem wieder ein.
+- **Mehrere Speicher:** Teilt EOS die Leistung auf mehrere Speicher auf, regelt sich die sonnenBatterie weiter
+  selbst und ruht, solange sie keinen Anteil bekommt. Das geht dann über den Sollwert, nicht über die
+  Reserve. Eine kleinere Entladeleistung als die höchste vergleicht das Plugin mit dem Anteil dieses
+  Speichers am Hausverbrauch. Eine Ladegrenze über 0 W hält es nicht ein, denn den Anteil am Überschuss
+  erfährt es nicht.
+- **Auto mit Akku-Unterstützung:** Braucht ein Auto Leistung aus dem Akku, wiederholt das Plugin den Sollwert
+  von 0 W nicht mehr. Der letzte gilt am Gerät noch bis zu 30 s; zieht das Auto schon in dieser Zeit Strom,
+  kann die Regelung es einmal stoppen; es startet dann erst nach 15 Minuten neu. Bis fünf Minuten nach dem
+  letzten solchen Befehl hält das Plugin keine Ladegrenze ein, auch keine von 0 W, damit der Akku bereit
+  ist, wenn das Auto zu laden beginnt.
+- Spitzenkappung arbeitet mit wechselnden Teilgrenzen. Sie ist mit diesem Gerät nur eingeschränkt sinnvoll,
+  weil es dann oft ruht.
+
+Entladen ins Netz und eine Einspeisesperre bietet das Plugin nicht an.
+
+Quellen: sonnen, „sonnenBatterie API“ 1.0.0, am Gerät unter `/api/doc.html` (nur Namen und Werte);
+[evcc](https://github.com/evcc-io/evcc) (MIT) und die Berichte dort in den Issues 34942, 35351, 35874,
+36089 und 36668.
+
 ## Wiederholter Stopp der Wallbox
 
 Soll eine Wallbox nicht laden (kein Fahrzeug, kein Ladebedarf, zu wenig Überschuss), stoppt die
@@ -1934,6 +2095,20 @@ Die Regelung speichert nur Änderungen, sofort auf den Datenträger (`held_limit
 offene Rückgabe nach dem Start nach. Derzeit nutzen das `victron_modbus` und
 `sungrow_modbus`.
 
+**Grenzen, die dauerhaft im Gerät stehen.** Begrenzt ein Plugin den Speicher über Einstellungen ohne
+Zeitlimit, übernimmt `KeptSettings` (`energy/plugins/_transport/kept_settings.py`) das Merken, Bestätigen,
+Wiederholen und Zurückstellen, für jede Einstellung einzeln. Das Plugin leitet eine Klasse ab, nennt
+Register und mögliche Werte und liefert `read`, `write`, `refused` und `possible`; `device` erkennt auf
+Wunsch ein ausgetauschtes Gerät, `valid` Werte, die einzeln möglich sind, aber nicht zusammen passen. Der
+Treiber ruft `confirm` bei jeder Messung, auch einer gescheiterten, `command` für einen Befehl und `give_back`
+für die Freigabe auf. Vor jedem Schreiben werden Gerät und Einstellungen neu gelesen; die Funktion, die `command`
+die Grenzen nennt, läuft danach und rechnet mit der Messung, die dann gilt. Ein Befehl endet mit der ersten
+Anfrage, die scheitert; die Rückgabe macht mit den übrigen Einstellungen weiter. Ein Wert ohne Antwort wird
+höchstens dreimal hintereinander gesendet, dann entscheidet nach `SETTLE_S`, was das Gerät zeigt. Sind die
+gemerkten Werte nicht brauchbar, schreibt die Freigabe nichts und scheitert; der nächste Befehl nimmt die Werte
+im Gerät als die des Nutzers. Ausgenommen sind Werte in `BLOCKS`, die den Speicher sperren: Dann muss der Nutzer
+sie zuerst am Gerät ändern.
+
 Ein Plugin mit eigenem Transport kann den Probebetrieb trotzdem anbieten, wenn es `shadow_capable = True`
 setzt (Klassenattribut von `WallboxDriver`). Es übergibt dann **jeden** Schreibzugriff zuerst an
 `self.ha.hold(schlüssel, wert)` (der Schlüssel ist der eigene Name der Einstellung, etwa `goe.amp`) und
@@ -2100,6 +2275,9 @@ und Wechselrichterleistung abgeleitete Messung nicht als Standortsumme verwendet
 Speicher können `nameplate(self)` implementieren und ein `BatteryNameplate` liefern (Größe, größte
 Lade- und Entladeleistung, Hybrid, misst den Netzanschluss; `None`, wo das Gerät nichts sagt). Die
 Einrichtung fragt es einmal, nachdem die Adresse feststeht, nur lesend, und schlägt die Werte vor.
+Ein Passwortfeld mit `required=True` steht mit auf der Adressseite. Braucht das Plugin weitere Pflichtangaben,
+z. B. eine Zählrichtung, fragt die geführte Einrichtung erst beim Speichern und übernimmt dann nur noch,
+ob das Gerät den Netzanschluss misst.
 
 Speicher können `power_limits(self, states)` implementieren und aktuelle
 Hardwaregrenzen als Tupel `(max_charge_w, max_discharge_w)` melden. `None` verwendet
