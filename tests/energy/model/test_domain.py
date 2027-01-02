@@ -65,6 +65,15 @@ class DomainTests(unittest.TestCase):
         self.assertEqual(estimate_soc(48, 46, True, True, 7700, 7700, 10, 77000, .9), 46)
         self.assertIsNone(estimate_soc(None, None, False, True, 7700, 7700, 10, 77000, .9))
 
+    def test_an_estimate_never_says_full_only_the_vehicle_does(self):
+        charging = (True, 7700, 7700, 10, 58700, .9)
+        self.assertEqual(estimate_soc(98.99, 98, False, *charging), 99)
+        self.assertEqual(estimate_soc(99, 99, False, *charging), 99)
+        # A report above the bound is not lowered, and 100 % reported stays 100 %.
+        self.assertEqual(estimate_soc(99.6, 99.6, False, *charging), 99.6)
+        self.assertEqual(estimate_soc(99, 100, True, *charging), 100)
+        self.assertEqual(estimate_soc(100, 100, False, *charging), 100)
+
     def test_schedule_and_validation(self):
         settings = daily_settings({"schedule":"weekly", "weekdays":[0]}, 20)
         departure = next_departure(settings, NOW, ZoneInfo("Europe/Berlin"))

@@ -61,8 +61,8 @@ an Mindest- und Maximal-SoC, wenn der Mindestwert nicht kleiner ist). Die
 | E-Auto-Ladesteuerung | Freigabe nur für die Wallbox(en). Nur vorhanden, wenn eine Wallbox konfiguriert ist. |
 | Speicher Mindest-SoC | 0–99 %; kleiner als der Maximal-SoC. Startwert 20 %. Wird an EOS übergeben und lokal beachtet. |
 | Speicher Maximal-SoC | 1–100 %; größer als der Mindest-SoC. Startwert 100 %. Wird an EOS übergeben und lokal beachtet. |
-| Ziel-SoC | 1–100 %; Fahrzeug-Ziel für Terminplanung und Schnellladen. |
-| PV-Ziel-SoC | 1–100 %; eigenständiges Ziel für PV-Überschussladen, auch ohne Termin. |
+| Ziel-SoC | 1–100 %; Fahrzeug-Ziel für Terminplanung und Schnellladen. Zwischen zwei Meldungen des Fahrzeugs wird der Ladestand hochgerechnet, aber nur bis 99 %: Bei 100 % lädt das Auto, bis es selbst 100 % meldet oder ab 99 % zwei Minuten lang nichts mehr aufnimmt (höchstens 30 W) und die Wallbox es nicht selbst warten lässt (z. B. Lastmanagement); dann gilt es als voll, bis es wieder lädt, weniger als 99 % meldet oder abgesteckt wird. Spätestens nach einer Stunde Ladefreigabe ab 99 % gilt es auch sonst als voll, bis es weniger als 99 % meldet oder abgesteckt wird. Fällt der Ladestand des Fahrzeugs aus, während es nicht lädt, oder startet Home Assistant neu, beginnt beides von vorn. |
+| PV-Ziel-SoC | 1–100 %; eigenständiges Ziel für PV-Überschussladen, auch ohne Termin. Bei 100 % gilt dasselbe wie beim Ziel-SoC. |
 | PV-Überschussladen | Aktiviert die lokale PV-Regelung bis zum PV-Ziel. |
 | Schnellladen | Lädt bis zum Ziel-SoC; wird nach Neustart nicht wieder eingeschaltet. |
 | Einspeisereserve | 0–500 W; bei 0 W regelt die PV-Ladung möglichst nahe an Null-Netzleistung. |

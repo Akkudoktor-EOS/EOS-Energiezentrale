@@ -4,13 +4,25 @@ Like evcc's wake-up timer (30 s x 6), a connected vehicle that takes no power fo
 three minutes although the Energiezentrale wants to charge and the wallbox has
 confirmed the release becomes a notice. It is display and log only and never
 changes control. Wallbox plugins may explain the cause with ``idle_reason()``
-returning one of ``IDLE_REASONS``.
+returning one of ``IDLE_REASONS``; ``full`` uses the cause as well.
 """
 VEHICLE_IDLE_S = 180
 IDLE_W = 30
 AREA = 'vehicle_idle'
 from ..sdk.failures import IDLE_REASONS  # noqa: E402
 
+
+
+def idle_reason(driver):
+    """Why the vehicle takes no power, as far as the wallbox plugin can tell (else None)."""
+    explain = getattr(driver, 'idle_reason', None)
+    if not callable(explain):
+        return None
+    try:
+        reason = explain()
+    except Exception:  # An explanation never stops control.
+        return None
+    return reason if isinstance(reason, str) and reason in IDLE_REASONS else None
 
 
 class IdleReleaseWatch:
@@ -39,14 +51,7 @@ class IdleReleaseWatch:
         if self.since is None:
             self.since = clock
         if clock - self.since >= VEHICLE_IDLE_S:
-            reason = None
-            explain = getattr(driver, 'idle_reason', None)
-            if callable(explain):
-                try:
-                    reason = explain()
-                except Exception:  # A display hint never affects control.
-                    reason = None
-            self.reason = reason if reason in IDLE_REASONS else 'unknown'
+            self.reason = idle_reason(driver) or 'unknown'
 
     def active(self):
         return self.reason if self.updated and self.since is not None and self.reason else None
