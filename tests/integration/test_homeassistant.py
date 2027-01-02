@@ -9,6 +9,7 @@ from types import MappingProxyType, SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
+from homeassistant import loader
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.exceptions import ServiceValidationError, Unauthorized
 
@@ -176,21 +177,21 @@ class HomeAssistantRequirements(HomeAssistantCase):
         values=flow.data['wallbox_parameters']
         self.assertEqual((values['password'],values['max_current'],values['id_tag']),('test-only-password',10,'EOS'))
 
-    async def ocpp_tries(self, *tries, checked=()):
+    async def ocpp_tries(self, *tries, checked=(), env='EOS_OCPP_PASSWORD'):
         """The errors of each try on the page of an OCPP wallbox with a stored password, and what is saved."""
         from custom_components.eos_energiezentrale.flow.subentry_flows import VehicleFlow
         flow = VehicleFlow()
         flow.hass, flow.handler, flow.context = self.hass, (self.entry.entry_id, 'vehicle'), {'source': 'reconfigure', 'language': 'de'}
         flow.data = {'name': 'Auto', 'resource': 'ev1', 'capacity_wh': 60000, 'charging_efficiency': .9, 'max_current_a': 16,
                      'max_phases': 3, 'wallbox_type': 'ocpp', 'wallbox_parameters': {
-                         'charge_point_id': 'cp1', 'password': 'stored-password-1', 'password_env': 'EOS_OCPP_PASSWORD',
+                         'charge_point_id': 'cp1', 'password': 'stored-password-1', 'password_env': env,
                          'phases': '1', 'max_current': 16}}
         errors = []
         with patch.object(flow, 'resources', new=AsyncMock(return_value=['ev1'])), \
              patch.object(flow, 'checked', new=AsyncMock(side_effect=[*checked, {}, {}, {}])), \
              patch.object(flow, 'save_vehicle', return_value='saved'):
             for changes in tries:
-                advanced = {'port': 9000, 'password_env': 'EOS_OCPP_PASSWORD', **changes.get('advanced', {})}
+                advanced = {'port': 9000, 'password_env': env, **changes.get('advanced', {})}
                 result = await flow.async_step_control({'charge_point_id': 'cp1', 'phases': '1', 'max_current': 10,
                                                         **changes, 'advanced': advanced})
                 errors.append(None if result == 'saved' else result['errors'])
@@ -198,6 +199,16 @@ class HomeAssistantRequirements(HomeAssistantCase):
                     self.assertNotIn('new-password', str([key.description for key in result['data_schema'].schema]))
         values = flow.data['wallbox_parameters']
         return errors, (values['password'], values['password_env'])
+
+    async def test_a_newly_named_password_variable_starts_with_eos(self):
+        usual, refused = 'EOS_OCPP_PASSWORD', {'base': 'env_name_eos_advanced'}
+        for stored, typed, error in (
+                (usual, 'OTHER', refused), (usual, 'SUPERVISOR_TOKEN', refused), (usual, 'eos_other', refused),
+                (usual, 'EOS_OTHER', None), ('OLD_SECRET', 'OLD_SECRET', None), ('OLD_SECRET', 'OTHER', refused),
+                ('HASSIO_TOKEN', 'HASSIO_TOKEN', refused), ('HASSIO_TOKEN', usual, None)):
+            with self.subTest(stored=stored, typed=typed):
+                errors, (_password, name) = await self.ocpp_tries({'advanced': {'password_env': typed}}, env=stored)
+                self.assertEqual((errors, name), ([error], typed if error is None else stored))
 
     async def test_an_ocpp_password_typed_before_another_field_is_corrected_is_saved(self):
         new, bad, env = 'new-password-0001', {'port': 80}, 'EOS_OCPP_PASSWORD'
@@ -209,18 +220,18 @@ class HomeAssistantRequirements(HomeAssistantCase):
                  [folded, None], (new, '')),
                 ('another password', [{'password': new, 'advanced': bad}, {'password': 'newer-password-01'}],
                  [folded, None], ('newer-password-01', env)),
-                ('variable after all', [{'password': new, 'advanced': bad}, {'advanced': {'password_env': 'OTHER'}}],
-                 [folded, None], ('', 'OTHER')),
-                ('variable and back', [{'password': new, 'advanced': bad}, {'advanced': {**bad, 'password_env': 'OTHER'}}, {}],
+                ('variable after all', [{'password': new, 'advanced': bad}, {'advanced': {'password_env': 'EOS_OTHER'}}],
+                 [folded, None], ('', 'EOS_OTHER')),
+                ('variable and back', [{'password': new, 'advanced': bad}, {'advanced': {**bad, 'password_env': 'EOS_OTHER'}}, {}],
                  [folded, folded, None], (new, env)),
-                ('variable and back, nothing typed', [{'advanced': {**bad, 'password_env': 'OTHER'}}, {}],
+                ('variable and back, nothing typed', [{'advanced': {**bad, 'password_env': 'EOS_OTHER'}}, {}],
                  [folded, None], ('stored-password-1', env)),
                 ('variable was the wrong field', [{'password': new, 'advanced': {'password_env': '1x'}}, {}], [folded, None], (new, env)),
                 ('another variable with the password, then the usual one',
-                 [{'password': new, 'advanced': {**bad, 'password_env': 'OTHER'}}, {}], [folded, None], (new, env)),
+                 [{'password': new, 'advanced': {**bad, 'password_env': 'EOS_OTHER'}}, {}], [folded, None], (new, env)),
                 ('another variable kept with the password',
-                 [{'password': new, 'advanced': {**bad, 'password_env': 'OTHER'}}, {'advanced': {'password_env': 'OTHER'}}],
-                 [folded, None], (new, 'OTHER')),
+                 [{'password': new, 'advanced': {**bad, 'password_env': 'EOS_OTHER'}}, {'advanced': {'password_env': 'EOS_OTHER'}}],
+                 [folded, None], (new, 'EOS_OTHER')),
                 ('too short after a valid one', [{'password': new, 'advanced': bad}, {'password': 'short'}, {}],
                  [folded, {'password': 'value_rejected'}, None], (new, env)),
                 ('too short and the port wrong', [{'password': 'short', 'advanced': bad}, {'advanced': bad}, {}],
@@ -673,15 +684,47 @@ class HomeAssistantRequirements(HomeAssistantCase):
         with self.assertRaises(ValueError):
             await coordinator.async_change(enabled=True)
 
-    async def test_unconfirmed_release_keeps_entities_available_for_retry(self):
+    async def test_unconfirmed_release_keeps_the_integration_with_its_control_and_off_switch(self):
         coordinator, app = self.controller()
-        app.set_armed.side_effect = OSError("device unavailable")
-        with patch.object(self.hass.config_entries, "async_unload_platforms", new_callable=AsyncMock) as unload:
-            self.assertFalse(await async_unload_entry(self.hass, self.entry))
-            unload.assert_not_called()
+        app.set_armed.side_effect = OSError("private 192.0.2.7 refused")
+        self.entry._async_set_state(self.hass, ConfigEntryState.LOADED, None)
+        loader.async_setup(self.hass)  # Home Assistant finds the integration to unload it.
+        with (patch.object(self.hass.config_entries, "async_unload_platforms", new_callable=AsyncMock) as unload,
+              self.assertLogs(level="ERROR") as log):
+            self.assertFalse(await self.hass.config_entries.async_unload(self.entry.entry_id))
+        unload.assert_not_called()
+        # The reason is shown on the page of the integration.
+        self.assertEqual((self.entry.state, self.entry.error_reason_translation_key),
+                         (ConfigEntryState.FAILED_UNLOAD, "release_unconfirmed"))
+        cause = [line for line in log.output if line.startswith("ERROR:custom_components.eos_energiezentrale:")]
+        self.assertEqual(len(cause), 1)
+        self.assertIn("OSError", cause[0])
+        self.assertNotIn("192.0.2.7", "\n".join(log.output))
+        # The control goes on, and the off switch still reaches the devices.
         self.assertFalse(coordinator.closing)
         app.set_armed.side_effect = None
-        await coordinator.async_change(enabled=False)
+        app.set_armed.reset_mock()
+        await self.poll(coordinator)
+        app.tick.assert_called_once()
+        await EnergySwitch(coordinator, "control").async_turn_off()
+        app.set_armed.assert_called_once_with(False)
+
+    async def test_a_failure_after_the_confirmed_release_is_not_reported_as_a_missing_release(self):
+        coordinator, app = self.controller()
+        app.close_resources.side_effect = OSError("private 192.0.2.7 listener")
+        self.entry._async_set_state(self.hass, ConfigEntryState.LOADED, None)
+        loader.async_setup(self.hass)
+        with self.assertLogs(level="ERROR") as log:
+            self.assertFalse(await self.hass.config_entries.async_unload(self.entry.entry_id))
+        app.set_armed.assert_called_once_with(False, persist=False)  # The release itself was confirmed.
+        self.assertEqual((self.entry.state, self.entry.error_reason_translation_key),
+                         (ConfigEntryState.FAILED_UNLOAD, "unload_unfinished"))
+        text = "\n".join(log.output)
+        self.assertIn("after the confirmed device release", text)
+        self.assertIn("OSError", text)
+        self.assertNotIn("not confirmed", text)
+        self.assertNotIn("192.0.2.7", text)
+        self.assertFalse(coordinator.closing)
 
     async def test_native_sensor_converts_power_and_estimated_soc_consistently(self):
         coordinator, _ = self.controller()
@@ -1063,6 +1106,29 @@ class HomeAssistantRequirements(HomeAssistantCase):
         with self.assertLogs('custom_components.eos_energiezentrale.flow.config_logging',level='INFO') as logs:
             self.assertEqual(await check(self.hass,{**values,'battery_parameters':json.dumps({'host':'inverter.test'})}),{})
         self.assertIn('resolved',logs.output[-1])
+
+    async def test_a_variable_named_by_an_older_version_is_noted_at_the_start_without_its_name(self):
+        self.hass.config_entries.async_update_entry(self.entry, data={**DEFAULTS, 'influx_password': '',
+            'influx_password_env': 'OLD_INFLUX_NAME', 'wallbox_type': 'ocpp',
+            'wallbox_parameters': json.dumps({'password_env': 'SUPERVISOR_TOKEN'})})
+        self.entry._async_set_state(self.hass, ConfigEntryState.SETUP_IN_PROGRESS, None)
+        with (patch.dict('os.environ', {'OLD_INFLUX_NAME': 'private-value', 'SUPERVISOR_TOKEN': 'private-token'}),
+              patch('custom_components.eos_energiezentrale.energy.adapters.eos_api.request', side_effect=OSError('offline')),
+              patch.object(self.hass.config_entries, 'async_forward_entry_setups', new_callable=AsyncMock),
+              patch('custom_components.eos_energiezentrale.async_register_frontend', new_callable=AsyncMock),
+              self.assertLogs('custom_components.eos_energiezentrale.flow.config_logging', level='WARNING') as logs):
+            self.assertTrue(await async_setup_entry(self.hass, self.entry))
+            await asyncio.gather(*self.entry.runtime_data.eos_sync.poll_tasks.values())
+        with patch.object(self.hass.config_entries, 'async_unload_platforms', new_callable=AsyncMock, return_value=True), \
+             patch('custom_components.eos_energiezentrale.async_remove_panel'):
+            self.assertTrue(await async_unload_entry(self.hass, self.entry))
+        text = '\n'.join(logs.output)
+        self.assertIn('environment_name_without_prefix', text)
+        self.assertIn('influx_password_env', text)
+        self.assertIn('environment_name_not_read', text)
+        self.assertIn('ocpp', text)
+        for private in ('OLD_INFLUX_NAME', 'private-value', 'SUPERVISOR_TOKEN', 'private-token'):
+            self.assertNotIn(private, text)
 
     async def test_failed_first_refresh_closes_plugin_listeners(self):
         from homeassistant.exceptions import ConfigEntryNotReady
@@ -2332,6 +2398,29 @@ class ExternalSecretRequirements(unittest.TestCase):
             with self.subTest(name=name),self.assertRaises(ValueError) as error:
                 influx_credential({**DEFAULTS,'influx_password_env':name},{})
             self.assertNotIn('private-value',str(error.exception))
+
+    def test_a_token_of_home_assistant_is_never_read_and_does_not_stop_the_setup(self):
+        from custom_components.eos_energiezentrale.energy.control.settings import influx_credential
+        for name in ('SUPERVISOR_TOKEN', 'HASSIO_TOKEN'):
+            with self.subTest(name=name):
+                self.assertEqual(influx_credential({**DEFAULTS,'influx_password_env':name},{name:'token'}), '')
+
+    def test_a_variable_named_by_an_older_version_is_read_as_before(self):
+        from custom_components.eos_energiezentrale.energy.control.settings import influx_credential
+        self.assertEqual(influx_credential({**DEFAULTS,'influx_password_env':'INFLUX_SECRET'},
+                                           {'INFLUX_SECRET':'private-value'}), 'private-value')
+
+    def test_every_listed_wallbox_with_an_old_variable_name_is_noted(self):
+        from custom_components.eos_energiezentrale.flow.validation import environment_name_notices
+        cars = [{'id': 'a', 'name': 'Auto', 'resource': 'ev1', 'wallbox_type': 'ocpp',
+                 'wallbox_parameters': {'password_env': 'OLD_SECRET'}},
+                {'id': 'b', 'name': 'Zweitwagen', 'resource': 'ev2', 'wallbox_type': 'ocpp',
+                 'wallbox_parameters': {'port': 9001}}]
+        notices = environment_name_notices({**DEFAULTS, 'vehicles': json.dumps(cars)})
+        self.assertEqual([(row['code'], row['plugin'], row['details']) for row in notices],
+                         [('environment_name_without_prefix', 'ocpp', {'parameter': 'password_env'})])
+        self.assertNotIn('OLD_SECRET', json.dumps(notices))
+        self.assertEqual(environment_name_notices(DEFAULTS), [])
 
     def test_legacy_password_remains_usable_without_external_secret(self):
         from custom_components.eos_energiezentrale.energy.control.settings import influx_credential

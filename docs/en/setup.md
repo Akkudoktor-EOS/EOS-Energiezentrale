@@ -329,8 +329,11 @@ EOS announces itself on the network as `_akkudoktor-eos._tcp`. Home Assistant th
 - The integration controls one system and allows one entry: once it exists, the page of the integration no
   longer shows **Add hub** and Home Assistant offers no further EOS.
 - The entry remembers the identifier of EOS. While it is running, the integration itself watches the
-  announcement: if EOS gets a new IP address, the entry takes it over and reloads; if EOS does not answer
-  there, the old one stays. An address with a name (such as `http://homeassistant.local:8503`) is left
+  announcement: if EOS gets a new IP address, the entry takes it over and reloads. The new address only
+  counts once EOS no longer answers at the old one, though, because any device on the network can announce
+  itself with this identifier. If the old one still answers, the integration looks once more after about a
+  minute; if the old EOS keeps running, switch it off and reload the integration. If EOS does not answer at
+  the new address, the old one stays. An address with a name (such as `http://homeassistant.local:8503`) is left
   alone because it keeps working. If you enter a different address yourself (Configure → Connection), the
   entry no longer follows the previous EOS; it takes over the identifier of the new one as soon as that one
   announces itself at this address. This needs the Zeroconf integration of Home Assistant (part of the
@@ -442,7 +445,7 @@ InfluxDB history dialog:
 | Database / `influx_database` | `homeassistant` |
 | User / `influx_user` | Existing database user, for example `homeassistant`; preferably a separate read-only user. |
 | Password / `influx_password` | Actual password of this database user. |
-| Password environment variable / `influx_password_env` | Optional: name of an environment variable in the **Home Assistant Core process**. Only this name is stored in the integration instead of the password. |
+| Password environment variable / `influx_password_env` | Optional: name of an environment variable in the **Home Assistant Core process**. Only this name is stored in the integration instead of the password. A newly entered name starts with `EOS_`. |
 
 The host name is an example for the corresponding HA app. Use the host of your installation; it must be
 resolvable and reachable in the HA Core container. An empty address disables InfluxDB access. Paths such as
@@ -611,7 +614,9 @@ It is not shown again when you open the form later; an empty field that is not s
 password, or the one entered last after an error in another field. The migration does not clean existing backups and log files.
 
 Alternatively, the administrator provides the password through an environment variable before the **Home
-Assistant Core process** starts and enters only its name. How to provide it depends on the installation; a
+Assistant Core process** starts and enters only its name, a new one starting with `EOS_`, for example
+`EOS_INFLUX_PASSWORD`. A name without `EOS_` stored earlier keeps working and is noted in the log at the
+start; `SUPERVISOR_TOKEN` and `HASSIO_TOKEN` are never read. How to provide it depends on the installation; a
 variable in a separate add-on is not enough. When you switch over, the stored password is removed from the
 active entry. If the variable does not exist, the integration cannot start with this access. Access to the
 process environment and to backups must still be protected. An external secret manager or TPM-backed

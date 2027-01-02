@@ -55,6 +55,7 @@ class EnergyCoordinator(DataUpdateCoordinator):
         self.entry, self.app = entry, app
         self.work_lock = asyncio.Lock()
         self.closing = False
+        self.release_confirmed = False  # Whether the last stop got the devices' confirmation.
         self.issue_log = IssueLog(_LOGGER)
         self.control_status = None
         self.eos_run_status = None
@@ -448,16 +449,19 @@ class EnergyCoordinator(DataUpdateCoordinator):
         # Mark shutdown before waiting for an in-flight tick, so a service
         # disappearing during HA shutdown does not clear the saved user intent.
         self.closing = True
+        self.release_confirmed = False
         self.overview.cancel()
         self.grid_observation.cancel()
         self.eos_sync.cancel()
         self.appliances.cancel()
         self.plant_check.cancel()
+        self.measurement_check.cancel()
         self.what_if.cancel()
         if self.accounting.refresh_task and not self.accounting.refresh_task.done():
             self.accounting.refresh_task.cancel()
         async with self.work_lock:
             await self.hass.async_add_executor_job(partial(self.app.set_armed, False, persist=False))
+            self.release_confirmed = True
             # Listeners owned by plugins close only after the confirmed device release.
             close = getattr(self.app, 'close_resources', None)
             if close is not None:

@@ -237,9 +237,12 @@ The displayed limits refer to 230 V and 50 Hz. The EN 50160 lines are for guidan
 power sensor must measure this meter's total active power. Enable phase voltage sensors
 A, B and C in Home Assistant. All four sensors must provide readings. The monitor
 uses the Shelly integration's registry entries regardless of language or entity names.
-This requires local HTTP read access on port 80 at a private IPv4 address without
-authentication. The five-minute timeline remains available without this access.
-The first weekly download may take a few minutes.
+This requires local HTTP read access on port 80 without authentication. The
+Energiezentrale uses the address the Shelly integration registers for the device in Home
+Assistant: a private IPv4 address or a `.local` name. The five-minute timeline remains
+available without this access. If the meter asks for a password, the grid monitor stops
+offering the minute search until the integration is reloaded. The first weekly download
+may take a few minutes.
 
 The separate example under **Index & KIT** uses data from
 [Marvin Dorn et al., KIT, 2026](https://doi.org/10.5281/zenodo.22826984), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

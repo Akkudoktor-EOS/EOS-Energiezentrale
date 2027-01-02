@@ -246,6 +246,15 @@ def test_basic_auth_uses_environment_and_secrets_never_enter_errors():
         assert 'fixture-password' not in str(error.value) and '127.0.0.1' not in str(error.value)
 
 
+@pytest.mark.parametrize('name', ['SUPERVISOR_TOKEN', 'HASSIO_TOKEN'])
+def test_a_token_of_home_assistant_is_never_sent(name):
+    with api(username='local', password_env=name) as (driver, server):
+        with patch.dict('os.environ', {name: 'fixture-token'}):
+            assert driver.read({}, NOW).status == 'unavailable'
+        assert not server.requests
+    assert driver.telemetry_status[0]['details']['fields'] == ['password_env']
+
+
 def test_http_redirects_and_malformed_json_are_not_followed_or_used():
     with api() as (driver,server):
         server.redirect=True

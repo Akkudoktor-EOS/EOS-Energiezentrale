@@ -15,9 +15,10 @@ from .bridge.discovery import async_follow_announcements
 from .const import DOMAIN
 from .coordinator import EnergyCoordinator
 from .energy.control.fleet import create_controller
+from .energy.sdk.issues import failure_details
 from .panel.frontend import async_register_frontend, async_remove_panel
-from .flow.validation import validate_options
-from .flow.config_logging import configuration_failure, configuration_success
+from .flow.validation import environment_name_notices, validate_options
+from .flow.config_logging import configuration_failure, configuration_log, configuration_success
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -52,8 +53,11 @@ async def async_setup_entry(hass, entry):
     adapter = HomeAssistantAdapter(hass)
     directory = Path(hass.config.path(".storage", DOMAIN, entry.entry_id))
 
+    notices = []
+
     def create():
         validate_options(options)
+        notices.extend(environment_name_notices(options))
         directory.mkdir(parents=True, exist_ok=True)
         return create_controller(adapter, options, directory)
 
@@ -66,6 +70,8 @@ async def async_setup_entry(hass, entry):
         configuration_failure(hass, 'entry_setup', error)
         raise ConfigEntryNotReady("Cannot initialize energy controller") from error
     configuration_success(hass, 'entry_setup')
+    # Variable names of older versions keep working; the log asks to rename them.
+    configuration_log(hass).update('environment_names', notices)
     coordinator = EnergyCoordinator(hass, entry, app)
     # The update listener reloads only when these change, not for a renamed subentry or an appliance.
     coordinator.entry_options = entry_options(entry)
@@ -129,10 +135,16 @@ async def async_unload_entry(hass, entry):
     coordinator = entry.runtime_data
     try:
         await coordinator.async_stop()
-    except Exception:
+    except Exception as error:
         # Retain the integration and its off switch so an unconfirmed release can be retried.
         coordinator.closing = False
-        return False
+        if coordinator.release_confirmed:
+            message, reason = 'Unload stopped after the confirmed device release: %s', 'unload_unfinished'
+        else:
+            message, reason = 'Unload stopped, the device release is not confirmed: %s', 'release_unconfirmed'
+        _LOGGER.error(message, failure_details(error))
+        # Without the cause: Home Assistant logs the traceback, and its message may name an address.
+        raise ConfigEntryError(translation_domain=DOMAIN, translation_key=reason) from None
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         async_remove_panel(hass)

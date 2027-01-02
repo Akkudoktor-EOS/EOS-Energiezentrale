@@ -9,6 +9,7 @@ import json
 import logging
 import re
 from time import monotonic
+from urllib.parse import urlsplit
 
 from aiohttp import ClientError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
@@ -31,6 +32,7 @@ TAP_BLOCK_S = 6 * 3600
 TAP_BLOCK_TIMEOUT_S = 40
 TAP_TOTAL_TIMEOUT_S = 12 * 60
 LOCAL_NETS = tuple(IPv4Network(net) for net in ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'))
+LOCAL_NAME = re.compile(r'[a-z0-9][a-z0-9-]{0,62}\.local\.?')  # An mDNS name, answered within the LAN.
 MINUTE_FIELDS = {'timestamp'} | {f'{p}_{k}' for p in 'abc' for k in
                                  ('avg_voltage', 'total_act_energy', 'total_act_ret_energy')}
 PRICE_AGE = timedelta(seconds=SOURCES['price'][3])
@@ -267,36 +269,47 @@ def minute_window(marker, now):
     return max(int(oldest.timestamp()), center - 3600), min(int(now.timestamp()) // 60 * 60, center + 3600)
 
 
-def minute_site(hass, meter, mac):
-    """Only registered Pro 3EM meters on private IPv4. No client addresses or DNS lookups."""
-    if not meter.config_entry_id:
+def meter_host(url):
+    """Host of a registered meter address: plain HTTP on port 80 to a private IPv4 address or mDNS name."""
+    try:
+        parts = urlsplit(url or '')
+        port = parts.port
+    except ValueError:
         return None
-    entry = hass.config_entries.async_get_entry(meter.config_entry_id)
-    if (not entry or entry.domain != 'shelly' or entry.disabled_by or not entry.unique_id
-            or entry.unique_id.lower() != mac or entry.data.get('port', 80) != 80
-            or entry.data.get('password') or entry.data.get('ssl')):
+    host = parts.hostname or ''
+    if parts.scheme != 'http' or port not in (None, 80):
         return None
-    device = dr.async_get(hass).async_get(meter.device_id) if meter.device_id else None
-    registered_model = device.model_id if device else None
-    model = entry.data.get('model', registered_model)
-    if registered_model and registered_model != model:
-        return None
-    if not isinstance(model, str) or not re.fullmatch(r'SPEM-003[A-Z0-9]{1,24}', model):
-        return None
-    host = entry.data.get('host')
-    if not isinstance(host, str):
-        return None
-    if re.fullmatch(r'[a-z0-9][a-z0-9-]{0,62}\.local\.?', host.lower()):
-        # Use the IP already discovered by this entry's RPC coordinator, never a new DNS lookup.
-        rpc = getattr(getattr(entry, 'runtime_data', None), 'rpc', None)
-        host = getattr(getattr(rpc, 'device', None), 'ip_address', None)
-    if not isinstance(host, str):
-        return None
+    if LOCAL_NAME.fullmatch(host):
+        return host  # Home Assistant's client session resolves mDNS names; no lookup of our own.
     try:
         address = IPv4Address(host)
     except ValueError:
         return None
-    return (str(address), mac, model) if any(address in net for net in LOCAL_NETS) else None
+    return str(address) if any(address in net for net in LOCAL_NETS) else None
+
+
+def minute_site(hass, meter, mac):
+    """A registered Pro 3EM with a local address, from the device registry alone."""
+    if not meter.config_entry_id or not meter.device_id:
+        return None
+    entry = hass.config_entries.async_get_entry(meter.config_entry_id)
+    if not entry or entry.domain != 'shelly' or entry.disabled_by:
+        return None
+    device = dr.async_get(hass).async_get(meter.device_id)
+    # The address is trusted only from the device of the meter's own Shelly entry.
+    if (not isinstance(device, dr.DeviceEntry) or device.disabled_by
+            or device.config_entry_id != meter.config_entry_id
+            or mac not in {key.lower() for domain, key in device.identifiers if domain == 'shelly'}):
+        return None
+    model = device.model_id
+    if not isinstance(model, str) or not re.fullmatch(r'SPEM-003[A-Z0-9]{1,24}', model):
+        return None
+    host = meter_host(device.configuration_url)
+    return (host, mac, model) if host else None
+
+
+class MeterProtected(ValueError):
+    """The meter asks for a password, which the device registry does not hold."""
 
 
 def minute_rows(payload, start, end):
@@ -361,6 +374,8 @@ async def read_minutes(hass, host, mac, model, start, end, *, week=False):
                 or str(info.get('mac')).lower() != mac
                 or not re.fullmatch(r'shellypro3em(?:63|400)?-' + mac, str(info.get('id')))):
             raise ValueError('Meter identity mismatch')
+        if info.get('auth_en'):
+            raise MeterProtected('Meter asks for a password')
         url = f'{base}/emdata/0/data.csv?ts={start}&end_ts={end - 1}&add_keys=true'
         data = await minute_get(session, url, MINUTE_CSV_BYTES)
         return await hass.async_add_executor_job(minute_rows, data, start, end)
@@ -429,6 +444,7 @@ class GridObservation:
         self.minute_cache = {}
         self.meter_lock = asyncio.Lock()
         self.tap = self.tap_task = None
+        self.protected = set()  # MACs of meters that ask for a password: not offered again until reload.
 
     def cancel(self):
         for task in (self.task, self.minute_task, self.tap_task):
@@ -437,11 +453,19 @@ class GridObservation:
         self.minute_cache.clear()
         self.tap = None
 
+    def usable(self, site):
+        return site if site and site[1] not in self.protected else None
+
+    def protect(self, site):
+        if site[1] not in self.protected:
+            self.protected.add(site[1])
+            _LOGGER.info('grid_observation meter needs a password; no minute data until the next reload')
+
     def meter_site(self, values):
         hass = self.coordinator.hass
         _, ordered, _, site, _ = sources(hass, self.coordinator.app.config.options, {'voltages': values['voltages']})
         # The report normalizes the selection first. Detail clients must use that exact ABC order.
-        return site if ordered == values['voltages'] else None
+        return self.usable(site) if ordered == values['voltages'] else None
 
     def tap_request(self, values):
         latest = int(datetime.now(timezone.utc).timestamp()) // 900 * 900
@@ -491,6 +515,10 @@ class GridObservation:
                         if rows:
                             week.rows.update((int(datetime.fromisoformat(r['time']).timestamp()), r) for r in rows)
                             await week.publish(hass)
+        except MeterProtected:
+            self.protect(week.site)
+            week.result = tap_response(week.end)  # Unavailable: nothing of this meter is offered.
+            return
         except Exception as error:  # noqa: BLE001 - never disclose a meter address or response.
             _LOGGER.debug('grid_observation week unavailable (%s)', type(error).__name__)
         result = week.result
@@ -536,6 +564,9 @@ class GridObservation:
                 if not self.coordinator.closing:
                     raise
                 return unavailable
+            except MeterProtected:
+                self.protect(site)
+                return unavailable
             except Exception as error:  # noqa: BLE001 - optional detail, never reveal address or response.
                 _LOGGER.debug('grid_observation minutes unavailable (%s)', type(error).__name__)
                 minutes = []
@@ -555,6 +586,7 @@ class GridObservation:
             hass = self.coordinator.hass
             options = self.coordinator.app.config.options
             sensors, voltages, grid, site, frequencies = sources(hass, options, values)
+            site = self.usable(site)
             sign = grid_factor(options)
             pv = context_entity(hass, options.get('pv_entity'), ('W', 'kW'))
             if pv == grid:

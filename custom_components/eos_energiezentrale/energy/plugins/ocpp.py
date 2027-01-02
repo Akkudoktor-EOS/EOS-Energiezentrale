@@ -6,13 +6,12 @@ charging session. A transaction is only started remotely while a connected
 vehicle waits for authorization.
 """
 import ipaddress
-import os
 import re
 from time import monotonic
 
 from ..sdk import (
     PluginField, PluginInfo, PluginParameterError, WallboxDriver, WallboxFeatures, WallboxReading,
-    parameters, plugin_operation, report_plugin_read,
+    environment_name, environment_secret, parameters, plugin_operation, report_plugin_read,
 )
 
 PROFILE_RENEW_S = 30  # renew a running limit long before its fallback to 0 A
@@ -51,11 +50,11 @@ class OCPPWallbox(WallboxDriver):
         for field, minimum, maximum in (('port',1024,65535), ('connector',1,32), ('max_current',6,80)):
             if not minimum <= values[field] <= maximum or values[field] != int(values[field]):
                 raise PluginParameterError('Invalid OCPP numeric setting', field)
-        for field, pattern in (('charge_point_id',r'[A-Za-z0-9_-]{1,48}'),
-                               ('password_env',r'[A-Za-z_][A-Za-z0-9_]*'), ('id_tag',r'[A-Za-z0-9_-]{1,20}')):
-            if field == 'password_env' and not values[field]:
-                continue
-            if not re.fullmatch(pattern, values[field]):
+        identifiers = (('charge_point_id', re.compile(r'[A-Za-z0-9_-]{1,48}').fullmatch),
+                       ('password_env', lambda name: not name or environment_name(name)),
+                       ('id_tag', re.compile(r'[A-Za-z0-9_-]{1,20}').fullmatch))
+        for field, valid in identifiers:
+            if not valid(values[field]):
                 raise PluginParameterError('Invalid OCPP identifier', field)
         if bool(values['tls_cert']) != bool(values['tls_key']):
             raise PluginParameterError('Configure both OCPP TLS certificate and key', 'tls_cert')
@@ -73,7 +72,7 @@ class OCPPWallbox(WallboxDriver):
         if self.server is None:
             self.server = Server(self.settings)
             self.server.on_write = self.written
-        password = self.settings['password'] or os.environ.get(self.settings['password_env'] or '', '')
+        password = self.settings['password'] or environment_secret(self.settings['password_env'])
         if not 16 <= len(password) <= 200:
             raise OCPPError('OCPP password is unavailable', reason='credential_unavailable', fields=('password_env',))
         if self.server.thread is None:

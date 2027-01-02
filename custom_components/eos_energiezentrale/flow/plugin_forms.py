@@ -17,6 +17,7 @@ from homeassistant.data_entry_flow import section
 from homeassistant.helpers import selector
 
 from ..energy.control.drivers import BATTERY_DRIVERS
+from ..energy.sdk.environment import EnvironmentNameRefused, may_save
 from ..energy.sdk.failures import PluginParameterError
 from ..energy.sdk.parameters import parameters
 from .device_pages import advanced as collapsed
@@ -234,6 +235,8 @@ def plugin_field_errors(factory, values, error, shown=None, hidden=()):
     victron = factory.info.identifier == 'victron_modbus'
     if shown is not None and field.key not in {row.key for row in shown}:
         return {'base': 'victron_' + field.key if victron else 'other_page_invalid'}
+    if isinstance(error, EnvironmentNameRefused):
+        return field_error(factory, field.key, 'env_name_eos', hidden)
     value = values.get(field.key, field.default)
     default = DEFAULT_ERRORS.get((factory.info.kind, factory.info.identifier, field.key))
     if default and value in (None, ''):
@@ -276,7 +279,14 @@ def page_errors(factory, values, shown, hidden=()):
     return {}
 
 
-def configured(factory,values):
+def configured(factory, values, stored=None):
+    """``values`` as the plugin takes them. With ``stored``, the saved parameters of a form: a variable newly
+    named there needs the prefix ``EOS_``."""
     checked = parameters(factory.configuration,values)
     factory(None,checked)  # Constructor and entity-map validation, no device access.
+    if stored is not None:
+        stored = json.loads(stored) if isinstance(stored, str) else stored
+        for field in factory.configuration:
+            if field.key.endswith('_env') and not may_save(checked[field.key], stored.get(field.key, field.default)):
+                raise EnvironmentNameRefused('Environment variable name without the prefix EOS_', field.key)
     return checked

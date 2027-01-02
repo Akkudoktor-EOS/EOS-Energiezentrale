@@ -180,19 +180,21 @@ class GridObservationTests(HomeAssistantCase):
                 self.assertEqual((await request)['status'], 'unavailable')
 
 
-    def shelly(self, relation='parent', foreign=False, frequency=False, entry=None, model='SPEM-003CEBEU63'):
+    def shelly(self, relation='parent', foreign=False, frequency=False, entry=None, model='SPEM-003CEBEU63',
+               url='http://10.24.17.31'):
         """Generate a Shelly Pro parent and three independent HA phase devices."""
         mac = '020000000001'
         self.meter = f'shellypro3em63-{mac}'
         devices, entities = dr.async_get(self.hass), er.async_get(self.hass)
         create = dict(config_entry_id=(entry or self.entry).entry_id)
-        main = devices.async_get_or_create(**create, identifiers={('shelly', mac.upper())}, model_id=model)
+        main = devices.async_get_or_create(**create, identifiers={('shelly', mac.upper())}, model_id=model,
+                                           configuration_url=url)
 
         def register(device, provider, name, key, unit):
             device_key = '020000000002' if relation == 'conflict' and key == 'b_voltage' else mac
             entity = entities.async_get_or_create('sensor', provider, f'{device_key.upper()}-em:0-{key}',
                                                   config_entry=entry,
-                                                  device_id=device.id if relation != 'entities' else None,
+                                                  device_id=device.id if device else None,
                                                   suggested_object_id=name,
                                                   unit_of_measurement=unit)
             self.hass.states.async_set(entity.entity_id, '50' if unit == 'Hz' else '230', {'unit_of_measurement': unit})
@@ -204,7 +206,9 @@ class GridObservationTests(HomeAssistantCase):
         for phase, name in zip('cba', ('hall', 'attic', 'yard')):
             address = '020000000002' if relation == 'conflict' and phase == 'b' else mac
             ident = f'{address.upper()}-em:0-{phase}'
-            if relation in ('parent', 'conflict'):
+            if relation == 'entities':
+                child = None  # Only the entity registry describes these phases.
+            elif relation in ('parent', 'conflict'):
                 child = devices.async_get_or_create_child(**create, identifiers={('shelly', ident)},
                                                            parent_device_id=main.id)
             else:
@@ -234,19 +238,30 @@ class GridObservationTests(HomeAssistantCase):
                    self.shelly_statistics):
             return await self.request(**values)
 
-    async def test_registered_entity_identifiers_and_config_model_work_without_device_names(self):
-        entry = await self.minute_meter(relation='entities')
+    async def test_phases_without_devices_still_count_and_the_model_comes_from_the_device_registry(self):
+        await self.minute_meter(relation='entities', model=None)
         self.assertIsNone((await self.shelly_report())['minute_source'])
-        self.hass.config_entries.async_update_entry(entry, data={**entry.data, 'model': 'SPEM-003CEBEU63'})
+        meter = er.async_get(self.hass).async_get(self.grid).device_id
+        dr.async_get(self.hass).async_update_device(meter, model_id='SPEM-003CEBEU63')
         self.assertEqual((await self.shelly_report())['minute_source'], 'shelly')
         self.assertEqual((await self.request(**self.values))['status'], 'ready')
 
-    async def test_no_minute_access_with_conflicting_metadata_authentication_or_an_invalid_port(self):
-        entry = await self.minute_meter()
-        for extras in ({'model': 'SPEM-003CEBEU400'}, {'model': []}, {'password': 'required'}, {'ssl': True}, {'port': 8123}):
-            self.hass.config_entries.async_update_entry(entry, data={'host': '10.24.17.31', **extras})
-            self.assertIsNone((await self.shelly_report())['minute_source'])
-            self.assertEqual((await self.request(**self.values))['status'], 'unavailable')
+    async def test_no_minute_access_with_an_unusable_registry_entry_or_address(self):
+        await self.minute_meter()
+        devices = dr.async_get(self.hass)
+        meter = devices.async_get(er.async_get(self.hass).async_get(self.grid).device_id)
+        original = dict(model_id=meter.model_id, configuration_url=meter.configuration_url,
+                        new_identifiers=meter.identifiers)
+        for change in ({'model_id': None}, {'model_id': 'SPEM-002'}, {'model_id': 'SPEM-003cebeu63'},
+                       {'configuration_url': 'https://10.24.17.31'}, {'configuration_url': 'https://10.24.17.31:80'},
+                       {'configuration_url': 'http://10.24.17.31:8123'},
+                       {'new_identifiers': {('shelly', '020000000002')}}, {'new_identifiers': {('test', 'meter')}}):
+            with self.subTest(change=change):
+                devices.async_update_device(meter.id, **{**original, **change})
+                self.assertIsNone((await self.shelly_report())['minute_source'])
+                self.assertEqual((await self.request(**self.values))['status'], 'unavailable')
+        devices.async_update_device(meter.id, **original)
+        self.assertEqual((await self.shelly_report())['minute_source'], 'shelly')
         self.assertFalse(self.session.urls)
 
     async def test_a_single_phase_power_sensor_cannot_pass_as_total_grid_power(self):
@@ -540,8 +555,9 @@ class GridObservationTests(HomeAssistantCase):
         self.assertEqual([p['price_ct'] for p in result['history'][-4:]], [11., None, 0., None])
         self.assertEqual(result['history'][-1]['pv_kw'], 1.5)
 
-    async def minute_meter(self, host='10.24.17.31', **kwargs):
-        entry = ConfigEntry(domain='shelly', data={'host': host}, options={}, version=1, minor_version=1,
+    async def minute_meter(self, **kwargs):
+        # The monitor reads the address from the device registry, never from the other integration's data.
+        entry = ConfigEntry(domain='shelly', data={'host': 'unused.invalid'}, options={}, version=1, minor_version=1,
                             source='user', title='Meter', unique_id='020000000001',
                             discovery_keys=MappingProxyType({}), subentries_data=[])
         with patch.object(self.hass.config_entries, 'async_setup', new_callable=AsyncMock):
@@ -569,7 +585,7 @@ class GridObservationTests(HomeAssistantCase):
             {'time': (self.marker + timedelta(minutes=1)).isoformat(), 'volts': [231., 232., 233.],
              'watts': [60., 60., 0.], 'power': 120., 'min_v': [None] * 3, 'max_v': [None] * 3}])
         self.assertEqual(len(self.session.urls), 2)
-        self.assertTrue(self.session.urls[0].endswith('/rpc/Shelly.GetDeviceInfo'))
+        self.assertEqual(self.session.urls[0], 'http://10.24.17.31/rpc/Shelly.GetDeviceInfo')
         ts = int(self.marker.timestamp())
         self.assertTrue(self.session.urls[1].endswith(
             f'/emdata/0/data.csv?ts={ts-3600}&end_ts={ts+3599}&add_keys=true'))
@@ -640,13 +656,27 @@ class GridObservationTests(HomeAssistantCase):
         self.assertTrue(all(path.endswith('/rpc/Shelly.GetDeviceInfo') for path in self.session.urls))
         self.assertEqual(len(self.session.urls), 5)
 
-    async def test_an_untrusted_host_never_becomes_a_network_request(self):
-        entry = await self.minute_meter(host=None)
-        for host in (None, 'example.invalid', '127.0.0.1', '169.254.169.254', '8.8.8.8', '10.0.0.1:8000',
-                     'user@example.invalid', 'http://example.invalid/'):
-            self.hass.config_entries.async_update_entry(entry, data={'host': host})
-            self.assertEqual((await self.request(**self.values))['status'], 'unavailable')
-            self.assertIsNone((await self.shelly_report())['minute_source'])
+    async def test_an_address_registered_by_another_integration_is_never_used(self):
+        await self.minute_meter(relation='entities')
+        foreign = dr.async_get(self.hass).async_get_or_create(
+            config_entry_id=self.entry.entry_id, identifiers={('shelly', '020000000001')},
+            model_id='SPEM-003CEBEU63', configuration_url='http://10.24.17.99')
+        er.async_get(self.hass).async_update_entity(self.grid, device_id=foreign.id)
+        self.assertIsNone((await self.shelly_report())['minute_source'])
+        self.assertEqual((await self.request(**self.values))['status'], 'unavailable')
+        self.assertFalse(self.session.urls)
+
+    async def test_an_untrusted_address_never_becomes_a_network_request(self):
+        await self.minute_meter()
+        devices = dr.async_get(self.hass)
+        meter = er.async_get(self.hass).async_get(self.grid).device_id
+        for url in (None, 'http://example.invalid', 'http://127.0.0.1', 'http://169.254.169.254', 'http://8.8.8.8',
+                    'http://10.0.0.1:8000', 'http://user@example.invalid', 'http://[fd00::1]', 'http://meter.lan',
+                    'http://meter.example.local', 'homeassistant://config/devices'):
+            with self.subTest(url=url):
+                devices.async_update_device(meter, configuration_url=url)
+                self.assertEqual((await self.request(**self.values))['status'], 'unavailable')
+                self.assertIsNone((await self.shelly_report())['minute_source'])
         self.assertFalse(self.session.urls)
 
     async def test_truncated_oversize_or_bad_csv_does_not_expose_exception_details(self):
@@ -657,16 +687,37 @@ class GridObservationTests(HomeAssistantCase):
             self.assertEqual(result, {'status': 'unavailable', 'minutes': [], 'source': 'shelly'})
         self.assertEqual(len(self.session.urls), 8)
 
-    async def test_minute_detail_accepts_the_registered_rpc_address_for_a_local_hostname_only(self):
-        entry = await self.minute_meter(host='meter.local')
-        self.assertEqual((await self.request(**self.values))['status'], 'unavailable')
-        self.assertFalse(self.session.urls)
-        entry.runtime_data = SimpleNamespace(rpc=SimpleNamespace(device=SimpleNamespace(ip_address='10.24.17.31')))
+    async def test_a_registered_local_name_is_used_as_it_is_and_never_appears_in_the_answer(self):
+        await self.minute_meter(url='http://Meter.local')
+        self.assertEqual((await self.shelly_report())['minute_source'], 'shelly')
         result = await self.request(**dict(self.values, minute_at=self.marker.strftime('%Y-%m-%dT%H:%M:00.000Z')))
         self.assertEqual(result['status'], 'ready')
         self.assertEqual(len(result['minutes']), 2)
-        self.assertNotIn('10.24.17.31', json.dumps(result))
+        self.assertEqual(len(self.session.urls), 2)
+        self.assertTrue(all(url.startswith('http://meter.local/') for url in self.session.urls))
+        self.assertNotIn('meter.local', json.dumps(result))
         self.assertNotIn(self.meter, json.dumps(result))
+
+    async def test_a_password_protected_meter_is_asked_once_and_not_offered_again(self):
+        await self.minute_meter()
+        logger = 'custom_components.eos_energiezentrale.bridge.grid_observation'
+        self.session.overrides = {'auth_en': True, 'mac': '020000000002'}  # Not this meter: nothing to remember.
+        self.assertEqual((await self.request(**self.values))['status'], 'unavailable')
+        self.assertEqual((await self.shelly_report())['minute_source'], 'shelly')
+        self.session.overrides = {'auth_en': True}
+        later = dict(self.values, minute_at=(self.marker + timedelta(minutes=5)).isoformat())
+        with self.assertLogs(logger, 'INFO') as log:
+            result = await self.request(**later)  # The first answer is cached briefly.
+        self.assertEqual(result, {'status': 'unavailable', 'minutes': [], 'source': 'shelly'})
+        self.assertNotIn('10.24.17.31', str(log.output))
+        self.assertNotIn(self.meter, str(log.output))
+        self.assertIsNone((await self.shelly_report())['minute_source'])
+        self.session.overrides = {}  # Only a reload asks the meter again.
+        unread = dict(self.values, minute_at=(self.marker + timedelta(minutes=10)).isoformat())
+        self.assertEqual((await self.request(**unread))['status'], 'unavailable')
+        self.assertIsNone((await self.shelly_report())['minute_source'])
+        self.assertEqual(len(self.session.urls), 2)
+        self.assertTrue(all(url.endswith('/rpc/Shelly.GetDeviceInfo') for url in self.session.urls))
 
     async def test_minute_window_clips_to_closed_data_and_duplicate_minutes_stay_missing(self):
         await self.minute_meter()
@@ -882,6 +933,16 @@ class GridObservationTests(HomeAssistantCase):
         self.assertEqual(edge['minutes'][2]['max_v'], [231., 232., None])
         self.assertEqual(await self.poll(**self.week), result)
         self.assertEqual(len(self.session.urls), 6)  # One successful block and two timeouts.
+
+    async def test_tap_week_stops_at_a_password_protected_meter(self):
+        await self.tap_meter()
+        self.session.overrides = {'auth_en': True}
+        await self.request(**self.week)
+        result = await self.wait_for_week()
+        self.assertEqual((result['status'], result['count'], result['events']), ('unavailable', 0, []))
+        self.assertIsNone((await self.shelly_report())['minute_source'])
+        self.assertEqual(len(self.session.urls), 1)
+        self.assertFalse(self.blocks)
 
     async def test_stopping_the_panel_cancels_the_tap_download_and_does_not_resume_it(self):
         await self.tap_meter()

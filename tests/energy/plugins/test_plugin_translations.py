@@ -130,6 +130,18 @@ def test_a_taken_wallbox_names_the_other_car_and_the_folded_section(language):
         assert section in messages['wallbox_shared_advanced']
 
 
+def test_a_refused_variable_name_is_explained_at_the_field_and_for_the_folded_section():
+    for language in ('de', 'en', 'es'):
+        resource = texts(language)
+        assert 'EOS_' in resource['options']['error']['env_name_eos'], language
+        for errors, step in (('config/error', 'config/step/vehicle_control'),
+                             ('config_subentries/vehicle/error', 'config_subentries/vehicle/step/control')):
+            messages = at(resource, errors.split('/'))
+            section = at(resource, step.split('/'))['sections'][ADVANCED]['name']
+            assert 'EOS_' in messages['env_name_eos'] and 'EOS_' in messages['env_name_eos_advanced'], language
+            assert section in messages['env_name_eos_advanced'], language
+
+
 def test_the_copies_of_the_field_texts_are_up_to_date():
     spec = importlib.util.spec_from_file_location('plugin_form_texts', ROOT / 'tools' / 'plugin_form_texts.py')
     tool = importlib.util.module_from_spec(spec)

@@ -1,12 +1,12 @@
 """Validated controller configuration and durable daily settings."""
 import json
 import logging
-import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from ..sdk.environment import environment_name, environment_secret, name_problem
 from ..sdk.states import ENTITY
 from ..adapters.eos_api import EOS, EOS_TIMEOUT_S
 from ..adapters.influx import Influx
@@ -162,11 +162,13 @@ def influx_credential(options, environment=None):
     env_name = options.get("influx_password_env", "")
     if not env_name:
         return options["influx_password"]
-    if not isinstance(env_name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", env_name):
+    if not environment_name(env_name):
         raise ValueError("Invalid external secret name")
-    source = os.environ if environment is None else environment
-    value = source.get(env_name)
-    if not isinstance(value, str) or not value:
+    if name_problem(env_name) == "forbidden":
+        # Never read: the history cannot sign in, but an installation with such a name still starts.
+        return ""
+    value = environment_secret(env_name, environment)
+    if not value:
         raise ValueError("External InfluxDB secret is unavailable")
     return value
 

@@ -274,6 +274,14 @@ und die Steuerung bleibt aus. Eine nicht bestätigte Freigabe während des Ausfa
 bleibt der Fehler `release` und wird in jedem Zyklus wiederholt. Er endet, sobald eine
 Freigabe bestätigt ist oder die wieder aufgenommene Steuerung das Gerät erneut regelt.
 
+Lässt sich die Freigabe beim Entladen der Integration nicht bestätigen, erscheint
+`Unload stopped, the device release is not confirmed: <Ausnahmetyp und Ursache ohne Adressen>`
+als ERROR, und die Integrationsseite nennt den Grund. Die Integration bleibt mit ihrem Ausschalter
+geladen, die Freigabe wird weiter versucht; neu laden lässt sie sich erst nach einem Neustart von
+Home Assistant. Scheitert erst danach etwas, etwa das Schließen einer Geräteverbindung, erscheint
+stattdessen `Unload stopped after the confirmed device release: …`; die Freigabe ist dann bestätigt,
+und die Integrationsseite sagt das.
+
 Genauso pausiert die Steuerung, wenn ein Victron GX keine ESS-Regelung (`hub4`) anbietet,
 z. B. mit Multi RS oder kurz nach einem Neustart des GX. `control_resume` erscheint dann
 sofort, mit `details.reason` `ess_service_missing` und eigenem Hinweistext; nach 30 Minuten
@@ -366,6 +374,13 @@ Fahrzeuge. Bei Victron-Modbusfehlern werden Leseabschnitt, Unit, Registeradresse
 Anzahl und Ausnahme-Code übernommen, soweit vorhanden. Wiederholungen werden pro
 Plugin-Instanz dedupliziert; ein wieder erfolgreicher Abruf erzeugt einen INFO-Eintrag.
 Dies gilt auch für die bisherige Fronius-Speichergruppe.
+
+Nennt eine gespeicherte Einstellung eine Umgebungsvariable ohne `EOS_` am Anfang (aus einer früheren
+Version), vermerkt der Start `environment_name_without_prefix` mit dem Parameter (`influx_password_env` bzw.
+`password_env`), beim Wallbox-Plugin auch mit dessen Kennung; der Zugang funktioniert weiter.
+`environment_name_not_read` steht für `SUPERVISOR_TOKEN` oder `HASSIO_TOKEN`: Diese Tokens von Home Assistant
+werden nie gelesen. Namen und Werte stehen nicht im Log. Beheben: die Variable unter einem Namen mit `EOS_`
+bereitstellen und diesen in der Einstellung eintragen.
 
 Alle drei Victron-Plugins (`victron_modbus`, `victron_ha`, `victron_gx`) erfassen
 zusätzlich Fehler beim Ermitteln der Leistungsgrenzen, bei ESS-Steuerbefehlen und
@@ -461,6 +476,9 @@ als INFO. Bei optionalen Abfragen gibt es folgende DEBUG-Meldungen.
   `grid_observation price history unavailable` (Preis).
 - `grid_observation minutes unavailable (<Ausnahmetyp>)` (Shelly-Minutenfenster)
   oder `grid_observation week unavailable (<Ausnahmetyp>)` (Shelly-Wochensuche).
+
+Verlangt der Zähler ein Passwort, erscheint einmal `grid_observation meter needs a password; no
+minute data until the next reload` als INFO; die Minutensuche wird bis dahin nicht mehr angeboten.
 
 Die 5-Minuten-Spannungswerte bleiben bei diesen optionalen Fehlern verfügbar.
 Messlücken und Indexstufen erzeugen keine Warnung. Die Meldungen enthalten weder
@@ -664,6 +682,14 @@ stays off. Refusals and wrong confirmations of a device still switch control off
 An unconfirmed release during the outage remains the `release` error and is retried
 every cycle. It ends once a release is confirmed or resumed control commands the device again.
 
+If the release cannot be confirmed while the integration is unloaded,
+`Unload stopped, the device release is not confirmed: <exception type and cause, no addresses>`
+appears at ERROR level and the integration page names the reason. The integration stays loaded with
+its off switch and keeps retrying the release; it can only be reloaded after a restart of Home
+Assistant. If something fails only after that, such as closing a device connection,
+`Unload stopped after the confirmed device release: …` appears instead; the release is confirmed
+then, and the integration page says so.
+
 Control pauses in the same way if a Victron GX offers no ESS control (`hub4`), e.g. with a
 Multi RS or shortly after a restart of the GX. `control_resume` then appears at once, with
 `details.reason` `ess_service_missing` and its own notice text; after 30 minutes `runtime`
@@ -789,6 +815,13 @@ protocol context. Valid zero readings and disabled optional sources remain valid
 Native configuration forms, plugin registration and integration setup log rejected
 configurations with parameter names, never parameter values.
 
+A stored setting that names an environment variable without the prefix `EOS_` (from an older version) is
+noted at the start as `environment_name_without_prefix` with the parameter (`influx_password_env` or
+`password_env`) and, for a wallbox, its plugin ID; the access keeps working. `environment_name_not_read`
+means `SUPERVISOR_TOKEN` or `HASSIO_TOKEN`: these tokens of Home Assistant are never read. Neither names nor
+values are logged. To resolve it, provide the variable under a name starting with `EOS_` and enter that name
+in the setting.
+
 The go-e plugin (`goe_http_v2`) also reads the charger's own decision on every
 poll: vehicle state (`car`), force state (`frc`), permission (`alw`), reason
 (`modelStatus`, e.g. `NotChargingBecauseAccessControlWait`), access control
@@ -868,6 +901,9 @@ the following DEBUG messages.
   `grid_observation price history unavailable` (price).
 - `grid_observation minutes unavailable (<exception type>)` (Shelly minute window)
   or `grid_observation week unavailable (<exception type>)` (Shelly weekly scan).
+
+If the meter asks for a password, `grid_observation meter needs a password; no minute data until
+the next reload` appears once at INFO level, and the minute search is no longer offered until then.
 
 Five-minute voltage readings remain available if these optional queries fail.
 Gaps and index levels do not trigger warnings. These messages omit readings,

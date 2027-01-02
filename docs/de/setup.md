@@ -358,8 +358,11 @@ meldet sich EOS im Netz als `_akkudoktor-eos._tcp`. Home Assistant zeigt dann un
 - Die Integration steuert eine Anlage und erlaubt einen Eintrag: Sobald er besteht, zeigt die
   Integrationsseite kein **Hub hinzufügen** mehr, und Home Assistant bietet kein weiteres EOS an.
 - Der Eintrag merkt sich die Kennung von EOS. Solange er läuft, achtet die Integration selbst auf
-  die Ankündigung: Bekommt EOS eine neue IP-Adresse, übernimmt der Eintrag sie und lädt neu;
-  antwortet EOS dort nicht, bleibt die alte. Eine Adresse mit Namen (etwa
+  die Ankündigung: Bekommt EOS eine neue IP-Adresse, übernimmt der Eintrag sie und lädt neu. Die
+  neue Adresse gilt aber erst, wenn EOS unter der alten nicht mehr antwortet, denn jedes Gerät im
+  Netz kann sich mit dieser Kennung ankündigen. Antwortet die alte noch, prüft die Integration nach
+  etwa einer Minute noch einmal; läuft das alte EOS weiter, schalte es ab und lade die Integration
+  neu. Antwortet EOS unter der neuen Adresse nicht, bleibt die alte. Eine Adresse mit Namen (etwa
   `http://homeassistant.local:8503`) bleibt unverändert, weil sie weiter funktioniert. Trägst du
   selbst eine andere Adresse ein (Konfigurieren → Verbindung), folgt der Eintrag dem bisherigen EOS
   nicht mehr; die Kennung des neuen übernimmt er, sobald es sich unter dieser Adresse meldet. Dafür muss
@@ -486,7 +489,7 @@ nutzbar. Im Dialog **InfluxDB-Verlauf** eintragen:
 | Datenbank / `influx_database` | `homeassistant` |
 | Benutzer / `influx_user` | Vorhandener DB-Benutzer, beispielsweise `homeassistant`; vorzugsweise ein eigener Lesebenutzer. |
 | Passwort / `influx_password` | Tatsächliches Passwort dieses Datenbankbenutzers. |
-| Passwort-Umgebungsvariable / `influx_password_env` | Optional: Name einer Umgebungsvariable im **Home-Assistant-Core-Prozess**. Anstelle des Passworts wird nur dieser Name in der Integration gespeichert. |
+| Passwort-Umgebungsvariable / `influx_password_env` | Optional: Name einer Umgebungsvariable im **Home-Assistant-Core-Prozess**. Anstelle des Passworts wird nur dieser Name in der Integration gespeichert. Ein neu eingetragener Name beginnt mit `EOS_`. |
 
 Der Hostname ist ein Beispiel für die entsprechende HA-App. Verwende den Host
 deiner Installation; im HA-Core-Container muss dieser auflösbar und erreichbar sein.
@@ -683,7 +686,9 @@ Vorhandene Backups und Logdateien werden durch die Migration nicht bereinigt.
 
 Alternativ stellt der Administrator das Passwort vor dem Start des
 **Home-Assistant-Core-Prozesses** über eine Umgebungsvariable bereit und trägt nur
-deren Namen ein. Die Bereitstellung ist installationsabhängig; eine Variable in
+deren Namen ein, neu nur einen mit `EOS_` am Anfang, etwa `EOS_INFLUX_PASSWORD`. Ein früher gespeicherter
+Name ohne `EOS_` gilt weiter und steht beim Start als Hinweis im Log; `SUPERVISOR_TOKEN` und `HASSIO_TOKEN`
+werden nie gelesen. Die Bereitstellung ist installationsabhängig; eine Variable in
 einem separaten Add-on reicht nicht aus. Beim Umstellen wird das gespeicherte
 Passwort aus dem aktiven Eintrag entfernt. Ist die Variable nicht vorhanden, kann
 die Integration nicht mit diesem Zugang starten. Zugriff auf Prozessumgebung und

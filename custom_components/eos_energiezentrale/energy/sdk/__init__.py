@@ -12,6 +12,7 @@ from .contracts import (
 from .device_io import DeviceConfirmationError, DeviceNotReady, PendingStart, confirmed_state, entities
 from .diagnostics import entity_reading, partial_read_failure, plugin_operation, report_plugin_read
 from .entity_wallbox import EntityWallbox
+from .environment import environment_name, environment_secret
 from .failures import DeviceReadError, GridChargeUnavailable, HardwareAPIError, PluginParameterError
 from .http import NoRedirect, RequestDeadline, base_url, request
 from .measurements import house_consumption
@@ -32,6 +33,6 @@ __all__ = [
     'EntityWallbox', 'DeviceReadError', 'GridChargeUnavailable', 'HardwareAPIError', 'PluginParameterError',
     'NoRedirect', 'RequestDeadline', 'base_url', 'request', 'parameters',
     'aggregate_supply', 'checked_supply', 'fronius_entity_supply', 'bounded', 'reading', 'report_time',
-    'house_consumption',
+    'house_consumption', 'environment_name', 'environment_secret',
     'distribute', 'total', 'instant', 'number', 'WriteDurability', 'entity_names', 'report_write',
 ]

@@ -2858,7 +2858,7 @@
           "nominal_voltage": "Tensión por fase, normalmente 230 V.",
           "simulate_unplugging": "Ayuda a coches que no reanudan la carga tras una pausa.",
           "username": "Solo si la wallbox pide inicio de sesión.",
-          "password_env": "Nombre de una variable de entorno de Home Assistant con la contraseña.",
+          "password_env": "Nombre de una variable de entorno de Home Assistant con la contraseña. Un nombre nuevo empieza por EOS_.",
           "bind_address": "Dirección IP en la que la wallbox alcanza Home Assistant.",
           "port": "Un puerto por wallbox, p. ej. 9000.",
           "charge_point_id": "Como está en la wallbox; también es el usuario de acceso.",
@@ -2917,7 +2917,7 @@
               "max_current": "Lo máximo que la wallbox puede dar por fase.",
               "nominal_voltage": "Tensión por fase, normalmente 230 V.",
               "password": "Al menos 16 caracteres. Déjala vacía para conservar la contraseña guardada o la última válida que has introducido; para usar una variable de entorno, cambia su nombre.",
-              "password_env": "Nombre de una variable de entorno de Home Assistant con la contraseña.",
+              "password_env": "Nombre de una variable de entorno de Home Assistant con la contraseña. Un nombre nuevo empieza por EOS_.",
               "phase_feedback": "Indica cuántas fases se usan ahora. Necesario con ayudantes de fases.",
               "phase_switching": "Activado si la wallbox puede cambiar entre una y tres fases.",
               "phases": "Con cuántas fases se carga, o el regulador de Home Assistant que las ajusta. Vacío sin conmutación de fases: trifásico.",
@@ -3214,7 +3214,9 @@
       "phases_or_no_switching": "Sin una entidad de fases, desactiva «Usar conmutación de fases». La wallbox carga entonces con tres fases, o con una para un vehículo monofásico.",
       "limit_unit_missing": "Esta entidad no tiene la unidad W o kW. Indica la unidad (unit_of_measurement) en la entidad o el ayudante de Home Assistant.",
       "limit_range_unsuitable": "Esta entidad no sirve como límite: su valor mínimo puede ser de 100 W como máximo y el valor máximo debe ser mayor.",
-      "mode_needed": "Sin esta entrada EOS no puede controlar la batería. Si tu batería solo tiene una opción para ello, elige la misma para «Normal» y «EOS fija límites». Si EOS no debe controlarla, elige «Solo mostrar» en el control."
+      "mode_needed": "Sin esta entrada EOS no puede controlar la batería. Si tu batería solo tiene una opción para ello, elige la misma para «Normal» y «EOS fija límites». Si EOS no debe controlarla, elige «Solo mostrar» en el control.",
+      "env_name_eos": "No se acepta este nombre de variable. Un nombre nuevo empieza por EOS_ (solo letras, cifras y _).",
+      "env_name_eos_advanced": "En «Avanzado»: no se acepta este nombre de variable de entorno. Un nombre nuevo empieza por EOS_ (solo letras, cifras y _)."
     },
     "abort": {
       "already_configured": "Ya configurado",
@@ -3310,6 +3312,9 @@
           "influx_user": "Usuario de InfluxDB de solo lectura",
           "influx_password": "Contraseña de InfluxDB",
           "influx_password_env": "Variable de entorno con la contraseña de InfluxDB (opcional)"
+        },
+        "data_description": {
+          "influx_password_env": "Nombre de una variable de entorno de Home Assistant con la contraseña. Un nombre nuevo empieza por EOS_."
         }
       },
       "language_timeout": {
@@ -3666,7 +3671,8 @@
       "fee_needed": "Introduce el recargo. Está en el contrato o la hoja de precios de tu comercializadora.",
       "feedin_price_needed": "Introduce la compensación por kWh, p. ej. 8,03. Si no recibes nada, elige «Sin compensación».",
       "pick_choice": "Elige una entrada de la lista.",
-      "st_needed": "Introduce la tarifa normal (ST). Figura en la hoja de precios de tu operador de red."
+      "st_needed": "Introduce la tarifa normal (ST). Figura en la hoja de precios de tu operador de red.",
+      "env_name_eos": "No se acepta este nombre de variable. Un nombre nuevo empieza por EOS_ (solo letras, cifras y _)."
     },
     "abort": {
       "not_loaded": "La integración no está en marcha.",
@@ -4619,6 +4625,12 @@
     },
     "measurement_check_unconfirmed": {
       "message": "La comprobación de las mediciones ha encontrado algo. Léelo en el panel de EOS Energiezentrale y confírmalo una vez al activar el control."
+    },
+    "release_unconfirmed": {
+      "message": "Un dispositivo no ha confirmado su liberación. EOS Energiezentrale sigue cargada con su interruptor de apagado y lo sigue intentando. Revisa los dispositivos y reinicia Home Assistant antes de recargar la integración."
+    },
+    "unload_unfinished": {
+      "message": "Los dispositivos han confirmado su liberación, pero EOS Energiezentrale no pudo terminar de descargarse. Sigue cargada y el registro indica la causa. Reinicia Home Assistant antes de recargar la integración."
     }
   },
   "config_subentries": {
@@ -7408,7 +7420,7 @@
             "nominal_voltage": "Tensión por fase, normalmente 230 V.",
             "simulate_unplugging": "Ayuda a coches que no reanudan la carga tras una pausa.",
             "username": "Solo si la wallbox pide inicio de sesión.",
-            "password_env": "Nombre de una variable de entorno de Home Assistant con la contraseña.",
+            "password_env": "Nombre de una variable de entorno de Home Assistant con la contraseña. Un nombre nuevo empieza por EOS_.",
             "bind_address": "Dirección IP en la que la wallbox alcanza Home Assistant.",
             "port": "Un puerto por wallbox, p. ej. 9000.",
             "charge_point_id": "Como está en la wallbox; también es el usuario de acceso.",
@@ -7467,7 +7479,7 @@
                 "max_current": "Lo máximo que la wallbox puede dar por fase.",
                 "nominal_voltage": "Tensión por fase, normalmente 230 V.",
                 "password": "Al menos 16 caracteres. Déjala vacía para conservar la contraseña guardada o la última válida que has introducido; para usar una variable de entorno, cambia su nombre.",
-                "password_env": "Nombre de una variable de entorno de Home Assistant con la contraseña.",
+                "password_env": "Nombre de una variable de entorno de Home Assistant con la contraseña. Un nombre nuevo empieza por EOS_.",
                 "phase_feedback": "Indica cuántas fases se usan ahora. Necesario con ayudantes de fases.",
                 "phase_switching": "Activado si la wallbox puede cambiar entre una y tres fases.",
                 "phases": "Con cuántas fases se carga, o el regulador de Home Assistant que las ajusta. Vacío sin conmutación de fases: trifásico.",
@@ -7585,7 +7597,9 @@
         "device_unreachable": "El equipo no responde en esta dirección. ¿Es correcta la dirección y está activado Modbus TCP en el equipo? Si solo está apagado ahora, envía la página otra vez.",
         "wallbox_shared": "Este cargador ya está asignado a «{other}». Cada cargador pertenece a un solo coche eléctrico. Cambia los campos o elige abajo cómo continuar.",
         "wallbox_shared_advanced": "Un valor en «Avanzado» ya pertenece al cargador de «{other}». Cada cargador pertenece a un solo coche eléctrico. Cámbialo allí o elige abajo cómo continuar.",
-        "phases_or_no_switching": "Sin una entidad de fases, desactiva «Usar conmutación de fases». La wallbox carga entonces con tres fases, o con una para un vehículo monofásico."
+        "phases_or_no_switching": "Sin una entidad de fases, desactiva «Usar conmutación de fases». La wallbox carga entonces con tres fases, o con una para un vehículo monofásico.",
+        "env_name_eos": "No se acepta este nombre de variable. Un nombre nuevo empieza por EOS_ (solo letras, cifras y _).",
+        "env_name_eos_advanced": "En «Avanzado»: no se acepta este nombre de variable de entorno. Un nombre nuevo empieza por EOS_ (solo letras, cifras y _)."
       },
       "abort": {
         "invalid_plugin": "Este plugin no existe.",
