@@ -77,7 +77,6 @@ class OCPPWallbox(WallboxDriver):
         self.server = None
         self.profile_at = -1000.
         self.features = self._features(values['phase_switching'])
-        self.start_at = None  # when the charger accepted a remote start that has no transaction yet
         self.phase_paused = None  # (monotonic, UTC) of the pause before the relay may move
 
     @staticmethod
@@ -218,13 +217,13 @@ class OCPPWallbox(WallboxDriver):
         repeated, amps = limited < amps, limited
         with server.changed:
             transaction, waiting = server.transaction, server.status == 'Preparing'
-            if transaction is not None or server.status == 'Available' or server.limit is None:
-                self.start_at = None  # Started, unplugged or connected anew.
-            overdue = self.start_at is not None and monotonic() - self.start_at >= START_CONFIRM_S
+            if server.limit is None:
+                server.start_at = None  # Connected anew.
+            overdue = server.start_at is not None and monotonic() - server.start_at >= START_CONFIRM_S
             unconfirmed = overdue and bool(server.limit)
             if overdue:
-                self.start_at = None  # After a pause in between this is a new start.
-            starting = self.start_at is not None
+                server.start_at = None  # After a pause in between this is a new start.
+            starting = server.start_at is not None
             idle = ((repeated if transaction is not None else starting or not waiting)
                     and server.limit == amps
                     and monotonic() - self.profile_at < PROFILE_RENEW_S)
@@ -239,15 +238,19 @@ class OCPPWallbox(WallboxDriver):
             # A running transaction resumes with the new limit; a vehicle that has not yet
             # requested a session starts by itself once it does (the default profile applies).
             return
+        with server.changed:
+            # Before the command: the transaction may arrive ahead of the answer.
+            server.start_at = monotonic()
         try:
             self._operation_context = {'stage':'remote_start_transaction'}
             server.request(call.RemoteStartTransaction(connector_id=server.connector, id_tag=self.settings['id_tag']))
         except Exception as error:
             error._plugin_failure_context = dict(self._operation_context)
+            with server.changed:
+                server.start_at = None
             self._without_late_start()
             raise
         # The transaction is checked in the following cycles: waiting here would block all control.
-        self.start_at = monotonic()
 
     def _without_late_start(self):
         """No late start may inherit a positive default profile."""

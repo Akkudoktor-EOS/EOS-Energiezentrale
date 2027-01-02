@@ -154,7 +154,7 @@ class Session(ChargePoint):
             server.seen()
             if connector_id == server.connector:
                 # Remote or local start (RFID, free charging); the charging profile decides the current.
-                server.transaction = transaction
+                server.transaction, server.start_at = transaction, None
                 server.rebooted = False
                 server.changed.notify_all()
         return call_result.StartTransaction(transaction_id=transaction, id_tag_info={'status':'Accepted'})
@@ -252,6 +252,9 @@ class Server:
         self.status = 'unknown'
         # Freshness uses the local receipt time: charger clocks may be wrong or lag.
         self.watts = self.watts_at = self.watts_time = self.offered = self.limit = self.transaction = None
+        # When a remote start was sent that has no transaction yet; the handlers end the wait,
+        # so a session that began and ended between two cycles is no failed start.
+        self.start_at = None
         self.last_seen = self.seen_at = None
         # Newest charger time so far and the receipt of it.
         self.charger_stamp = self.stamp_at = None
@@ -276,7 +279,7 @@ class Server:
         self.last_seen, self.seen_at = monotonic(), utc_now()
 
     def forget_transaction(self):
-        self.transaction = None
+        self.transaction = self.start_at = None
         # Without a transaction nothing is drawn; a known zero is a valid measurement.
         self.watts, self.watts_at, self.watts_time = 0., monotonic(), utc_now()
 
@@ -292,6 +295,11 @@ class Server:
         if not self.can_switch():
             return self.phases
         return self.sent if self.settled and self.sent else self.measured or self.sent or self.phases
+
+    def on_one_phase(self):
+        """Whether one phase is in use, also while the next vehicle is already calculated with three."""
+        return self.used_phases() == 1 or (self.can_switch() and self.settled and self.sent == 1
+                                           and not self.phases_unconfirmed)
 
     def phase_problem(self):
         if self.switching and self.phases_supported is False:
@@ -426,7 +434,7 @@ class Server:
             values = [value for value in block.get('sampled_value', [])
                       if value.get('context') not in BOUNDARY_CONTEXTS]
             watts = power_watts(values, self.phases)
-            if watts is None and self.legs_complete and self.used_phases() == 1:
+            if watts is None and self.legs_complete and self.on_one_phase():
                 # Some chargers leave out the phases that are switched off.
                 watts = power_watts(values, 1)
             self.check_phases(values, watts)
@@ -441,7 +449,7 @@ class Server:
         if (self.transaction is None and type(transaction) is int and transaction > 0
                 and transaction not in self.finished_transactions and self.status in ACTIVE):
             # Restore an ongoing session after a server restart/reconnect.
-            self.transaction = transaction
+            self.transaction, self.start_at = transaction, None
 
     def healthy_for_charging(self):
         watts, _ = self.power()

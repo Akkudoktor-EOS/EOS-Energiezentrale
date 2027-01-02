@@ -269,6 +269,27 @@ def test_a_pause_while_the_start_is_open_keeps_a_late_start_at_zero(monkeypatch)
     asyncio.run(scenario())
 
 
+@pytest.mark.parametrize('ended',['Finishing','Preparing','Available'])
+def test_a_session_that_ended_between_two_cycles_is_no_failed_start(monkeypatch,ended):
+    from custom_components.eos_energiezentrale.energy.plugins import ocpp as plugin
+    async def scenario():
+        async with station() as (box,cp,_,_):
+            await asyncio.to_thread(box.charge,16,await asyncio.to_thread(read,box))
+            await asyncio.gather(*cp.tasks)
+            # An unchanged current is only held, so no further charge sees the running session.
+            await cp.call(call.StopTransaction(transaction_id=cp.transaction,meter_stop=1,
+                timestamp=datetime.now(timezone.utc).isoformat()))
+            await cp.status(ended)
+            if ended=='Available':
+                await cp.status('Preparing')
+            monkeypatch.setattr(plugin,'START_CONFIRM_S',0)
+            await asyncio.to_thread(box.charge,16,await asyncio.to_thread(read,box))
+            assert all(period[0]['limit']==16 for period in cp.limits())
+            starts=[command[0] for command in cp.control()].count('start')
+            assert starts==(1 if ended=='Finishing' else 2)
+    asyncio.run(scenario())
+
+
 def test_a_session_started_by_the_charger_itself_is_accepted_and_regulated():
     async def scenario():
         async with station() as (box,cp,_,_):
@@ -1170,6 +1191,21 @@ def test_the_next_vehicle_starts_with_three_phases_after_an_idle_pause(monkeypat
             await asyncio.to_thread(box.charge,16,await sampled(box,cp,2300,0,0))
             assert cp.limits()[-1] == [{'start_period':0,'limit':0.,'number_phases':1}]
             await asyncio.to_thread(box.charge,16,await sampled(box,cp,0,0,0))
+            assert cp.limits()[-1][0] == {'start_period':0,'limit':16.,'number_phases':3}
+    asyncio.run(scenario())
+
+
+def test_the_next_vehicle_is_measured_while_the_relay_is_still_on_one_phase(monkeypatch):
+    # This charger leaves out switched-off phases and starts the session itself.
+    async def scenario():
+        async with switching_station(monkeypatch) as (box,cp,state):
+            await on_one_phase(box,cp,state)
+            await cp.status('Available')
+            await cp.status('Charging')
+            state = await sampled(box,cp,2300,names=('L1',))
+            assert state.watts == 2300 and state.phases == 3
+            await asyncio.to_thread(box.charge,16,state)
+            await asyncio.to_thread(box.charge,16,await sampled(box,cp,0,names=('L1',)))
             assert cp.limits()[-1][0] == {'start_period':0,'limit':16.,'number_phases':3}
     asyncio.run(scenario())
 
