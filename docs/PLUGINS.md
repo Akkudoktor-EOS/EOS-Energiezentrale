@@ -16,6 +16,7 @@ wird die Tabelle angepasst.
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
+| LG ESS Home 8/10 / local HTTPS interface | `lg_ess` | Emulator | Hardwaretest steht aus |
 | Sungrow hybrid inverter / Modbus TCP | `sungrow_modbus` | Kurzer Hardwaretest | SH10RT-20 am LAN-Anschluss mit Pylontech-Akku: Messwerte, Einrichtung, Netzladen nach Plan, Entladesperre, Freigabe, Neustart während des Netzladens ([#281](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/281)). Offen: Ende des Netzladens ohne Lebenszeichen, Dauerbetrieb, WiNet-S und andere Bauarten |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
@@ -682,6 +683,197 @@ Steuerung sind Vorzeichen, erzwungene Ladung und deren Dauer sowie die Rückgabe
 am Gerät zu bestätigen.
 
 Quelle: Huawei, „Solar Inverter Modbus Interface Definitions“ (SUN2000).
+
+## LG ESS Home 8/10 über die lokale HTTPS-Schnittstelle
+
+Das Plugin `lg_ess` liest LG ESS Home 8 und Home 10 im Heimnetz über dieselbe Schnittstelle wie die App
+von LG. Auf Wunsch sperrt es das Entladen und lädt den Akku aus dem Netz; ab Werk ist beides aus, dann
+ändert es am Gerät nichts. **An einem echten Gerät ist es noch nicht geprüft**, nur an einem Emulator, der die
+Angaben der unten genannten Quellen nachbildet.
+
+**Voraussetzungen**
+
+- Der Speicher hängt mit dem LAN-Anschluss am Heimnetz und hat eine feste IP-Adresse. Zum Lesen ist am
+  Gerät nichts einzuschalten.
+- Das Passwort für Benutzer. Ab Werk ist es die MAC-Adresse des LAN-Anschlusses, nicht die des WLANs; sie
+  steht im Router beim Gerät. Groß- und Kleinschreibung, Doppelpunkte und Bindestriche sind dabei egal.
+- Für die Steuerung Firmware ab 10.05.7430 (R2155). Das Plugin fragt sie ab; bei einer älteren schaltet sich die
+  Steuerung ab (`firmware_too_old`), lesen geht weiter. Nach Berichten von Nutzern muss der Installateur außerdem den
+  Reservebetrieb freigegeben haben.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Speichers. |
+| `port` | HTTPS-Port, Vorgabe 443. |
+| `password` | Passwort für Benutzer. Es steht wie andere Zugangsdaten in den Einstellungen von Home Assistant; die Einrichtung zeigt es nicht wieder an, Log und Diagnose enthalten es nicht. |
+| `grid_meter_enabled` | Netz- und Hauswerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
+| `remote_control` | Steuerung erlauben, Vorgabe aus. |
+| `battery_max_charge_w`, `battery_max_discharge_w` | Größte Lade- und Entladeleistung in W, 500 bis 100000. Das Gerät nennt sie nicht; mit `remote_control` sind sie Pflicht. Es gilt der kleinere Wert aus den Datenblättern von Akku und Wechselrichter. |
+| `grid_charge_supported` | Nur mit `remote_control`: Laden aus dem Netz erlauben, Vorgabe aus. |
+
+Die Einrichtung meldet sich am Gerät an und sagt, wenn es das Passwort ablehnt oder ein anderes Modell ist. Die Größe
+des Akkus füllt sie mit der Angabe des Geräts aus; nennt es keine, trägst du sie selbst ein. Hat das Haus noch keine
+Netzquelle, schlägt sie den Speicher dafür vor (die erste Einrichtung mit nur einer Seite übernimmt ihn). Das tut sie
+nur, wenn PV-, Akku- und Netzleistung in diesem Moment zum Hausverbrauch passen und nicht genau 0 W über den
+Netzanschluss fließen: 0 W kann auch heißen, dass kein Zähler angeschlossen ist. Die Leistungen, die du für die
+Steuerung einträgst, übernimmt sie auch in die Eckdaten des Speichers. **Trage dort danach keine kleineren ein:** EOS
+gibt dann nie die volle Leistung vor, und der Akku bleibt meist gesperrt.
+
+**Messwerte** (`POST /v1/user/essinfo/home`)
+
+| Wert | Feld |
+| --- | --- |
+| Ladestand | `bat_user_soc` |
+| Akkuleistung | `batconv_power`, beim Entladen (`is_battery_discharging_`) negativ |
+| PV-Leistung | `pcs_pv_total_power` |
+| Netzleistung | `grid_power`, bei Einspeisung (`is_grid_selling_`) negativ |
+| Hausverbrauch | `load_power` |
+| AC-Leistung | Hausverbrauch minus Netzleistung; ein eigenes Feld ist nicht belegt |
+
+- Das Plugin fragt das Gerät in jedem zweiten Regeldurchlauf, also etwa alle 10 s, und nie zweimal
+  gleichzeitig. Dazwischen gilt die letzte Antwort mit ihrer Uhrzeit.
+- Fehlt ein Wert, ist er unmöglich oder meldet das Gerät beide Richtungen zugleich, gilt nur dieser Wert als
+  nicht gemessen, ebenso eine Akku- oder Netzleistung ab 100 W ohne Richtung.
+- Einen Notstrombetrieb erkennt das Plugin nicht.
+- Antwortet das Gerät nicht, nur mit Nullen, mit einem Serverfehler (z. B. HTTP 503) oder ohne die verlangten Werte,
+  fehlen seine Messwerte. Hält das an, pausiert die Steuerung und beginnt von selbst wieder; nach 30 Minuten schaltet
+  sie sich ab. Läuft die Anmeldung ab, meldet sich das Plugin neu an.
+- **Passwort am Gerät geändert:** Die Steuerung schaltet sich ab, im Log steht `plugin_read_failed` mit dem Grund
+  `credential_rejected`, und das Plugin versucht es alle 15 Minuten wieder, damit das Gerät den Benutzer nicht sperrt.
+  Auch zurückstellen kann es nichts: **Eine Sperre oder ein Netzladen bleibt im Gerät,** bis das neue Passwort in den
+  Einstellungen des Geräts steht. Lehnt das Gerät die Anmeldung mit einer anderen Antwort ab, gilt das als fehlende
+  Messwerte (siehe oben); nach drei Ablehnungen nacheinander wartet das Plugin auch dann 15 Minuten.
+
+**Zertifikat:** Das Gerät stellt sein Zertifikat selbst aus, prüfen lässt es sich deshalb nicht. Das Plugin
+merkt sich bei der ersten Verbindung nach dem Laden der Integration den Fingerabdruck. Meldet sich danach ein
+Gerät mit einem anderen, sendet es ihm nichts, auch kein Passwort: Die Messwerte fehlen, und im Log steht
+`plugin_read_failed` mit dem Grund `certificate_changed`. Die Steuerung schaltet sich ab. Weil auch die Freigabe nicht
+gesendet wird, **bleibt eine Sperre oder ein Netzladen im Gerät, bis die Integration neu geladen ist.** Nach einem
+Firmware-Update oder Gerätetausch ist das neue Zertifikat richtig; dann unter **Einstellungen → Geräte & Dienste →
+EOS Energiezentrale** die Integration **neu laden**. Ein getauschtes Gerät bekommt danach die gemerkten Einstellungen
+des alten; prüfe sie in der App von LG.
+Der Fingerabdruck wird nicht gespeichert: Nach jedem Neustart von Home Assistant vertraut das Plugin dem
+Gerät, das zuerst unter der Adresse antwortet.
+
+**Steuerung** (`remote_control`, `PUT /v1/user/setting/batt`)
+
+Das Gerät kennt keine Lade- oder Entladegrenze in Watt, nur eine Reserve für Stromausfälle und das Laden dieser
+Reserve aus dem Netz. Das Plugin kann den Akku deshalb nur freigeben, sperren oder aus dem Netz laden:
+
+| Befehl | Wirkung |
+| --- | --- |
+| Entladegrenze deckt die eingetragene Leistung oder den gerade gemessenen Bedarf des Hauses (bis auf 100 W) | Das Gerät regelt selbst, mit seinen eigenen Einstellungen. |
+| Kleinere Entladegrenze oder Entladen sperren | Reserve ein, 100 %, kein Netzladen: Der Akku entlädt gar nicht. Aus PV-Überschuss lädt er weiter. |
+| Netzladen mit voller Leistung | Nur mit `grid_charge_supported` und einem Höchstladestand in EOS ab 50 %: Reserve ein, Höchstladestand als Ziel, Netzladen ein. |
+| Netzladen mit weniger Leistung | Geht nicht. Die Steuerung sperrt stattdessen das Entladen und meldet, dass der Speicher das Netzladen ablehnt. |
+| Ladegrenze | Ohne Wirkung: Das Laden aus PV-Überschuss lässt sich nicht begrenzen, auch nicht über den Höchstladestand in EOS. |
+| Freigabe | Reserve, Reserve-Ladestand und Netzladen stehen wieder wie vor der Steuerung. |
+
+- **Ausfall:** Das Gerät kennt kein Zeitlimit. Fällt Home Assistant aus, **bleibt der letzte Zustand stehen**: Der
+  Akku bleibt gesperrt oder lädt weiter bis zum Ziel-Ladestand. Das Plugin merkt sich die eigenen Einstellungen des
+  Geräts in einer Datei: Nach dem Neustart steuert EOS weiter oder schreibt sie zurück. Bleibt Home Assistant länger
+  aus, stelle Reserve und Netzladen in der App von LG selbst zurück. Vor dem Entfernen der Integration die Steuerung
+  ausschalten.
+- **Vorgefundene Sperre oder vorgefundenes Netzladen:** Steht die Reserve schon auf 100 % oder lädt das Gerät aus dem
+  Netz bis zu einer Reserve ab 50 %, bevor das Plugin den ersten Befehl sendet, ist das vermutlich der Rest einer
+  anderen Steuerung oder eines Befehls des Plugins, etwa weil sich seine IP-Adresse geändert hat oder die gemerkten
+  Einstellungen (`held_limits.json`) verloren sind. Wie das Gerät davor eingestellt war, weiß dann niemand: Das Plugin
+  ändert nichts, und die Steuerung schaltet sich ab (`own_settings_unknown`). **Das Gerät lädt oder sperrt so lange
+  weiter,** bis du in der App von LG die Reserve unter 100 % stellst und das Netzladen ausschaltest; dann die
+  Steuerung wieder übernehmen. Wer dauerhaft bis zu einer Reserve ab 50 % aus dem Netz laden lässt, kann die Steuerung
+  deshalb nicht nutzen; unter 50 % geht es. Auch wenn du so etwas einstellst, während EOS steuert und das Gerät gerade
+  selbst regelt, schaltet sich die Steuerung ab. **Nicht erkennbar** ist der Rest eines Netzladens, das das Gerät am
+  Ziel schon selbst beendet hat: Eine Reserve zwischen 50 und 99 % ohne Netzladen kann auch deine eigene sein und gilt
+  deshalb als solche. Nach einem Wechsel der Adresse die Reserve in der App von LG prüfen.
+- **Laden aus dem Netz** geschieht immer mit der festen Leistung des Geräts. Nutzer berichten von 4 bis 6 kW und
+  weniger kurz vor dem Ziel. Ist sie höher als eingetragen, kommt mehr aus dem Netz, als EOS plant. Damit EOS nur
+  volle Leistung plant, in EOS beim Speicher `charge_rates` auf `[0.0, 1.0]` stellen, beim Optimierer OHMRAKEL42 dazu
+  `discharge_rates` auf `[1.0]`. Lässt der Netzanschluss die volle Leistung gerade nicht zu, lädt der Akku nicht aus
+  dem Netz.
+- **Mindestdauer:** Sperren wirkt sofort, eine Entladegrenze von 0 W ohne ausdrückliche Sperre bis zu einen Durchlauf
+  später. Freigeben und Netzladen gehen frühestens 30 Minuten nach der letzten Freigabe oder dem letzten Beginn eines
+  Netzladens; bis dahin bleibt der Akku gesperrt. Deckt die Sonne den Bedarf gerade ganz, beginnt für eine
+  Entladegrenze von 0 W noch keine Sperre: Sie folgt, sobald das Haus wieder Strom braucht.
+- **Speichergruppe:** Lässt der Plan alles zu, regelt jedes Gerät selbst, wie ohne Steuerung. Wie viel ein einzelner
+  Akku beiträgt, bestimmt dann nicht EOS. Gesperrt wird ein Akku, wenn der Plan es verlangt, wenn er den
+  Mindestladestand in EOS oder seine eigene Reserve erreicht hat oder wenn die Grenze der Gruppe kleiner ist als der
+  Bedarf. Entlädt er 30 s lang, obwohl die Sonne den Bedarf deckt und er keinen Anteil hat, sperrt ihn das Plugin
+  auch: Er könnte einen anderen Akku versorgen, der gerade aus dem Netz lädt.
+- **Auto mit PV-Unterstützung:** Braucht ein Auto den Akku zur Unterstützung, gibt ihn das Plugin sofort frei, auch
+  innerhalb der 30 Minuten. Dafür wartet die nächste Sperre 30 Minuten ab dieser Freigabe. **So lange versorgt der
+  Akku weiter Haus und Auto, auch wenn EOS ihn sperren oder aus dem Netz laden möchte und auch unter den
+  Mindestladestand in EOS;** nur die eigenen Einstellungen des Geräts halten ihn dann noch auf. In einer
+  Speichergruppe erkennt das Plugin ein solches Auto daran, dass sein Anteil größer ist als der gerade gemessene
+  Bedarf.
+- **Auto und eigene Reserve:** Ist am Gerät eine Reserve eingeschaltet und der Ladestand nicht höher, gibt der Akku
+  nichts ab. Braucht ein Auto dann Unterstützung, lehnt das Plugin die Unterstützung ab (`support_unavailable`): Das
+  Auto pausiert, der Akku wird weiter normal gesteuert, und der nächste Versuch folgt nach 15 Minuten. In einer
+  Speichergruppe versorgen die anderen Akkus das Auto. Reicht ihre Leistung nicht, endet die Unterstützung ebenso;
+  dabei gibt die Gruppe alle Akkus kurz frei und sperrt sie wieder, wenn der Plan es verlangt.
+- **Schreibzugriffe** ohne Störungen: höchstens rund 100 am Tag je Einstellung, mit den Weckimpulsen (nächster Punkt)
+  höchstens rund 150, dazu bis zu drei Wiederholungen je Änderung, wenn das Gerät sie bestätigt, aber nicht zeigt. Bei
+  einem gewöhnlichen Plan sind es wenige. Bleibt die Antwort auf eine Änderung aus, sendet das Plugin sie bis zu
+  dreimal. Fünf Minuten nach dem ersten Versuch entscheidet, was das Gerät zeigt: Hat es die Änderung übernommen, ist
+  sie erledigt. Sonst folgen noch drei solche Runden, danach eine alle sechs Stunden. Ob LG die Einstellungen im
+  Dauerspeicher ablegt, sagen die freien Quellen nicht. **Bei Störungen sind es mehr:** Nach jeder Pause der Steuerung
+  setzt EOS die Sperre neu. Fällt das Gerät alle drei Minuten für gut eine Minute aus, sind es im Test rund 950 am
+  Tag, bei einer einminütigen Störung alle fünf Minuten rund 580. Der Schreibmonitor zählt jede Änderung, die das
+  Gerät ausgeführt haben kann, und warnt im Log, wenn es mehr als 48 am Tag sind.
+- **Bekannter Gerätefehler:** Nach einer Sperre kann der Akku in Bereitschaft bleiben, obwohl er entladen dürfte; das
+  berichten Nutzer und evcc, vor allem für einen Ladestand nahe der Reserve. Weil die Sperre die Reserve auf 100 %
+  stellt, trifft es vermutlich am ehesten einen fast vollen Akku. Ruht er zehn Minuten, während das Haus mindestens
+  300 W aus dem Netz zieht, weckt das Plugin ihn einmal mit einem Ladeimpuls aus dem Netz, aber nur mit
+  `grid_charge_supported`. Der Impuls dauert 10 bis gut 20 s und hat die volle Leistung des Geräts, **auch wenn die
+  Grenze für den Netzbezug dafür gerade nicht reicht**. Sonst schreibt es `lg_ess battery_standby` ins Log; dann das
+  Gerät in der App von LG stoppen und starten. Unter 20 % Ladestand oder weniger als 8 Prozentpunkte über der eigenen
+  Reserve gilt das Ruhen als gewollt.
+- **Wirkung prüfen:** Entlädt der Akku trotz Sperre mit mindestens 300 W oder lädt er nach dem Ende eines Netzladens
+  weiter mit mindestens 300 W aus dem Netz, sendet das Plugin die Einstellungen nach gut einer Minute einmal erneut.
+  Nach zweieinhalb Minuten schaltet sich die Steuerung ab (`readback_mismatch`), und das Plugin sendet keine Sperre
+  und kein Netzladen mehr, bis der Akku wieder folgt oder freigegeben ist. Solange die Leistung sinkt (um je 500 W),
+  wartet das Plugin weiter. Lädt er beim Netzladen fünf Minuten lang
+  nicht (bis 5 Prozentpunkte vor dem Ziel) oder entlädt er dabei mit mindestens 300 W, gibt es das Netzladen für 30
+  Minuten auf, ab dem dritten vergeblichen Versuch nacheinander für sechs Stunden. Fehlt zwischendurch ein Messwert,
+  läuft die Zeit weiter. Ohne Ladestand oder Akkuleistung beginnt das Plugin kein Netzladen.
+- **Störung:** Meldet das Gerät eine Störung seiner Leistungselektronik oder ist es gestoppt, sendet das Plugin keine
+  neuen Befehle; es fragt das unmittelbar vor jedem Befehl ab. Die Steuerung pausiert und prüft bis zu 30 Minuten lang
+  jede Minute erneut (`device_fault`). Die eigenen Einstellungen des Geräts schreibt das Plugin trotzdem zurück.
+- **Nur ein Regler:** Während der Sperre und des Netzladens liest das Plugin die Einstellungen etwa jede Minute und
+  vor jeder Änderung, auch nach einem Neustart von Home Assistant. Zeigt das Gerät etwas, das weder die eigenen
+  Einstellungen noch ein noch nicht überholter Befehl des Plugins sind, hat jemand anderes sie geändert: Das Plugin
+  beendet die Steuerung (`settings_changed`) und lässt die neuen stehen. Überholt ist ein früherer Befehl, sobald das
+  Gerät den letzten mindestens fünf Minuten nach dem Senden zeigt, denn so lange kann es noch einen früheren Stand
+  zeigen. Schaltest du in der App nur das Netzladen aus, während EOS lädt, bleibt es aus, und das Plugin gibt die
+  Reserve von vorher zurück; ab 5 Prozentpunkten vor dem Ziel gilt es als vom Gerät beendet. In den ersten fünf
+  Minuten eines Netzladens fällt das Ausschalten erst danach auf. Stellt jemand während einer Sperre genau die
+  Einstellungen von vorher wieder ein, hält das Plugin den Befehl für nicht übernommen und sendet ihn bis zu dreimal
+  erneut. Antwortet nach dem Neustart ein anderes Modell unter der Adresse oder ist die Firmware zu alt, schreibt es
+  auch bei der Freigabe nichts. Netzladen und Reserve in der App, evcc oder ioBroker vorher ausschalten
+  beziehungsweise so lassen, wie sie ohne EOS sein sollen.
+- Bis zu fünf Minuten verspätet angezeigte Einstellungen stören nicht. Zeigt das Gerät dann noch einen früheren Stand,
+  sendet das Plugin die Einstellungen bis zu dreimal erneut, auch nach der Freigabe. Ist nach 20 Minuten noch nichts
+  bestätigt oder lassen sich die Einstellungen so lange nicht lesen, steht einmal `settings_unconfirmed` im Log, auch
+  wenn seitdem andere Befehle kamen. Eine Sperre oder ein Netzladen sendet das Plugin dann noch alle sechs Stunden,
+  die eigenen Einstellungen nach der Freigabe gar nicht mehr: Dann die drei Einstellungen in der App von LG prüfen.
+- **Freigabe:** Erledigt ist sie erst, wenn das Gerät die eigenen Einstellungen mindestens fünf Minuten nach dem
+  Senden zeigt. Bis dahin behält das Plugin sie in seiner Datei, auch über einen Neustart. Lehnt das Gerät eine
+  Änderung ausdrücklich ab (`settings_refused`), endet die Steuerung, und EOS versucht die Freigabe in jedem
+  Regeldurchlauf erneut, bis das Gerät sie annimmt. Nur ein abgelehntes Netzladen beendet die Steuerung nicht: Dann
+  sperrt EOS das Entladen.
+- **Reserve oder Netzladen in der App ändern:** vorher die Steuerung ausschalten und frühestens nach sechs Minuten
+  wieder einschalten; Home Assistant muss dabei laufen. Sonst kann das Plugin die vorher gemerkten Einstellungen
+  wieder einstellen.
+
+**Was nicht geht**
+
+- Einspeisen aus dem Akku, Sperren der Einspeisung und Lastspitzen mit einem Teil der Entladeleistung kappen.
+- **Home 15:** Es liefert andere Felder und wird abgelehnt (`device_unsupported`).
+- Anmeldung als Installateur und Modbus TCP. Über Modbus fehlen PV-Leistung und Hausverbrauch.
+
+Quellen: LG veröffentlicht keine Beschreibung dieser Schnittstelle. Pfade, Felder, Richtungen und Befehle stammen aus
+[evcc](https://github.com/evcc-io/evcc),
+[ioBroker.lg-ess-home](https://github.com/Morluktom/ioBroker.lg-ess-home) 0.4.1 und
+[pyess](https://github.com/gluap/pyess), alle MIT.
 
 ## SMA über Modbus TCP
 
@@ -1934,6 +2126,20 @@ Die Regelung speichert nur Änderungen, sofort auf den Datenträger (`held_limit
 offene Rückgabe nach dem Start nach. Derzeit nutzen das `victron_modbus` und
 `sungrow_modbus`.
 
+**Grenzen, die dauerhaft im Gerät stehen.** Begrenzt ein Plugin den Speicher über Einstellungen ohne
+Zeitlimit, übernimmt `KeptSettings` (`energy/plugins/_transport/kept_settings.py`) das Merken, Bestätigen,
+Wiederholen und Zurückstellen, für jede Einstellung einzeln. Das Plugin leitet eine Klasse ab, nennt
+Register und mögliche Werte und liefert `read`, `write`, `refused` und `possible`; `device` erkennt auf
+Wunsch ein ausgetauschtes Gerät, `valid` Werte, die einzeln möglich sind, aber nicht zusammen passen. Der
+Treiber ruft `confirm` bei jeder Messung, auch einer gescheiterten, `command` für einen Befehl und `give_back`
+für die Freigabe auf. Vor jedem Schreiben werden Gerät und Einstellungen neu gelesen; die Funktion, die `command`
+die Grenzen nennt, läuft danach und rechnet mit der Messung, die dann gilt. Ein Befehl endet mit der ersten
+Anfrage, die scheitert; die Rückgabe macht mit den übrigen Einstellungen weiter. Ein Wert ohne Antwort wird
+höchstens dreimal hintereinander gesendet, dann entscheidet nach `SETTLE_S`, was das Gerät zeigt. Sind die
+gemerkten Werte nicht brauchbar, schreibt die Freigabe nichts und scheitert; der nächste Befehl nimmt die Werte
+im Gerät als die des Nutzers. Ausgenommen sind Werte in `BLOCKS`, die den Speicher sperren: Dann muss der Nutzer
+sie zuerst am Gerät ändern.
+
 Ein Plugin mit eigenem Transport kann den Probebetrieb trotzdem anbieten, wenn es `shadow_capable = True`
 setzt (Klassenattribut von `WallboxDriver`). Es übergibt dann **jeden** Schreibzugriff zuerst an
 `self.ha.hold(schlüssel, wert)` (der Schlüssel ist der eigene Name der Einstellung, etwa `goe.amp`) und
@@ -2055,7 +2261,10 @@ ihn samt Stopp-Anfrage und liefert `False`, `observe()` und `stop()` prüfen ebe
 Ein optionales `close(self)` beendet nach bestätigter Geräterückgabe beim Entladen
 der Integration eigene Listener oder Verbindungen (siehe OCPP). Feldtyp `password`
 zeigt ein verdecktes Eingabefeld; der gespeicherte Wert wird nie als Vorgabewert an
-den Dialog zurückgegeben.
+den Dialog zurückgegeben. Leer abgeschickt behält das Gerät sein gespeichertes Passwort.
+Speicher mit einem solchen Feld liest die Einrichtung vor dem Speichern einmal: Löst das Plugin
+`HardwareAPIError` mit `reason='credential_rejected'` oder `'device_unsupported'` aus, steht der Fehler am
+Passwort- beziehungsweise Adressfeld. Antwortet das Gerät nicht, wird es trotzdem gespeichert.
 Die öffentlichen Methoden `read`, `apply`, `release`, `pause`, `phase`, `charge`, `hold`
 bleiben dem Vertrag vorbehalten und dürfen nicht überschrieben werden. Sie führen
 die zentrale Prüfung aus. `_phase` liefert ausschließlich `bool`, die anderen
@@ -2100,6 +2309,9 @@ und Wechselrichterleistung abgeleitete Messung nicht als Standortsumme verwendet
 Speicher können `nameplate(self)` implementieren und ein `BatteryNameplate` liefern (Größe, größte
 Lade- und Entladeleistung, Hybrid, misst den Netzanschluss; `None`, wo das Gerät nichts sagt). Die
 Einrichtung fragt es einmal, nachdem die Adresse feststeht, nur lesend, und schlägt die Werte vor.
+Ein Passwortfeld mit `required=True` steht mit auf der Adressseite. Braucht das Plugin weitere Pflichtangaben,
+z. B. eine Zählrichtung, fragt die geführte Einrichtung erst beim Speichern und übernimmt dann nur noch,
+ob das Gerät den Netzanschluss misst.
 
 Speicher können `power_limits(self, states)` implementieren und aktuelle
 Hardwaregrenzen als Tupel `(max_charge_w, max_discharge_w)` melden. `None` verwendet

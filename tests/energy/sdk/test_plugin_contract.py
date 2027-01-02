@@ -15,7 +15,7 @@ from custom_components.eos_energiezentrale.energy.sdk.contracts import (
     WallboxFeatures, WallboxReading,
 )
 from custom_components.eos_energiezentrale.energy.sdk.contracts import BatteryCommand
-from custom_components.eos_energiezentrale.energy.sdk.failures import PluginParameterError
+from custom_components.eos_energiezentrale.energy.sdk.failures import HardwareAPIError, PluginParameterError
 from custom_components.eos_energiezentrale.energy.sdk.parameters import parameters
 from custom_components.eos_energiezentrale.energy.control.plugin_registry import (
     PluginFactory, load_plugins, validate_class,
@@ -254,3 +254,10 @@ def test_one_broken_plugin_module_does_not_hide_the_valid_ones():
                 del sys.modules[name]
     assert list(wallboxes) == ['contract_box']
     assert dict(errors) == {'a_missing': 'PluginContractError'}
+
+
+@pytest.mark.parametrize('reason,kept', [
+    ('credential_rejected', 'credential_rejected'), ('device_unsupported', 'device_unsupported'),
+    ('Password of 192.0.2.10', 'device_api_error')])
+def test_a_failure_keeps_the_documented_reasons_of_a_device_and_no_free_text(reason, kept):
+    assert HardwareAPIError('refused', reason=reason).reason == kept

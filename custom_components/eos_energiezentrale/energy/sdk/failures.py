@@ -23,12 +23,14 @@ TRANSPORT_REASONS = frozenset({'rejected', 'not_acknowledged', 'readback_mismatc
 DEVICE_STATE_REASONS = frozenset({'device_identity', 'telemetry_missing', 'storage_mode', 'forcible_foreign',
                                   'power_limits_invalid', 'remote_block_unreadable', 'ess_service_missing',
                                   'limit_unit_missing', 'limit_range_unsuitable', 'protocol_unsupported',
-                                  'limit_not_returnable'})
+                                  'credential_rejected', 'certificate_changed', 'device_unsupported',
+                                  'firmware_too_old', 'own_settings_unknown', 'settings_refused', 'settings_changed',
+                                  'limit_not_returnable', 'device_fault', 'support_unavailable'})
 # Those of them that already refuse the read; the source diagnostics of the panel name them.
 READ_REASONS = frozenset({'device_identity', 'protocol_unsupported'})
-# Those that can end on their own, e.g. a service of the device that starts late or a battery too cold: control
-# pauses with the cause as its notice and checks again, as for an unreachable device.
-AWAITED_REASONS = frozenset({'ess_service_missing', 'limit_not_returnable'})
+# Those that can end on their own, e.g. a service of the device that starts late, a battery too cold or a fault:
+# control pauses with the cause as its notice and checks again, as for an unreachable device.
+AWAITED_REASONS = frozenset({'ess_service_missing', 'limit_not_returnable', 'device_fault'})
 FIELDS = frozenset({'target_soc', 'pv_target_soc', 'reserve_w', 'regulation_interval_s',
     'battery_min_soc', 'battery_max_soc', 'battery_pv_min_soc', 'battery_pv_wait_s', 'battery_pv_surplus_w',
     'pv', 'fast', 'battery_pv_support', 'battery_pv_start', 'phase_auto', 'fixed_phases', 'schedule', 'departure',
@@ -66,7 +68,7 @@ class PluginParameterError(BackendError):
 class HardwareAPIError(OSError):
     def __init__(self, message, *, reason='device_api_error', fields=()):
         super().__init__(message)
-        self.reason = reason if reason in REASONS else 'device_api_error'
+        self.reason = reason if reason in REASONS | COMMAND_REASONS else 'device_api_error'
         self.fields = sorted(set(fields) & FIELDS)
 
 

@@ -599,6 +599,12 @@ oder 5 %), wiederholt nicht bestätigte Werte nicht endlos, und die Diagnose zä
 Schreibvorgänge je Einstellung und Tag.
 [Verbindung, Einstellungen und Grenzen](../PLUGINS.md#solarassistant-deye-sunsynk-sol-ark-über-home-assistant).
 
+Für **LG ESS Home 8 und Home 10** gibt es eine lokale Anbindung. Sie liest Ladestand, Akku-, PV-, Netz- und
+Hausleistung. Auf Wunsch sperrt sie das Entladen und lädt aus dem Netz; Leistungen in Watt vorgeben kann sie nicht.
+Fällt Home Assistant aus, bleibt der letzte Zustand stehen. Nötig ist das Benutzerpasswort, ab Werk die MAC-Adresse
+des LAN-Anschlusses. Geprüft ist die Anbindung bisher nur an einem Emulator.
+[Voraussetzungen, Messwerte und Steuerung](../PLUGINS.md#lg-ess-home-810-über-die-lokale-https-schnittstelle).
+
 Für **Huawei SUN2000 mit LUNA2000** gibt es eine lokale Anbindung über den SDongle
 per Modbus TCP. Messwerte von Wechselrichter, Akku und Huawei-Netzzähler brauchen
 keine zusätzliche HA-Integration; die Akkusteuerung ist optional.
