@@ -14,6 +14,7 @@ wird die Tabelle angepasst.
 | NRGkick Gen2 local JSON API | `nrgkick_local` | ✅ An echter Hardware bestätigt | NRGkick Gen2 im Dauerbetrieb der Entwicklungsanlage, zusammen mit Fronius GEN24 |
 | Huawei SUN2000 with LUNA2000 / Modbus TCP | `huawei_modbus` | 🧪 Im Praxistest | SUN2000 mit LUNA2000 über SDongle; Steuerung stabil, vereinzelte Timeouts des SDongle ([#98](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/98)). Zweite Anlage im Aufbau: SUN2000 10 kWp mit 10-kWh-Akku |
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
+| INVT XD3-6KTL / Modbus TCP gateway | `invt_modbus` | Emulator | Hardwaretest steht aus |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
 | Sungrow hybrid inverter / Modbus TCP | `sungrow_modbus` | Kurzer Hardwaretest | SH10RT-20 am LAN-Anschluss mit Pylontech-Akku: Messwerte, Einrichtung, Netzladen nach Plan, Entladesperre, Freigabe, Neustart während des Netzladens ([#281](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/281)). Offen: Ende des Netzladens ohne Lebenszeichen, Dauerbetrieb, WiNet-S und andere Bauarten |
@@ -116,6 +117,10 @@ kein Notstromnachweis.
   die obige URL direkt am Wechselrichter öffnen und `Head.Status`,
   `Head.Timestamp` und `Body.Data.Site` prüfen. Ein ausgefallener Smart Meter
   verhindert die Erkennung eines gültigen `BackupMode: true` nicht.
+- **INVT direkt:** Der Betriebszustand (Register `0x3806`) meldet 5 für Inselbetrieb und 2 für Netzbetrieb. Im Zustand
+  Warten (1) gilt eine Meldung Netzbetrieb weiter, weil der Inselbetrieb einen eigenen Zustand hat. Alle anderen
+  Zustände (Start, Störung, Aktualisierung, Bypass) sagen nichts über das Netz: Dann zählt die letzte Meldung noch
+  zwei Minuten, danach ist der Status unbekannt. Vor der ersten Meldung gibt das Plugin keinen Status aus.
 - **Victron GX direkt:** Register 826 (`/Ac/ActiveIn/Source`) liefert
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
@@ -682,6 +687,153 @@ Steuerung sind Vorzeichen, erzwungene Ladung und deren Dauer sowie die Rückgabe
 am Gerät zu bestätigen.
 
 Quelle: Huawei, „Solar Inverter Modbus Interface Definitions“ (SUN2000).
+
+## INVT über Modbus TCP
+
+Das Plugin `invt_modbus` liest die einphasigen INVT-Hybridwechselrichter der Reihe iMars XD (auch als Komplettgerät „AIO“) lokal über ein
+Gateway an ihrem RS485-Anschluss. Auf Wunsch begrenzt oder sperrt es Laden und Entladen; ab Werk ist das aus, dann schreibt es nichts. Es
+ist nur mit einem lokalen Geräteemulator geprüft, **ein Hardwaretest steht aus**.
+
+Welches Gerät antwortet, erkennt das Plugin an der Bauart (`0x3068` = 1, Hybrid), der Nennleistung (`0x3000`) und der Seriennummer (`0x3001`):
+
+| Gerät | Lesen | Steuern |
+| --- | --- | --- |
+| XD3KTL, XD3K6TL, XD4KTL, XD4K6TL, XD5KTL, XD6KTL (3 bis 6 kW) | ja | ja |
+| Andere INVT-Hybridgeräte von 1 bis 30 kW, die sich gleich melden | ja, ungeprüft | nein |
+| PV-Wechselrichter (z. B. XG) und Inselgeräte | nein | nein |
+
+Steuern lässt sich ein Gerät nur mit einer dieser Nennleistungen: 3,0, 3,6, 3,7, 4,0, 4,6, 5,0 oder 6,0 kW. Der XD3K6TL hat 3,68 kW; ob er
+3,6 oder 3,7 meldet, ist nicht belegt.
+
+**Voraussetzungen**
+
+- **Ein Umsetzer von RS485 auf Modbus TCP** (9600 Baud, 8N1) an der COM-Buchse. Der WLAN-Stick des Wechselrichters spricht Solarman V5 auf
+  Port 8899; das kann das Plugin nicht.
+- Kein zweites Programm auf derselben RS485-Leitung.
+- Zum Steuern den Vorrang **Verbrauch** („Load First“) und einen Lithium-Akku. Bei einem anderen Vorrang lehnt das Plugin ab
+  (`storage_mode`).
+- Ein im Wechselrichter eingestelltes **Laden aus dem Netz nach Zeit ausschalten**: Das Plugin ändert es nicht und erkennt es nicht.
+- Für Netz- und Hauswerte ein Zähler oder Stromwandler am Netzanschluss, der am Wechselrichter eingerichtet ist.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Umsetzers. |
+| `port` | Modbus-TCP-Port, Vorgabe 502. |
+| `unit_id` | Modbus-Adresse des Wechselrichters, Vorgabe 1. |
+| `grid_meter_enabled` | Netz- und Hauswerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
+| `remote_control` | Steuerung erlauben, Vorgabe aus. |
+
+Die Einrichtung fragt zuerst die Adresse und liest dann die größte Lade- und Entladeleistung vom Gerät. Die Größe des Akkus ist von Hand
+einzutragen. Ebenso die Leistung, wenn der Akku gerade weniger als die Hälfte der Nennleistung erlaubt, etwa weil er kalt, voll oder leer
+ist. Einen Netzzähler schlägt sie nur vor, wenn das Vorzeichen seiner Leistung gerade eindeutig ist, meist nur bei Strombezug: Mit dem
+anderen wäre der Hausverbrauch negativ.
+
+**Messwerte** (Funktionscode 3, Leistungen in 0,1 W)
+
+| Wert | Register |
+| --- | --- |
+| Ladestand | `0x393B`; bei einem Lithium-Akku nur, solange die Verbindung zu ihm steht (`0x394C`) |
+| Akkuleistung | `0x3908`, Laden positiv |
+| PV-Leistung | `0x3B01` plus `0x3B02` |
+| AC-Leistung | `0x381D`, dazu der Notstromausgang `0x3929`, wenn er darin nicht enthalten ist |
+| Netzleistung | `0x3827`, Bezug positiv |
+| Hausverbrauch | AC-Leistung plus Netzleistung |
+| Höchstwerte des Akkus | Akkuspannung `0x390A` mal erlaubter Strom `0x3939` (Laden) und `0x393A` (Entladen), höchstens die Nennleistung |
+
+- **Das Vorzeichen der Netzleistung nennt INVT nicht.** Es ist aus dem Bericht eines Nutzers abgeleitet. Beim Einrichten nachts prüfen:
+  Strombezug muss positiv sein.
+- Widerspricht die Richtung des Akkus (`0x3924`) ab 300 W dem Vorzeichen seiner Leistung, fehlt die Akkuleistung (`sign_conflict`), und
+  das Plugin steuert nicht.
+- INVT nennt nicht, ob die AC-Leistung den Notstromausgang enthält. Das Plugin zählt ihn dazu, wenn PV und Akku sonst deutlich mehr
+  liefern würden, als am Wechselrichter herauskommt.
+- Ist die Akkuspannung 0 oder unmöglich (unter 30 V oder über 1000 V), fehlen Ladestand und Akkuleistung, statt 0 anzuzeigen, und das Plugin
+  steuert nicht.
+- Liefert das Gerät für Bauart, Seriennummer, Zustand, Akku oder Grenzen nur Nullen oder lehnt es die Abfrage ab, obwohl es sie vorher
+  beantwortet hat, pausiert die Steuerung wie bei einem nicht erreichbaren Gerät.
+- Erlaubt der Akku in einer Richtung gerade 0 A, etwa weil er voll oder leer ist, bekommt er dafür in einer Speichergruppe keinen Anteil.
+  Seine Grenzen rechnet das Plugin trotzdem mit der Nennleistung, weil sich das jederzeit ändern kann.
+- Ist der Zähler am Wechselrichter für einen anderen Wechselrichter eingerichtet (`0x306B` = 9), fehlen Netzleistung und Hausverbrauch. Das
+  prüft das Plugin höchstens einmal pro Minute.
+
+**Steuerung** (`remote_control`)
+
+| Befehl | Wirkung |
+| --- | --- |
+| Volle Grenzen, Freigabe | Die Grenzen, die vor der Steuerung am Gerät standen |
+| Entladen sperren | Größter Entladestrom `0x3138` auf 0 A; das Laden begrenzt das Plugin dabei nicht |
+| Begrenzte Lade- oder Entladeleistung | Größter Ladestrom `0x3137` und Entladestrom `0x3138`: Leistung geteilt durch Akkuspannung, auf 0,1 A abgerundet |
+| Netzladen | Nicht möglich. Die Steuerung sperrt stattdessen das Entladen und meldet das. |
+
+- **Warum kein Netzladen:** INVT beschreibt weder einen Ladebefehl, der nach einem Ausfall von Home Assistant von selbst endet, noch wie die
+  Zeitfenster des Wechselrichters genau wirken.
+- **Ob 0 A das Entladen wirklich sperrt, ist nicht belegt.** INVT nennt für beide Register nur den Bereich von 0 bis 100 A. Entlädt der Akku
+  trotzdem, bemerkt das Plugin es: Überschreitet er eine Grenze um mehr als 300 W, sendet es sie nach 75 s noch einmal. Hilft auch das
+  nicht, schaltet sich die Steuerung nach rund drei Minuten mit `readback_mismatch` ab.
+  Solange die Leistung sinkt (um je 500 W), wartet das Plugin weiter. Nahe am kleinsten Ladestand darf der Wechselrichter den Akku von
+  selbst nachladen.
+- Den Eigenverbrauch regelt der Wechselrichter selbst. Das Plugin schreibt eine Grenze, die nicht 0 und nicht voll ist, erst ab
+  100 W Änderung neu. Hat sich nur die Akkuspannung geändert, wartet es, bis die Leistung um 10 % abweicht. Ob das Gerät die Grenzen
+  dauerhaft speichert, nennt INVT nicht; das Plugin geht davon aus.
+- Eine Grenze ab 85 % dessen, was der Akku gerade kann, gilt als keine Grenze.
+- **Mehrere Speicher als Gruppe** teilen sich im Eigenverbrauch den Hausbedarf und den PV-Überschuss. Reicht der Anteil dieses Speichers für
+  das, was er gerade liefern oder aufnehmen soll, setzt das Plugin keine Grenze. Ist er kleiner als der Überschuss, liegt die Ladegrenze um
+  ein Fünftel darüber, mindestens um 200 W, und das Plugin schreibt sie erst neu, wenn der Anteil sie übersteigt oder um mehr als das
+  Doppelte dieses Abstands darunter liegt. Der Speicher kann deshalb bis zu 40 % mehr als seinen Anteil laden, bei kleinen Anteilen bis zu
+  400 W mehr. Wechselt das Haus zwischen Überschuss und Bedarf, werden bei jedem Speicher die Grenzen neu geschrieben, bei wechselhaftem
+  Wetter also oft.
+- **Die Grenzen haben keine Ablaufzeit.** Fällt Home Assistant bei gesperrtem Entladen aus, bleibt es gesperrt, bis Home Assistant wieder
+  läuft. Das Plugin merkt sich die früheren Werte über einen Neustart hinweg und schreibt sie bei der Freigabe zurück.
+- Steht der größte Lade- oder Entladestrom am Gerät schon vor der Steuerung auf 0, ändert das Plugin nichts, und die Steuerung schaltet sich
+  mit `battery_limits_invalid` ab. Dann beide Ströme (`0x3137`, `0x3138`) in der App des Wechselrichters oder durch den Installateur auf die
+  gewünschten Werte stellen.
+- **Nach einer neuen IP-Adresse oder ohne die Datei `held_limits.json`** kennt das Plugin die früheren Werte nicht mehr. Steht am Gerät dann
+  noch seine eigene Sperre (0 A), schreibt es nichts, auch nicht bei der Freigabe, und die Steuerung schaltet sich mit
+  `battery_limits_invalid` ab. Am Gerät dann die gewünschten Werte (`0x3137`, `0x3138`) einstellen; bis dahin bleibt das Entladen gesperrt.
+  Eine eigene Grenze über 0 erkennt das Plugin nicht wieder und hält sie für den Wert des Nutzers; auch sie dann am Gerät prüfen. Deshalb
+  vor einem Wechsel der Adresse die Steuerung ausschalten.
+- Sind die gemerkten Werte nicht lesbar oder unmöglich, schreibt die Freigabe nichts und scheitert mit `battery_limits_invalid`. Der nächste
+  Befehl nimmt die Werte im Gerät als die des Nutzers und schreibt eine Warnung ins Protokoll (`settings_assumed`). Darunter kann eine
+  Grenze sein, die das Plugin selbst gesetzt hatte; dann den gewünschten Wert am Gerät einstellen. Steht dort eine Grenze von 0, schaltet
+  sich die Steuerung mit `battery_limits_invalid` ab, bis am Gerät die gewünschten Werte eingestellt sind.
+- Zeigt der Wechselrichter eine Grenze zwei Minuten nach dem Schreiben noch nicht, schreibt das Plugin sie bis zu dreimal neu und meldet
+  das dann (`settings_unconfirmed`). Während der Steuerung schreibt es erst mit dem nächsten Befehl neu, nach denselben Prüfungen wie sonst,
+  und später noch alle sechs Stunden. Nach der Freigabe bleibt es bei den drei Versuchen. Lassen sich geänderte Grenzen 30 Minuten lang
+  nicht lesen, meldet das Plugin auch das als `settings_unconfirmed`.
+- Lehnt der Wechselrichter eine Grenze ab, schaltet sich die Steuerung mit `rejected` ab; einen Ersatzwert schreibt das Plugin nicht. Ein
+  Befehl schreibt zuerst die Grenze für das Entladen und endet mit der ersten, die scheitert. Die Freigabe schreibt die andere trotzdem.
+  Lehnt der Wechselrichter dabei den früheren Wert ab, bleibt die Rückgabe offen: Die Steuerung meldet das und versucht es weiter.
+- Bleibt die Antwort auf eine Grenze aus, versucht das Plugin es höchstens dreimal nacheinander, je Versuch mit bis zu zwei Anfragen. Dann
+  entscheidet, was der Wechselrichter nach zwei Minuten zeigt.
+- Eine Grenze und eine Freigabe gelten, sobald der Wechselrichter sie bestätigt hat. Danach vergleicht das Plugin weiter, ob er die Werte
+  auch zeigt, und bei einer Grenze, ob der Akku sie einhält. Bis ein Fehler auffällt, können andere Speicher oder eine Wallbox schon ihre
+  Befehle bekommen haben. Wird der Speicher gleich nach der Freigabe entfernt, entfällt der Vergleich.
+- **Bevor ein Befehl etwas schreibt**, liest das Plugin Messwerte und Zustand, Betriebsart, Akkuart, EMS-Betrieb, Seriennummer und die
+  Grenzen neu. Was es davon in der letzten Minute gelesen hat, entscheidet nur, ob es überhaupt etwas zu schreiben gibt.
+- **Nur ein Regler:** Ist der EMS-Betrieb (`0x314A`) oder sein Sollwert (`0x3140`) an oder ändert etwas anderes die Grenzen, schaltet sich
+  die Steuerung mit `forcible_foreign` ab. Ältere Firmware kennt den EMS-Betrieb nicht; dann entfällt diese Prüfung. Eine Grenze, die etwas
+  anderes geändert hat, lässt auch die Freigabe so stehen. Direkt nach einem Neustart von Home Assistant erkennt das Plugin das nur, wenn
+  die Grenze über dem gemerkten früheren Wert liegt.
+- **Bei einer Störung, während einer Aktualisierung und im Notstrombetrieb des Wechselrichters (`0x3806` = 3, 4 oder 5) nimmt das Plugin
+  keine neuen Befehle an.** Die Steuerung pausiert solange. In den Zuständen ohne Notstrombetrieb gilt das höchstens 30 Minuten lang, danach
+  schaltet sie sich ab. Ebenso pausiert sie, wenn der Akku nicht verbunden ist oder keinen Ladestand oder keine Spannung meldet. Die
+  Freigabe schreibt das Plugin trotzdem.
+- Antwortet unter der Adresse ein anderer Wechselrichter, während Grenzen gesetzt sind, schreibt das Plugin nichts, auch nicht bei der
+  Freigabe, und die Steuerung schaltet sich mit `device_identity` ab. Nennt er im Abstand von mindestens zwei Minuten zweimal dieselbe
+  andere Seriennummer, gilt das Gerät als ausgetauscht: Das Plugin vergisst die gemerkten Werte, schreibt eine Warnung ins Protokoll
+  (`device_exchanged`) und beginnt mit dem neuen Gerät. Im früheren können Grenzen stehen geblieben sein.
+- Darf das Plugin das antwortende Gerät nicht steuern, schreibt es ebenfalls nichts, auch bei der Freigabe. Sind gerade Grenzen gesetzt,
+  bleibt der Fehler sichtbar, und sie sind am Gerät von Hand zu prüfen.
+- Andere Nennleistungen und Bleiakkus steuert das Plugin nicht (`control_unsupported`).
+- Einspeisen aus dem Akku und die Einspeisesperre bietet das Plugin nicht an.
+
+**Offen bis zum Test am Gerät:** ob 0 A das Entladen sperrt und PV-Strom dabei weiter lädt, ob der Akku bei gesperrtem Entladen im
+**Notstrombetrieb** trotzdem das Haus versorgt (solange das offen ist, sollte sich niemand darauf verlassen), das Vorzeichen der
+Netzleistung und ob das Gerät die Grenzen dauerhaft speichert.
+
+Quellen: INVT, „RS485 Communication Protocol“ V1.38 vom 16.07.2024 (Register, Einheiten, Vorzeichen der Akkuleistung; nur Zahlen
+übernommen); [ha-solarman](https://github.com/davidrapan/ha-solarman) (MIT) mit dem
+[Bericht eines Nutzers](https://github.com/davidrapan/ha-solarman/issues/197) zu AC- und Netzleistung;
+[invt-modbus-mqtt](https://github.com/andresindlp/invt-modbus-mqtt) (Unlicense) zum Vergleich der Messwerte.
 
 ## SMA über Modbus TCP
 
@@ -1934,6 +2086,20 @@ Die Regelung speichert nur Änderungen, sofort auf den Datenträger (`held_limit
 offene Rückgabe nach dem Start nach. Derzeit nutzen das `victron_modbus` und
 `sungrow_modbus`.
 
+**Grenzen, die dauerhaft im Gerät stehen.** Begrenzt ein Plugin den Speicher über Einstellungen ohne
+Zeitlimit, übernimmt `KeptSettings` (`energy/plugins/_transport/kept_settings.py`) das Merken, Bestätigen,
+Wiederholen und Zurückstellen, für jede Einstellung einzeln. Das Plugin leitet eine Klasse ab, nennt
+Register und mögliche Werte und liefert `read`, `write`, `refused` und `possible`; `device` erkennt auf
+Wunsch ein ausgetauschtes Gerät, `valid` Werte, die einzeln möglich sind, aber nicht zusammen passen. Der
+Treiber ruft `confirm` bei jeder Messung, auch einer gescheiterten, `command` für einen Befehl und `give_back`
+für die Freigabe auf. Vor jedem Schreiben werden Gerät und Einstellungen neu gelesen; die Funktion, die `command`
+die Grenzen nennt, läuft danach und rechnet mit der Messung, die dann gilt. Ein Befehl endet mit der ersten
+Anfrage, die scheitert; die Rückgabe macht mit den übrigen Einstellungen weiter. Ein Wert ohne Antwort wird
+höchstens dreimal hintereinander gesendet, dann entscheidet nach `SETTLE_S`, was das Gerät zeigt. Sind die
+gemerkten Werte nicht brauchbar, schreibt die Freigabe nichts und scheitert; der nächste Befehl nimmt die Werte
+im Gerät als die des Nutzers. Ausgenommen sind Werte in `BLOCKS`, die den Speicher sperren: Dann muss der Nutzer
+sie zuerst am Gerät ändern.
+
 Ein Plugin mit eigenem Transport kann den Probebetrieb trotzdem anbieten, wenn es `shadow_capable = True`
 setzt (Klassenattribut von `WallboxDriver`). Es übergibt dann **jeden** Schreibzugriff zuerst an
 `self.ha.hold(schlüssel, wert)` (der Schlüssel ist der eigene Name der Einstellung, etwa `goe.amp`) und
@@ -2100,6 +2266,9 @@ und Wechselrichterleistung abgeleitete Messung nicht als Standortsumme verwendet
 Speicher können `nameplate(self)` implementieren und ein `BatteryNameplate` liefern (Größe, größte
 Lade- und Entladeleistung, Hybrid, misst den Netzanschluss; `None`, wo das Gerät nichts sagt). Die
 Einrichtung fragt es einmal, nachdem die Adresse feststeht, nur lesend, und schlägt die Werte vor.
+Ein Passwortfeld mit `required=True` steht mit auf der Adressseite. Braucht das Plugin weitere Pflichtangaben,
+z. B. eine Zählrichtung, fragt die geführte Einrichtung erst beim Speichern und übernimmt dann nur noch,
+ob das Gerät den Netzanschluss misst.
 
 Speicher können `power_limits(self, states)` implementieren und aktuelle
 Hardwaregrenzen als Tupel `(max_charge_w, max_discharge_w)` melden. `None` verwendet

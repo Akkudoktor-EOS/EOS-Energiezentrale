@@ -326,7 +326,7 @@
       },
       "storage_address": {
         "title": "Storage: address",
-        "description": "Where is the storage in your home network? If a matching device was found, its address is already filled in; otherwise enter it here. EOS then asks the device for its size and power.\n\nIf the device is not found or does not answer, \"Modbus TCP\" is usually still switched off there.",
+        "description": "Where is the storage in your home network? If a matching device was found, its address is already filled in; otherwise enter it here. EOS then asks the device for its size and power, as far as it names them.\n\nIf the device is not found or does not answer, \"Modbus TCP\" is usually still switched off there.",
         "data": {
           "host": "Address of the device in your home network"
         },
@@ -4336,6 +4336,7 @@
         "fronius_modbus": "Fronius GEN24 – directly at the device (Modbus)",
         "generic": "Another battery through Home Assistant",
         "huawei_modbus": "Huawei SUN2000/LUNA2000 (Modbus)",
+        "invt_modbus": "INVT XD3-6KTL (Modbus)",
         "sma_modbus": "SMA storage or hybrid inverter (Modbus)",
         "solarassistant": "Deye, Sunsynk, Sol-Ark – through SolarAssistant in Home Assistant",
         "victron_gx": "Victron – through the \"Victron GX\" integration",
@@ -4534,6 +4535,7 @@
         "deye": "Deye",
         "fronius": "Fronius",
         "huawei": "Huawei",
+        "invt": "INVT",
         "sma": "SMA",
         "victron": "Victron",
         "other": "Another maker (through Home Assistant)",
@@ -4642,7 +4644,7 @@
         },
         "address": {
           "title": "Storage: address",
-          "description": "Where is the storage in your home network? If a matching device was found, its address is already filled in; otherwise enter it here. EOS then asks the device for its size and power.\n\nIf the device is not found or does not answer, \"Modbus TCP\" is usually still switched off there.",
+          "description": "Where is the storage in your home network? If a matching device was found, its address is already filled in; otherwise enter it here. EOS then asks the device for its size and power, as far as it names them.\n\nIf the device is not found or does not answer, \"Modbus TCP\" is usually still switched off there.",
           "data": {
             "host": "Address of the device in your home network"
           },
