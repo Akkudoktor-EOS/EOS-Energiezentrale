@@ -58,7 +58,8 @@ DIRECTED_POWER = ('charge_power', 'discharge_power')
 # The entities the generic wallbox is controlled with; without them it is only measured, so they are collapsed.
 WALLBOX_CONTROLS = {'generic': ('enable', 'current', 'phases', 'phase_switching')}
 # What each storage plugin knows about "Hängen PV und Speicher an einem Gerät?"; others are asked.
-PLUGIN_TOPOLOGY = {'huawei_modbus': 'hybrid', 'deye_modbus': 'hybrid', 'fronius': 'hybrid', 'fronius_modbus': 'hybrid',
+PLUGIN_TOPOLOGY = {'huawei_modbus': 'hybrid', 'deye_modbus': 'hybrid', 'saj_modbus': 'hybrid',
+                   'fronius': 'hybrid', 'fronius_modbus': 'hybrid',
                    'solarassistant': 'hybrid', 'solaredge_ha': 'hybrid', 'sungrow_modbus': 'hybrid',
                    'victron_ha': 'separate', 'victron_gx': 'separate', 'victron_modbus': 'separate'}
 # Values a storage's own inverter may report instead of the house values (PV, AC output, grid); collapsed on the
@@ -109,6 +110,8 @@ CONTROL_STYLES = {
                       ControlStyle('remote', (('remote_control', True),), ('grid_discharge_supported',))),
     'deye_modbus': (ControlStyle('observe', (('remote_control', False),)),
                     ControlStyle('remote', (('remote_control', True),), ('grid_discharge_supported',))),
+    'saj_modbus': (ControlStyle('observe', (('remote_control', False),)),
+                   ControlStyle('remote', (('remote_control', True),), ('grid_charge_supported',))),
     'sma_modbus': (ControlStyle('observe', (('remote_control', False),)),
                    ControlStyle('remote', (('remote_control', True),), ('grid_charge_supported',))),
     'sungrow_modbus': (ControlStyle('observe', (('remote_control', False),)),
@@ -127,7 +130,8 @@ CONTROL_STYLES = {
 STYLE_KEYS = ('observe', 'modes', 'setpoint', 'remote', 'device')
 
 # Integration (entity platform) of each plugin, for suggestions; the reverse of ``plugin_choice``.
-PLUGIN_PLATFORMS = {'huawei_modbus': ('huawei_solar',), 'sma_modbus': ('sma',), 'sungrow_modbus': ('sungrow', 'sungrow_modbus'),
+PLUGIN_PLATFORMS = {'huawei_modbus': ('huawei_solar',), 'saj_modbus': ('saj_h2_modbus',),
+                    'sma_modbus': ('sma',), 'sungrow_modbus': ('sungrow', 'sungrow_modbus'),
                     'victron_gx': ('victron_gx',), 'victron_ha': ('victron_mqtt',),
                     'fronius': ('fronius_modbus',), 'fronius_modbus': ('fronius',), 'solaredge_ha': ('solaredge_modbus',), 'nrgkick': ('nrgkick',),
                     'goe_http_v2': ('goecharger_api2', 'goecharger')}
@@ -249,6 +253,14 @@ def style_fields(factory, style):
         if field.key in own or advanced(field) and style.key != 'observe':
             rows.append(field)
     return tuple(rows)
+
+
+def asked_powers(factory):
+    """Fields for the greatest powers of a storage that does not say them, by the key EOS plans with."""
+    asked = {field.key for field in factory.configuration if field.default is None}
+    return {key: field for key, field in (
+        ('charge_w', 'battery_max_charge_w'), ('charge_w', 'battery_charge_power'),
+        ('discharge_w', 'battery_max_discharge_w'), ('discharge_w', 'battery_discharge_power')) if field in asked}
 
 
 def power_layout(factory, values=None, suggestions=None):

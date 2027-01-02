@@ -546,6 +546,17 @@ def test_a_tesla_that_is_a_house_battery_or_a_charger_is_no_car():
     assert [row.name for row in found[STORAGE]] == ['Tesla Powerwall 2 (Speicher)']
 
 
+def test_a_saj_storage_is_offered_with_its_plugin_but_not_as_a_sure_match():
+    entities = [EntityRecord('sensor.saj_battery_soc', 'inverter', 'saj_h2_modbus', 'battery', '%', 'Battery SOC'),
+                EntityRecord('sensor.saj_battery_power', 'inverter', 'saj_h2_modbus', 'power', 'W', 'Battery Power')]
+    device = DeviceRecord('inverter', 'SAJ', 'SAJ', 'H2')
+    (storage,) = detect([device], entities, registries=PLUGINS)[STORAGE]
+    assert storage.plugin == 'saj_modbus' and storage.confidence != HIGH
+    # The battery of the energy dashboard is meant for sure.
+    (storage,) = detect([device], entities, {'battery_soc': entities[0].entity_id}, registries=PLUGINS)[STORAGE]
+    assert storage.confidence == HIGH
+
+
 def test_an_sma_storage_is_offered_with_its_plugin_but_not_as_a_sure_match():
     # Home Assistant reads the web interface of the inverter; the plugin needs Modbus TCP, which may be off.
     devices = [DeviceRecord('sma', 'Sunny Tripower', 'SMA', 'STP10.0-3SE-40')]
