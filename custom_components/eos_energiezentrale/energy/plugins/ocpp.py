@@ -20,7 +20,7 @@ PROFILE_RENEW_S = 30  # renew a running limit long before its fallback to 0 A
 START_CONFIRM_S = 8
 PHASE_IDLE_W = 30       # the relay is only asked to switch below this power
 PHASE_SETTLE_S = 5      # the idle measurement must be this much newer than the pause
-PHASE_IDLE_WAIT_S = 120 # a vehicle that does not stop in this time keeps its phases
+PHASE_IDLE_WAIT_S = 120 # wait this long for a vehicle to stop
 UNCONFIRMED_A = 6       # single-phase charging may still run on three phases until measured
 
 
@@ -75,7 +75,7 @@ class OCPPWallbox(WallboxDriver):
         self.server = None
         self.profile_at = -1000.
         self.features = self._features(values['phase_switching'])
-        self.phase_paused = None  # (monotonic, UTC) of the pause before a phase switch
+        self.phase_paused = None  # (monotonic, UTC) of the pause before the relay may move
 
     @staticmethod
     def _features(switching):
@@ -112,6 +112,7 @@ class OCPPWallbox(WallboxDriver):
             if amps is None and server.transaction is None:
                 amps = 0.
             enabled = connected and server.transaction is not None and (amps or 0) > 0
+            server.watch_phases()
             phases, self.phase_problem = server.used_phases(), server.phase_problem()
             switching = server.switching and self.phase_problem is None
             self.features = self._features(switching)
@@ -135,14 +136,12 @@ class OCPPWallbox(WallboxDriver):
         self._operation_context = {'stage':'set_charging_profile'}
         server = self.server
         with server.changed:
-            requested = phases or server.used_phases()
+            requested = phases or server.kept_phases()
         server.request(server.profile(amps, requested))
         with server.changed:
             server.limit = float(amps)
-            if phases is not None or server.selected is None:
-                server.selected = requested
-            if phases is not None:
-                server.expect_phases()
+            if server.can_switch():
+                server.sent = requested
             if amps == 0:
                 server.pending_since = None  # Only charging time counts.
         self.profile_at = monotonic()
@@ -152,21 +151,59 @@ class OCPPWallbox(WallboxDriver):
         server = self.server
         with server.changed:
             phases = server.used_phases()
-            unproven = server.phases_pending and phases == 1
-        return min(amps, UNCONFIRMED_A) if unproven or phases > (state.phases or 1) else amps
+            unproven = server.can_switch() and server.phases_pending and phases == 1
+            changed = server.can_switch() and phases > (state.phases or 1)
+        return min(amps, UNCONFIRMED_A) if unproven or changed else amps
+
+    def _idle(self, state):
+        """Pause and wait for a newer measurement without power; True once the relay may move."""
+        from ._transport.ocpp_server import utc_now
+        server = self.server
+        with server.changed:
+            drawing = (server.transaction is not None or server.status == 'Charging'
+                       or state.watts is None or state.watts > PHASE_IDLE_W)
+            paused = server.limit == 0
+        if not drawing:
+            return True
+        if self.phase_paused is None or not paused:
+            self._limit(0)
+            self.phase_paused = self.phase_paused or (monotonic(), utc_now())
+            return False
+        return (state.watts is not None and state.watts <= PHASE_IDLE_W and state.sample is not None
+                and state.sample >= self.phase_paused[1] + timedelta(seconds=PHASE_SETTLE_S))
+
+    def _idle_expired(self):
+        return self.phase_paused is not None and monotonic() - self.phase_paused[0] >= PHASE_IDLE_WAIT_S
+
+    def _relay_ready(self, state):
+        """Whether a current may be sent: a profile that could move the relay needs an idle vehicle first."""
+        server = self.server
+        with server.changed:
+            if not server.can_switch() or server.settled and server.sent == server.target:
+                return True
+        # A vehicle that ignores the pause is regulated all the same after the wait.
+        if not self._idle(state) and not self._idle_expired():
+            return False
+        with server.changed:
+            server.settled, server.sent = True, server.target
+        return True
 
     @plugin_operation('charge')
     def _charge(self, amps, state):
         from ocpp.v16 import call
         from ._transport.ocpp_server import OCPPError
         server = self._ensure_server()
+        if not self._relay_ready(state):
+            return  # Paused; control repeats the charge once the vehicle is idle.
         self.phase_paused = None
-        amps = self._cautious(amps, state)
+        limited = self._cautious(amps, state)
+        repeated, amps = limited < amps, limited
         with server.changed:
-            idle = (server.transaction is None and server.status != 'Preparing' and server.limit == amps
+            idle = ((server.transaction is not None if repeated else
+                     server.transaction is None and server.status != 'Preparing') and server.limit == amps
                     and monotonic() - self.profile_at < PROFILE_RENEW_S)
         if idle:
-            return  # Without a vehicle session the unchanged default profile is already in place.
+            return  # Without a vehicle session, or held at the least current, the profile is already in place.
         self._limit(amps)
         with server.changed:
             transaction, waiting = server.transaction, server.status == 'Preparing'
@@ -213,27 +250,28 @@ class OCPPWallbox(WallboxDriver):
         The next reading reports the requested phases, so control can start charging;
         the measurements per phase confirm them afterwards (``Server.check_phases``).
         """
-        from ._transport.ocpp_server import utc_now
         server = self._ensure_server()
         if state.phases == phases:
-            self.phase_paused = None
             return True
+        if not self._idle(state):
+            if self._idle_expired():
+                self.phase_paused = None
+                with server.changed:
+                    server.reject_phases()
+            return False
+        from ._transport.ocpp_server import OCPPError
+        try:
+            self._limit(0, phases)
+        except OCPPError as error:
+            if error.reason != 'ocpp_command_rejected':
+                raise
+            # The charger refuses these phases: continue with the ones it accepted.
+            with server.changed:
+                server.reject_phases()
+            return False
         with server.changed:
-            charging, paused = server.transaction is not None, server.limit == 0
-        if charging:
-            if self.phase_paused is None or not paused:
-                self._limit(0)
-                self.phase_paused = self.phase_paused or (monotonic(), utc_now())
-                return False
-            since, paused_at = self.phase_paused
-            if (state.watts is None or state.watts > PHASE_IDLE_W or state.sample is None
-                    or state.sample < paused_at + timedelta(seconds=PHASE_SETTLE_S)):
-                if monotonic() - since >= PHASE_IDLE_WAIT_S:
-                    self.phase_paused = None
-                    with server.changed:
-                        server.reject_phases()
-                return False
-        self._limit(0, phases)
+            server.settled, server.target, server.used = True, phases, phases
+            server.expect_phases()
         self.phase_paused = None
         return False
 
@@ -244,6 +282,8 @@ class OCPPWallbox(WallboxDriver):
         if (not self.server or not state.enabled or state.watts is None or state.sample is None
                 or not 0 <= (utc_now()-state.sample).total_seconds() < 120
                 or state.status not in ('connected','charging')):
+            return
+        if not self._relay_ready(state):
             return
         if monotonic() - self.profile_at >= PROFILE_RENEW_S:
             self._limit(self._cautious(min(amps, self.server.maximum), state))

@@ -827,7 +827,10 @@ def test_a_switch_the_charger_ignored_is_noticed_and_not_repeated_until_unplugge
             assert box.phase_problem == 'unconfirmed' and not box.features.phase_switching
             with pytest.raises(UnsupportedFeature):
                 box.phase(1,state)
+            # Should the relay follow later after all, it must not do so under load: pause, then three phases.
             await asyncio.to_thread(box.charge,8,state)
+            assert cp.limits()[-1] == [{'start_period':0,'limit':0.,'number_phases':1}]
+            await asyncio.to_thread(box.charge,8,await sampled(box,cp,0,0,0))
             assert cp.limits()[-1][0] == {'start_period':0,'limit':8.,'number_phases':3}
             await cp.status('Available')
             await asyncio.to_thread(read,box)
@@ -846,7 +849,7 @@ def test_a_confirmed_single_phase_is_given_up_when_three_phases_draw_power_later
             for _ in range(2):
                 await legs(cp,1380,1380,1380)
             await asyncio.to_thread(box.charge,16,state)
-            assert cp.limits()[-1][0] == {'start_period':0,'limit':6.,'number_phases':3}
+            assert cp.limits()[-1] == [{'start_period':0,'limit':0.,'number_phases':1}]
             assert (await asyncio.to_thread(read,box)).phases == 3 and box.phase_problem == 'unconfirmed'
     asyncio.run(scenario())
 
@@ -904,11 +907,116 @@ def test_currents_per_phase_confirm_the_switch_beside_a_total_power(monkeypatch)
     asyncio.run(scenario())
 
 
-def test_an_existing_single_phase_charge_is_recognised_after_a_restart(monkeypatch):
+@pytest.mark.parametrize('known',[True,False],ids=['transaction','unknown_transaction'])
+def test_a_charge_found_after_a_restart_is_paused_before_phases_are_requested(monkeypatch,known):
+    from custom_components.eos_energiezentrale.energy.plugins import ocpp as plugin
+    monkeypatch.setattr(plugin,'PHASE_SETTLE_S',0)
     async def scenario():
         async with station(configuration=SWITCHING, phase_switching=True) as (box,cp,_,_):
             await cp.status('Charging')
-            assert (await sampled(box,cp,1380,0,0)).phases == 1
+            await cp.meter(1380, **({'transaction_id':7} if known else {}))
+            state = await sampled(box,cp,1380,0,0)
+            await asyncio.to_thread(box.charge,10,state)
+            # The relay keeps its measured position while the vehicle draws power.
+            assert cp.limits() == [[{'start_period':0,'limit':0.,'number_phases':1}]]
+            await asyncio.to_thread(box.charge,10,await sampled(box,cp,0,0,0))
+            assert cp.limits()[-1][0] == {'start_period':0,'limit':10.,'number_phases':3}
+    asyncio.run(scenario())
+
+
+def test_after_a_charger_reboot_one_phase_is_requested_again_only_while_idle(monkeypatch):
+    async def scenario():
+        async with switching_station(monkeypatch) as (box,cp,state):
+            await asyncio.to_thread(box.charge,10,await switch(box,cp,1,state))
+            for _ in range(2):
+                state = await sampled(box,cp,1380,0,0)
+            await cp.call(call.BootNotification(charge_point_vendor='Simulator',charge_point_model='Test'))
+            await cp.status('Charging')
+            state = await sampled(box,cp,2300,2300,2300)
+            await asyncio.to_thread(box.charge,10,state)
+            assert cp.limits()[-1] == [{'start_period':0,'limit':0.,'number_phases':3}]
+            await asyncio.to_thread(box.charge,10,await sampled(box,cp,0,0,0))
+            assert cp.limits()[-1][0] == {'start_period':0,'limit':6.,'number_phases':1}
+    asyncio.run(scenario())
+
+
+def test_without_phase_switching_a_reboot_never_lowers_the_current_of_a_single_phase_wallbox():
+    async def scenario():
+        async with station(phases='1') as (box,cp,_,_):
+            await asyncio.to_thread(box.charge,16,await asyncio.to_thread(read,box))
+            await asyncio.gather(*cp.tasks)
+            await cp.call(call.BootNotification(charge_point_vendor='Simulator',charge_point_model='Test'))
+            await cp.status('Charging')
+            await cp.meter(3680)
+            await asyncio.to_thread(box.charge,16,await asyncio.to_thread(read,box))
+            assert cp.limits()[-1][0] == {'start_period':0,'limit':16.,'number_phases':1}
+    asyncio.run(scenario())
+
+
+def test_a_charger_that_rejects_one_phase_continues_on_three(monkeypatch):
+    async def scenario():
+        async with switching_station(monkeypatch) as (box,cp,state):
+            assert await asyncio.to_thread(box.phase,1,state) is False
+            state = await sampled(box,cp,0,0,0)
+            cp.profile_status = 'Rejected'
+            assert await asyncio.to_thread(box.phase,1,state) is False
+            cp.profile_status = 'Accepted'
+            state = await asyncio.to_thread(read,box)
+            assert state.phases == 3 and box.phase_problem == 'unconfirmed' and not box.features.phase_switching
+            await asyncio.to_thread(box.charge,8,state)
+            assert cp.limits()[-1][0] == {'start_period':0,'limit':8.,'number_phases':3}
+    asyncio.run(scenario())
+
+
+def test_a_switch_after_which_no_power_flows_falls_back_to_three_phases(monkeypatch):
+    # An ignored switch leaves a limit in watts below 6 A per phase: the vehicle cannot start.
+    async def scenario():
+        async with switching_station(monkeypatch,
+                configuration={**SWITCHING,'ChargingScheduleAllowedChargingRateUnit':'Power'}) as (box,cp,state):
+            await asyncio.to_thread(box.charge,10,await switch(box,cp,1,state))
+            assert (await sampled(box,cp,0,0,0)).phases == 1 and box.phase_problem is None
+            monkeypatch.setattr(_ocpp_server,'PHASE_NO_POWER_S',0)
+            assert (await sampled(box,cp,0,0,0)).phases == 3 and box.phase_problem == 'unconfirmed'
+    asyncio.run(scenario())
+
+
+def test_only_charging_time_counts_towards_the_confirmation(monkeypatch):
+    async def scenario():
+        async with switching_station(monkeypatch) as (box,cp,state):
+            await asyncio.to_thread(box.charge,10,await switch(box,cp,1,state))
+            for _ in range(2):
+                state = await sampled(box,cp,1380,0,0)
+            await asyncio.to_thread(box.charge,10,await switch(box,cp,3,state))
+            await sampled(box,cp,2300,0,0)  # One phase after the other.
+            await sampled(box,cp,0,0,0)     # The vehicle waits, longer than the time for a confirmation.
+            monkeypatch.setattr(_ocpp_server,'PHASE_CONFIRM_S',0)
+            await sampled(box,cp,2300,0,0)
+            assert box.phase_problem is None
+    asyncio.run(scenario())
+
+
+def test_power_and_currents_in_separate_messages_confirm_the_switch(monkeypatch):
+    async def scenario():
+        async with switching_station(monkeypatch) as (box,cp,state):
+            await asyncio.to_thread(box.charge,10,await switch(box,cp,1,state))
+            for _ in range(2):
+                await cp.meter(1380)
+                await legs(cp,6,0,0,measurand='Current.Import',unit='A')
+            await asyncio.to_thread(read,box)
+            assert not box.server.phases_pending and box.phase_problem is None
+    asyncio.run(scenario())
+
+
+def test_a_single_phase_vehicle_does_not_confirm_the_switch_for_the_next_one(monkeypatch):
+    async def scenario():
+        async with switching_station(monkeypatch) as (box,cp,state):
+            await asyncio.to_thread(box.charge,10,await switch(box,cp,1,state))
+            for _ in range(2):
+                await sampled(box,cp,1380,0,0)
+            await cp.status('Available')
+            await cp.status('Charging')
+            await asyncio.to_thread(box.charge,16,await sampled(box,cp,0,0,0))
+            assert cp.limits()[-1][0] == {'start_period':0,'limit':6.,'number_phases':1}
     asyncio.run(scenario())
 
 
@@ -929,7 +1037,7 @@ def test_only_a_charger_that_denies_switching_overrides_the_setting(reported,pro
         async with station(configuration=configuration, phase_switching=True) as (box,cp,_,_):
             state = await sampled(box,cp,1380,0,0)
             assert box.phase_problem == problem and box.features.phase_switching is (problem is None)
-            assert state.phases == (3 if problem else 1)
+            assert state.phases == 3
     asyncio.run(scenario())
 
 

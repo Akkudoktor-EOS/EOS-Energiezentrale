@@ -1689,10 +1689,15 @@ der Wechsel.
 (`Power.Active.Import` oder `Current.Import` mit `L1`, `L2`, `L3`). Bis dahin lädt das
 Fahrzeug einphasig mit höchstens 6 A, weil die Wallbox noch drei Phasen nutzen könnte.
 Zeigen zwei Messungen trotz einphasiger Vorgabe mehrere Phasen oder fehlt die Bestätigung
-nach 90 Sekunden Laden, erscheint der Hinweis `wallbox_phases_unconfirmed`. Die Regelung
+nach 90 Sekunden Laden, lehnt die Wallbox das Profil ab oder nimmt das Fahrzeug nach dem
+Wechsel 180 Sekunden lang keinen Strom auf, erscheint der Hinweis `wallbox_phases_unconfirmed`. Die Regelung
 rechnet dann mit den gemessenen Phasen weiter, ohne Messwerte je Phase mit drei, und wechselt
 bis zum Abstecken nicht mehr. Für ein einphasiges Fahrzeug die Ladephasen des Fahrzeugs auf
 `1` setzen, sonst bleibt der Wechsel auf drei Phasen unbestätigt.
+
+Läuft beim Start der Energiezentrale schon ein Ladevorgang, oder war die Wallbox während des
+einphasigen Ladens neu gestartet oder getrennt, pausiert das Plugin das Laden kurz, bevor es
+wieder Strom freigibt: Die Stellung der Umschaltung ist dann unbekannt.
 
 Ist **Messwerte in der Wallbox automatisch einrichten** an, ergänzt das Plugin bei
 eingeschalteter Umschaltung `Current.Import` in `MeterValuesSampledData`. Der Phasenwechsel

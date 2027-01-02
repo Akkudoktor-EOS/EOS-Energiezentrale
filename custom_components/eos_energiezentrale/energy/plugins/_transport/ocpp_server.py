@@ -37,6 +37,7 @@ REBASE_S = 45            # only older charger times for this long: its clock was
 START_RETRY_S = 30       # a listener that could not start is opened again after this
 COMMAND_TIMEOUT_S = 10   # a command without an answer in this time counts as unconfirmed
 PHASE_CONFIRM_S = 90     # a charging vehicle must show the requested phases within this time
+PHASE_NO_POWER_S = 180   # a released vehicle that draws nothing this long after a switch does not confirm it
 PHASE_SAMPLES = 2        # consecutive measurements that confirm or contradict the phases
 LEG_ACTIVE_W = 200       # a phase with less power or current than this is not in use
 LEG_ACTIVE_A = 1
@@ -106,9 +107,7 @@ class Session(ChargePoint):
             server.rebooted = True
             server.status = 'unknown'
             server.watts = server.watts_at = server.offered = server.limit = None
-            if server.selected == 1:
-                # The relay may be back on three phases.
-                server.expect_phases()
+            server.doubt_phases()
             server.charger_info = {'vendor':str(charge_point_vendor)[:20], 'model':str(charge_point_model)[:20]}
             server.changed.notify_all()
         server.schedule_setup()
@@ -139,7 +138,7 @@ class Session(ChargePoint):
                 if status == 'Available' and error_code == 'NoError':
                     # Unplugged: any remembered transaction is over, the next vehicle may switch again.
                     server.forget_transaction()
-                    server.phases_unconfirmed = False
+                    server.release_phases()
                 elif server.rebooted and status == 'Preparing':
                     server.forget_transaction()
                 if server.rebooted and status in ('Available', 'Preparing') + ACTIVE:
@@ -232,12 +231,16 @@ class Server:
         self.connector = int(settings['connector'])
         self.phases = int(settings['phases'])
         self.switching = settings.get('phase_switching') is True
-        # The phases last requested; None until this process sent a limit itself.
-        self.selected = None
+        # Phases in the last accepted profile (None before the first), in the next positive
+        # one, and the ones to calculate with. They differ while a switch is open or failed.
+        self.sent = None
+        self.target = self.used = self.phases
+        # Whether the relay is known to follow ``sent``. If not, it may only be asked while idle.
+        self.settled = False
         self.measured = None
         self.phases_pending = self.phases_unconfirmed = False
         self.phases_supported = None
-        self.pending_since = None
+        self.pending_since = self.no_power_since = None
         self.matches = self.contradictions = 0
         self.legs_complete = False
         self.maximum = settings['max_current']
@@ -278,11 +281,18 @@ class Server:
         # Without a transaction nothing is drawn; a known zero is a valid measurement.
         self.watts, self.watts_at, self.watts_time = 0., monotonic(), utc_now()
 
+    def can_switch(self):
+        return self.switching and self.phases_supported is not False
+
     def used_phases(self):
-        """The phases to calculate with and to request."""
-        if not self.switching or self.phases_supported is False:
+        """The phases to calculate with."""
+        return self.used if self.can_switch() else self.phases
+
+    def kept_phases(self):
+        """The phases of a profile that must not move the relay."""
+        if not self.can_switch():
             return self.phases
-        return self.selected or self.measured or self.phases
+        return self.sent if self.settled and self.sent else self.measured or self.phases
 
     def phase_problem(self):
         if self.switching and self.phases_supported is False:
@@ -291,19 +301,47 @@ class Server:
 
     def expect_phases(self):
         """An accepted profile is no proof; measurements per phase have to show the requested phases."""
-        self.phases_pending, self.pending_since = True, None
+        self.phases_pending, self.measured = True, None
+        self.pending_since = self.no_power_since = None
         self.matches = self.contradictions = 0
 
-    def reject_phases(self):
-        """Continue with the phases in use until the vehicle is unplugged; without evidence with all."""
-        self.selected = self.measured or self.phases
+    def doubt_phases(self):
+        """After a reboot or reconnect the relay may be back on three phases."""
+        if self.can_switch() and self.target == 1:
+            self.settled = False
+            self.expect_phases()
+
+    def release_phases(self):
+        """Unplugged: what the last vehicle showed says nothing about the next one."""
+        self.phases_unconfirmed, self.measured, self.used = False, None, self.target
+        self.phases_pending = False
+        if self.can_switch() and self.target == 1:
+            self.expect_phases()
+
+    def reject_phases(self, used=None, target=None):
+        """No further switch until the vehicle is unplugged."""
+        self.used, self.target = used or self.used, target or self.target
         self.phases_pending, self.phases_unconfirmed = False, True
+        self.pending_since = self.no_power_since = None
         self.matches = self.contradictions = 0
+
+    def watch_phases(self):
+        """A charger that ignored the switch may offer too little for any charge (limits in watts)."""
+        waiting = (self.can_switch() and self.phases_pending and self.limit and self.transaction is not None
+                   and self.watts is not None and self.watts < LEG_ACTIVE_W
+                   # With limits in amperes the vehicle itself is the cause.
+                   and (self.status != 'SuspendedEV' or self.rate_unit == 'W'))
+        if not waiting:
+            self.no_power_since = None
+        elif self.no_power_since is None:
+            self.no_power_since = monotonic()
+        elif monotonic() - self.no_power_since >= PHASE_NO_POWER_S:
+            self.reject_phases(self.phases, self.phases)
 
     def check_phases(self, values, watts):
-        if not self.switching or self.phases_supported is False:
-            return
-        measured = None
+        if not self.can_switch() or self.limit == 0:
+            return  # A late reading after a pause proves nothing.
+        measured, readings = None, False
         for measurand, units, active in (('Power.Active.Import', {'W':1, 'kW':1000}, LEG_ACTIVE_W),
                                          (LEG_CURRENT, {'A':1}, LEG_ACTIVE_A)):
             legs = phase_legs(values, measurand, units)
@@ -311,33 +349,35 @@ class Server:
                 self.legs_complete = True
             elif not legs or not self.legs_complete:
                 continue  # A single phase may be all this charger ever reports.
+            readings = True
             count = sum(value >= active for value in legs.values())
             # A vehicle on two phases needs the three-phase connection.
             measured = None if count == 0 else 1 if count == 1 else 3
             break
-        if measured is None and (watts is None or watts < LEG_ACTIVE_W):
-            return  # Nothing flows: no statement about the phases.
-        self.measured = measured
-        if self.selected is None:
+        if measured is None and (readings or watts is not None and watts < LEG_ACTIVE_W):
+            self.pending_since = None  # Nothing flows: only charging time counts.
             return
-        if measured == self.selected:
-            self.matches, self.contradictions = self.matches + 1, 0
-            if self.matches >= PHASE_SAMPLES:
-                self.phases_pending = False
-            return
-        self.matches = 0
-        if measured == 3:
-            # More power than calculated, also long after a confirmed switch.
-            self.contradictions += 1
-            if self.contradictions >= PHASE_SAMPLES:
-                self.reject_phases()
+        if measured is not None:
+            self.measured = measured
+            if measured == self.used:
+                self.matches, self.contradictions = self.matches + 1, 0
+                if self.matches >= PHASE_SAMPLES:
+                    self.phases_pending = False
                 return
+            self.matches = 0
+            if measured == 3:
+                # More power than calculated, also long after a confirmed switch.
+                self.contradictions += 1
+                if self.contradictions >= PHASE_SAMPLES:
+                    self.reject_phases(3, self.phases)
+                    return
         if self.phases_pending:
-            # A vehicle may start one phase after the other.
+            # A vehicle may start one phase after the other, and power and currents
+            # may arrive in separate messages.
             if self.pending_since is None:
                 self.pending_since = monotonic()
             elif monotonic() - self.pending_since >= PHASE_CONFIRM_S:
-                self.reject_phases()
+                self.reject_phases(self.measured or self.phases, self.phases)
 
     def online(self):
         return self.session is not None and self.last_seen is not None and monotonic() - self.last_seen <= SEEN_S
@@ -473,6 +513,7 @@ class Server:
             self.watts = self.watts_at = self.offered = self.limit = None
             self.charger_stamp = self.stamp_at = None
             self.setup_state = 'pending'
+            self.doubt_phases()
         # Without a spontaneous BootNotification, configure the reconnected charger anyway.
         self.schedule_setup(delay=BOOT_WAIT_S)
         try:
@@ -606,9 +647,10 @@ class Server:
     def profile(self, amps, phases=None):
         """A connector default profile; it falls back to 0 A unless renewed in time."""
         start = utc_now() - timedelta(seconds=CLOCK_SLACK_S)
-        phases = phases or self.used_phases()
+        phases = phases or self.kept_phases()
         if self.rate_unit == 'W':
-            limit = lambda value: float(round(value * phases * 230))
+            # Calculated with the phases in use, but never above the permitted current of the requested ones.
+            limit = lambda value: float(round(min(value * self.used_phases(), self.maximum * phases) * 230))
         else:
             limit = float
         periods = [{'startPeriod':0, 'limit':limit(amps), 'numberPhases':phases}]
