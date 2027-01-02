@@ -604,6 +604,11 @@ per Modbus TCP. Messwerte von Wechselrichter, Akku und Huawei-Netzzähler brauch
 keine zusätzliche HA-Integration; die Akkusteuerung ist optional.
 [Voraussetzungen, Einrichtung und Grenzen](../PLUGINS.md#huawei-sun2000-mit-luna2000-über-modbus-tcp).
 
+Für **Koyoe-Hybridwechselrichter** (KY-EST05KH bis KY-EST25KH) gibt es eine lokale Anbindung über ein
+RS485-Gateway, nur zum Lesen. In welche Richtung Akku- und Netzleistung zählen, ist nicht dokumentiert
+und muss bei der Einrichtung geprüft werden (bisher nur mit einem Emulator geprüft).
+[Anschluss, Richtungen und Messwerte](../PLUGINS.md#koyoe-hybridwechselrichter-über-ein-modbus-gateway).
+
 Für **SMA** (Hybrid-, Batterie- und PV-Wechselrichter) gibt es eine lokale Anbindung per
 Modbus TCP. Beim Speicher kann sie optional Laden und Entladen begrenzen und, getrennt
 erlaubt, aus dem Netz laden (kurz an einem Sunny Tripower Smart Energy geprüft).

@@ -519,6 +519,10 @@ For **Huawei SUN2000 with LUNA2000** there is a local connection through the SDo
 grid meter need no additional HA integration; battery control is optional.
 [Requirements, setup and limits](../PLUGINS.md#huawei-sun2000-mit-luna2000-über-modbus-tcp).
 
+For **Koyoe hybrid inverters** (KY-EST05KH to KY-EST25KH) there is a local connection through an RS485 gateway, for reading only. Which way the
+battery and grid powers count is not documented and has to be checked during setup (only checked with an emulator so far).
+[Connection, directions and measurements](../PLUGINS.md#koyoe-hybridwechselrichter-über-ein-modbus-gateway).
+
 For **SMA** (hybrid, battery and PV inverters) there is a local connection over Modbus TCP. For the battery it can optionally limit charging and
 discharging and, with separate permission, charge from the grid (checked briefly on a Sunny Tripower Smart Energy).
 [Requirements, measurements and control](../PLUGINS.md#sma-über-modbus-tcp).
