@@ -508,6 +508,11 @@ integration; compatible firmware can optionally be controlled through the remote
 version. [Connection, setup and limits](../PLUGINS.md#deye-sun-12k-sg04lp3-eu-direkt-über-modbus). For a gateway based on ESPHome there is a
 [guide with an example configuration](../deye-esphome-gateway.md).
 
+For the **M-TEC Energy Butler GEN3** and inverters of the same make (**Solinteg** MHT/MHS, **Wattsonic** Li-HV GEN3, **Sunways** STH GEN3) there is a
+local connection over Modbus TCP. It can optionally limit charging and discharging and, with separate permission, charge from the grid. So far it has
+only been checked with an emulator, not on a real device.
+[Requirements, measurements and control](../PLUGINS.md#m-tec-energy-butler-solinteg-wattsonic-und-sunways-über-modbus-tcp).
+
 For **Deye, Sunsynk and Sol-Ark with SolarAssistant** the Energiezentrale controls the battery through the entities SolarAssistant creates in Home
 Assistant (charging, discharging and grid charging current, target of the six time windows): without its own connection to the inverter and with
 [shadow mode](control.md#shadow-mode-calculate-without-writing). The detection names any required entity that is missing or disabled in Home

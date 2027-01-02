@@ -589,6 +589,11 @@ passen. [Anschluss, Einrichtung und Grenzen](../PLUGINS.md#deye-sun-12k-sg04lp3-
 Für ein Gateway auf Basis von ESPHome gibt es eine
 [Anleitung mit Beispielkonfiguration](../deye-esphome-gateway.md).
 
+Für den **M-TEC Energy Butler GEN3** und baugleiche Geräte (**Solinteg** MHT/MHS, **Wattsonic** Li-HV GEN3,
+**Sunways** STH GEN3) gibt es eine lokale Anbindung per Modbus TCP. Sie kann optional Laden und Entladen begrenzen
+und, getrennt erlaubt, aus dem Netz laden. Bisher nur mit einem Emulator geprüft, nicht an einem echten Gerät.
+[Voraussetzungen, Messwerte und Steuerung](../PLUGINS.md#m-tec-energy-butler-solinteg-wattsonic-und-sunways-über-modbus-tcp).
+
 Für **Deye, Sunsynk und Sol-Ark mit SolarAssistant** steuert die Energiezentrale den Speicher
 über die Entitäten, die SolarAssistant in Home Assistant anlegt (Lade-, Entlade- und
 Netzladestrom, Ziel der sechs Zeitfenster): ohne eigene Verbindung zum Wechselrichter und mit
