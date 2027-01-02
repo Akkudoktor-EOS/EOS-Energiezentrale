@@ -7,6 +7,26 @@ PV_IDLE_MAX_AGE_S = 12 * 3600
 ENTITY = re.compile(r"[a-z_]+\.[a-z0-9_]+\Z")
 
 
+POWER_SENSOR_OPTIONS = ('pv_entity', 'house_entity')
+MAX_POWER_SENSORS = 8
+
+
+def entity_ids(value):
+    """Expand a saved single sensor or an explicit group into its constituent ids."""
+    return tuple(value) if isinstance(value, (tuple, list)) else (value,) if value else ()
+
+
+def valid_sensor_source(option, value):
+    if option not in POWER_SENSOR_OPTIONS and not isinstance(value, str):
+        return False
+    if not isinstance(value, (str, list)):
+        return False
+    ids = entity_ids(value)
+    return (len(ids) <= MAX_POWER_SENSORS
+            and all(isinstance(item, str) and item.startswith('sensor.') and ENTITY.fullmatch(item) for item in ids)
+            and len(set(ids)) == len(ids))
+
+
 def measurement_max_age(kind, value, max_age, unit='W'):
     """Allow overnight PV noise up to 2 W, after normalizing the sensor unit."""
     if kind != 'solar' or max_age is None:

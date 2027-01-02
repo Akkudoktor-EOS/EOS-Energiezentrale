@@ -26,9 +26,9 @@
           "house_entity": "Casa: consumo actual"
         },
         "data_description": {
-          "pv_entity": "Una medición en W o kW que da tu inversor. Sin instalación solar, déjalo vacío.",
+          "pv_entity": "Selecciona un sensor de potencia total o todos los sensores independientes en W o kW. No combines un total con sus componentes. Si falta un valor o está desactualizado, la suma no estará disponible.",
           "grid_entity": "Más = compras electricidad, menos = viertes a la red. Viene del contador o del inversor.",
-          "house_entity": "Todo lo que consume tu casa ahora. Si no existe ese valor, déjalo vacío."
+          "house_entity": "Selecciona un sensor de potencia total o todos los sensores independientes en W o kW. No combines un total con sus componentes. Si falta un valor o está desactualizado, la suma no estará disponible."
         }
       },
       "site": {
@@ -3194,7 +3194,7 @@
       "times_missing": "Introduce las horas, p. ej. 10-14, o borra el precio.",
       "price_missing": "Introduce un precio para estas horas o borra las horas.",
       "band_overlap": "Estas horas se solapan con las de arriba. Una hora solo puede tener un precio.",
-      "several_pv": "Tu panel de energía indica varias instalaciones solares. Elige un sensor con su potencia total, p. ej. un ayudante que sume varias entidades. Una sola instalación mostraría a EOS muy poca FV; sin un sensor así, deja el campo vacío.",
+      "several_pv": "Tu panel de energía indica varias instalaciones solares. Selecciona un sensor total o sensores independientes que juntos cubran todas las instalaciones.",
       "kwp_missing": "Introduce el tamaño, p. ej. 9,8. Sin instalación solar: deja el campo vacío y desmarca la otra superficie.",
       "replace_size_missing": "Para reemplazar las superficies, introduce el nuevo tamaño, p. ej. 9,8. Para conservar las actuales: desmarca «Sustituir las superficies anteriores».",
       "price_needed": "Introduce tu precio por kWh, p. ej. 32. Está en tu factura de la luz.",
@@ -3263,6 +3263,8 @@
           "backup_inactive_state": "Estado para funcionamiento en red"
         },
         "data_description": {
+          "pv_entity": "Selecciona un sensor de potencia total o todos los sensores independientes en W o kW. No combines un total con sus componentes. Si falta un valor o está desactualizado, la suma no estará disponible.",
+          "house_entity": "Selecciona un sensor de potencia total o todos los sensores independientes en W o kW. No combines un total con sus componentes. Si falta un valor o está desactualizado, la suma no estará disponible.",
           "grid_power_sign": "Por defecto: consumo de red positivo, inyección negativa. Si tu contador cuenta al revés, elige «Inyección positiva»: la Energiezentrale invierte entonces el valor por sí misma, y la visualización, el control y la contabilidad siguen igual."
         }
       },

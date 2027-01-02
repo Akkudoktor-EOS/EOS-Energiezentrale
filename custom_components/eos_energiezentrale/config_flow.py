@@ -24,6 +24,7 @@ from .flow.validation import validate_options
 from .flow.config_logging import configuration_failure, configuration_success
 from .flow.plugin_forms import plugin_configuration_error
 from .energy.sdk.planning import EOS_PLANNING_OPTION, EOS_PLANNINGS
+from .energy.sdk.states import POWER_SENSOR_OPTIONS, entity_ids
 from .energy.sdk.measurements import GRID_SIGN_OPTION, GRID_SIGNS, SENSOR_OPTIONS, grid_factor
 from .flow.menus import show_menu
 from .flow.subentry_flows import SUBENTRY_FLOWS
@@ -47,6 +48,22 @@ class OptionalWeatherSelector(selector.EntitySelector):
         return "" if value == "" else super().__call__(value)
 
 
+
+class PowerSensorsSelector(selector.EntitySelector):
+    """Expose multiple choices while retaining the existing stored value for one sensor."""
+
+    def __init__(self):
+        super().__init__(selector.EntitySelectorConfig(domain='sensor', device_class='power', multiple=True))
+
+    def __call__(self, value):
+        if isinstance(value, str):
+            value = [value] if value else []
+        selected = super().__call__(value)
+        if len(selected) < 2:
+            return next(iter(selected), '')
+        return selected
+
+
 # Optional fields besides the sensors: a cleared one is missing in the answer of the form and means empty.
 CLEARABLE = ('weather_entity', 'backup_mode_entity', 'influx_url', 'influx_user', 'influx_password_env')
 
@@ -62,7 +79,10 @@ def schema_for(group, values, resources=None):
             fields[vol.Required(key, default=default)] = selector.SelectSelector(
                 selector.SelectSelectorConfig(options=choices, mode=selector.SelectSelectorMode.DROPDOWN))
             continue
-        if key.endswith("_entity"):
+        if key in POWER_SENSOR_OPTIONS:
+            field = PowerSensorsSelector()
+            default = list(entity_ids(default))
+        elif key.endswith("_entity"):
             field = (OptionalWeatherSelector(selector.EntitySelectorConfig(domain="weather"))
                      if key == 'weather_entity' else OptionalWeatherSelector(selector.EntitySelectorConfig(domain=['binary_sensor','sensor']))
                      if key == 'backup_mode_entity' else OptionalWeatherSelector(selector.EntitySelectorConfig(domain="sensor")))
@@ -437,17 +457,21 @@ class ConfigFlow(HouseCheckMixin, FirstSetupDevicesMixin, GuidedSetupMixin, conf
             errors = {'pv_entity': 'several_pv'}
         shown = {key: (user_input or {}).get(key) or self.values.get(key) or guesses.get(key) for key in HOUSE_FIELDS}
         power = selector.EntitySelector(selector.EntitySelectorConfig(domain='sensor', device_class='power'))
-        return self.async_show_form(step_id='house', errors=errors, last_step=False, data_schema=vol.Schema({
-            vol.Optional(key, description={'suggested_value': shown[key]} if shown[key] else {}): power
-            for key in HOUSE_FIELDS}))
+        multiple = PowerSensorsSelector()
+        fields = {}
+        for key in HOUSE_FIELDS:
+            suggested = list(entity_ids(shown[key])) if key in POWER_SENSOR_OPTIONS else shown[key]
+            fields[vol.Optional(key, description={'suggested_value': suggested} if suggested else {})] = (
+                multiple if key in POWER_SENSOR_OPTIONS else power)
+        return self.async_show_form(step_id='house', errors=errors, last_step=False, data_schema=vol.Schema(fields))
 
     def house_lines(self, texts):
         names = []
         for key in HOUSE_FIELDS:
-            entity_id = self.values.get(key)
-            state = self.hass.states.get(entity_id) if entity_id else None
-            if entity_id:
-                names.append(texts['house_' + key].format(name=state.name if state is not None else entity_id))
+            ids = entity_ids(self.values.get(key))
+            if ids:
+                label = ', '.join(state.name if (state := self.hass.states.get(entity)) else entity for entity in ids)
+                names.append(texts['house_' + key].format(name=label))
         if not names:
             return [texts['line_house_none']]
         lines = [texts['line_house_dashboard' if self.house_source == 'dashboard' else 'line_house'].format(
