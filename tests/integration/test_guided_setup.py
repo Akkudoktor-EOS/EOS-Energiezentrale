@@ -733,9 +733,11 @@ class RunningEntry(GuidedSetup):
         delays, proceed = self.second_checks()
         browsers = await self.browse(lambda: self.info('192.0.2.20'))
         # Both addresses answer for a moment while EOS moves; the same service may be reported twice.
-        self.announce(browsers)
-        self.announce(browsers, ServiceStateChange.Updated)
-        await self.until(lambda: delays and len(self.backend.calls) == 2)
+        with self.assertLogs(ROOT + 'bridge.discovery', 'INFO') as log:
+            self.announce(browsers)
+            self.announce(browsers, ServiceStateChange.Updated)
+            # Both first looks are over, not only asked: a late answer would start a second pause.
+            await self.until(lambda: delays and len(log.records) == 2)
         self.assertEqual(self.entry.data['eos_url'], 'http://192.0.2.10:8503')
         self.backend.hosts = {'192.0.2.20'}
         proceed.set()
