@@ -326,7 +326,7 @@
       },
       "storage_address": {
         "title": "Speicher: Adresse",
-        "description": "Wo ist der Speicher in deinem Heimnetz zu finden? Wurde ein passendes Gerät gefunden, ist die Adresse schon eingetragen, sonst trägst du sie hier ein. Danach fragt EOS das Gerät nach Größe und Leistung.\n\nWird das Gerät nicht gefunden oder antwortet es nicht, ist dort meist „Modbus TCP“ noch ausgeschaltet.",
+        "description": "Wo ist der Speicher in deinem Heimnetz zu finden? Wurde ein passendes Gerät gefunden, ist die Adresse schon eingetragen, sonst trägst du sie hier ein. Danach fragt EOS das Gerät nach Größe und Leistung, soweit es sie nennt.\n\nWird das Gerät nicht gefunden oder antwortet es nicht, ist dort meist „Modbus TCP“ noch ausgeschaltet.",
         "data": {
           "host": "Adresse des Geräts im Heimnetz"
         },
@@ -4332,6 +4332,7 @@
     "plugin_choice_battery": {
       "options": {
         "deye_modbus": "Deye (Modbus)",
+        "e3dc_modbus": "E3/DC-Hauskraftwerk (Modbus)",
         "fronius": "Fronius GEN24 mit BYD – über die Fronius-Integration in Home Assistant",
         "fronius_modbus": "Fronius GEN24 – direkt am Gerät (Modbus)",
         "generic": "Anderer Speicher über Home Assistant",
@@ -4532,6 +4533,7 @@
     "storage_maker": {
       "options": {
         "deye": "Deye",
+        "e3dc": "E3/DC",
         "fronius": "Fronius",
         "huawei": "Huawei",
         "sma": "SMA",
@@ -4642,7 +4644,7 @@
         },
         "address": {
           "title": "Speicher: Adresse",
-          "description": "Wo ist der Speicher in deinem Heimnetz zu finden? Wurde ein passendes Gerät gefunden, ist die Adresse schon eingetragen, sonst trägst du sie hier ein. Danach fragt EOS das Gerät nach Größe und Leistung.\n\nWird das Gerät nicht gefunden oder antwortet es nicht, ist dort meist „Modbus TCP“ noch ausgeschaltet.",
+          "description": "Wo ist der Speicher in deinem Heimnetz zu finden? Wurde ein passendes Gerät gefunden, ist die Adresse schon eingetragen, sonst trägst du sie hier ein. Danach fragt EOS das Gerät nach Größe und Leistung, soweit es sie nennt.\n\nWird das Gerät nicht gefunden oder antwortet es nicht, ist dort meist „Modbus TCP“ noch ausgeschaltet.",
           "data": {
             "host": "Adresse des Geräts im Heimnetz"
           },

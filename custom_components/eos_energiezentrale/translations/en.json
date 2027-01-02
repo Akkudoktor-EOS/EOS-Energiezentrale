@@ -326,7 +326,7 @@
       },
       "storage_address": {
         "title": "Storage: address",
-        "description": "Where is the storage in your home network? If a matching device was found, its address is already filled in; otherwise enter it here. EOS then asks the device for its size and power.\n\nIf the device is not found or does not answer, \"Modbus TCP\" is usually still switched off there.",
+        "description": "Where is the storage in your home network? If a matching device was found, its address is already filled in; otherwise enter it here. EOS then asks the device for its size and power, as far as it names them.\n\nIf the device is not found or does not answer, \"Modbus TCP\" is usually still switched off there.",
         "data": {
           "host": "Address of the device in your home network"
         },
@@ -4332,6 +4332,7 @@
     "plugin_choice_battery": {
       "options": {
         "deye_modbus": "Deye (Modbus)",
+        "e3dc_modbus": "E3/DC home power station (Modbus)",
         "fronius": "Fronius GEN24 with BYD – through the Fronius integration in Home Assistant",
         "fronius_modbus": "Fronius GEN24 – directly at the device (Modbus)",
         "generic": "Another battery through Home Assistant",
@@ -4532,6 +4533,7 @@
     "storage_maker": {
       "options": {
         "deye": "Deye",
+        "e3dc": "E3/DC",
         "fronius": "Fronius",
         "huawei": "Huawei",
         "sma": "SMA",
@@ -4642,7 +4644,7 @@
         },
         "address": {
           "title": "Storage: address",
-          "description": "Where is the storage in your home network? If a matching device was found, its address is already filled in; otherwise enter it here. EOS then asks the device for its size and power.\n\nIf the device is not found or does not answer, \"Modbus TCP\" is usually still switched off there.",
+          "description": "Where is the storage in your home network? If a matching device was found, its address is already filled in; otherwise enter it here. EOS then asks the device for its size and power, as far as it names them.\n\nIf the device is not found or does not answer, \"Modbus TCP\" is usually still switched off there.",
           "data": {
             "host": "Address of the device in your home network"
           },

@@ -16,6 +16,7 @@ wird die Tabelle angepasst.
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
+| E3/DC home power station / Modbus TCP | `e3dc_modbus` | Emulator | Hardwaretest steht aus, auch für die Steuerung |
 | Sungrow hybrid inverter / Modbus TCP | `sungrow_modbus` | Kurzer Hardwaretest | SH10RT-20 am LAN-Anschluss mit Pylontech-Akku: Messwerte, Einrichtung, Netzladen nach Plan, Entladesperre, Freigabe, Neustart während des Netzladens ([#281](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/281)). Offen: Ende des Netzladens ohne Lebenszeichen, Dauerbetrieb, WiNet-S und andere Bauarten |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
@@ -119,6 +120,11 @@ kein Notstromnachweis.
 - **Victron GX direkt:** Register 826 (`/Ac/ActiveIn/Source`) liefert
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
+- **E3/DC direkt über Modbus:** Register 40084 liefert 1 für Notstrombetrieb und 2 (nicht aktiv) für
+  Netzbetrieb. „Nicht verfügbar“ (3), „Motorschalter nicht in der richtigen Position“ (4), 0 und unbekannte
+  Werte sagen nichts über das Netz; E3/DC schließt sie auch für einen Netzausfall nicht aus. Hat das Gerät
+  noch nie 1 oder 2 gemeldet, gilt es als Gerät ohne Statusquelle. Danach zählen diese Werte als fehlende
+  Meldung: Halten sie 2 Minuten an, pausiert die Regelung, bis das Gerät wieder Netzbetrieb meldet.
 - **Sungrow direkt über Modbus:** Der Betriebszustand (Register 13000) meldet Netzbetrieb
   (0x0000, 0x0040, 0x8200) oder Notstrom (0x1000, 0x0041). Andere Zustände wie Bereitschaft,
   Warnung, Störung oder externes EMS (auch beim Netzladen des Plugins) sagen dazu nichts aus; dann
@@ -561,6 +567,162 @@ SoC-Verhalten, Watchdog und Rückgabe am Gerät zu bestätigen.
 
 Quellen: [Deye-Betriebshandbuch V3.3](https://www.deyeinverter.com/deyeinverter/2026/03/19/BManualSUN-5-12K-SG04LP3-EU20260319en.pdf),
 [Deye-Dreiphasenprotokoll V105.4, insbesondere S. 3–5, 33–38 und 41](https://github.com/user-attachments/files/22990113/MODBUS.RTU.V105.4-20240814.pdf).
+
+## E3/DC über Modbus TCP
+
+Das Plugin `e3dc_modbus` liest E3/DC-Hauskraftwerke lokal über Modbus TCP im Protokoll „E3DC“. Auf
+Wunsch begrenzt es Laden und Entladen des Akkus und lädt ihn aus dem Netz; ab Werk ist beides aus,
+dann schreibt es keine Register. **An einem echten Gerät ist es noch nicht geprüft**, nur an einem
+Emulator, der die Angaben der unten genannten Quellen nachbildet.
+
+**Voraussetzungen**
+
+- Am Bildschirm des Hauskraftwerks **Smart-Funktionen → Smart Home → Modbus** einschalten und als
+  Protokoll **E3DC** wählen, nicht SunSpec. Bei älterer Gerätesoftware steht Modbus unter
+  **Hauptmenü → Funktionen**.
+- Home Assistant im selben Subnetz: Anderen Rechnern antwortet das Gerät nicht.
+- Feste IP-Adresse. Liest die Home-Assistant-Integration `e3dc` das Gerät schon, übernimmt die
+  Einrichtung die Adresse aus ihr. Beide können das Gerät nebeneinander abfragen, solange es genug
+  Verbindungen annimmt; wie viele das sind, ist nicht dokumentiert.
+- Für die Steuerung Gerätesoftware ab Version 2025_40, für die Größe und die gerade mögliche Leistung
+  des Akkus ab 2026_04. Das Plugin fragt nicht nach der Version, sondern ob das Gerät die Register kennt.
+
+Bei der Einrichtung steht die Adresse am Anfang. Danach füllt das Gerät die Größe des Akkus aus, wenn
+es sie meldet. **Lade- und Entladeleistung trägst du selbst ein:** Das Gerät meldet nur die gerade
+mögliche Leistung, und die kann bei kaltem, vollem oder leerem Akku kleiner sein. Es gilt der kleinere
+Wert aus den Datenblättern von Hauskraftwerk und Akku. Erzeugen in diesem Moment eigene Module Strom,
+gilt das Gerät als Hybridgerät; sonst fragt die Einrichtung danach.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Hauskraftwerks. |
+| `port` | Modbus-TCP-Port, Vorgabe 502. |
+| `unit_id` | Modbus-Adresse des Geräts, Vorgabe 1. |
+| `grid_meter_enabled` | Netz- und Hauswerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. Ausgeschaltet richtet sich auch die Steuerung nach dem gewählten Netzzähler; fehlt dessen Wert, während sie eingreift, ruht der Akku. Ohne Vorgabe regelt das Gerät weiter nach seinem eigenen Zähler; eine Vorgabe endet deshalb erst, wenn der Bedarf an beiden innerhalb der Grenzen liegt. |
+| `remote_control` | Steuerung erlauben, Vorgabe aus. |
+| `grid_charge_supported` | Nur mit `remote_control`: Laden aus dem Netz erlauben, Vorgabe aus. |
+
+**Messwerte** (Nummern wie in der E3/DC-Dokumentation)
+
+| Wert | Register |
+| --- | --- |
+| PV-Leistung | 40068, dazu die Erzeugung zusätzlicher Einspeiser aus 40076 |
+| Akkuleistung | 40070 (Laden positiv) |
+| Hausverbrauch | 40072 |
+| Netzleistung | 40074 (Bezug positiv) |
+| AC-Leistung | Hausverbrauch minus Netzleistung; ein eigener Wert mit belegtem Vorzeichen fehlt |
+| Ladestand | 40083, ganze Prozent |
+| Notstrom | 40084: 1 = Notstrombetrieb, 2 = Netzbetrieb; andere Werte sagen nichts über das Netz |
+| Größe und mögliche Leistung des Akkus | 40208, 40202 und 40204 |
+
+- Einen Erzeuger, den das Hauskraftwerk als zusätzlichen Einspeiser misst, nicht noch einmal als
+  PV-Wechselrichter anlegen. Einen, den es nicht misst, dagegen schon.
+- Ob der Hausverbrauch eine Wallbox von E3/DC enthält, ist nicht dokumentiert.
+- Antwortet unter der Adresse kein Gerät mit dem Protokoll E3DC, liest das Plugin keine Messwerte
+  (`device_identity`). Das ist auch so, wenn am Gerät SunSpec eingestellt ist.
+
+**Steuerung** (`remote_control`)
+
+Das Gerät kennt über Modbus keine Grenzen, nur eine feste Akkuleistung (40197), die 30 s nach dem
+letzten Schreiben verfällt. Das Plugin überlässt ihm deshalb die Regelung, solange der Akku die
+Grenzen von selbst einhält, und schreibt dann nichts.
+
+| Befehl | Wirkung |
+| --- | --- |
+| Grenzen | Überschreitet der Akku eine Grenze um mehr als 50 W, gibt das Plugin die Akkuleistung vor: so viel, wie das Haus braucht oder übrig hat, höchstens die Grenze und die gerade mögliche Leistung, wenn das Gerät sie meldet. |
+| Entladen sperren | Braucht das Haus mehr, als die Module liefern: 0 W. Bei Überschuss lädt der Akku weiter. |
+| Netzladen | Nur mit `grid_charge_supported`: geplante Leistung, höchstens die gerade mögliche, wenn das Gerät sie meldet. Die Module laden zuerst, den Rest liefert das Netz. Sonst sperrt die Steuerung stattdessen das Entladen und meldet das. |
+| Freigabe | 40199 = 1, danach regelt das Gerät sofort wieder selbst. |
+
+- Liegt der Bedarf 30 s lang mindestens 200 W innerhalb der Grenzen, beendet das Plugin seine Vorgabe mit 40199 = 1.
+  Der Abstand verhindert ständiges Umschalten bei wechselnder Bewölkung. Eine Grenze, die mindestens so hoch ist wie
+  die gerade mögliche Leistung des Akkus, gilt dabei immer als eingehalten.
+- Ein Durchlauf der Regelung dauert je nach Rechner und Geräten etwa 3 bis 11 s, unabhängig vom eingestellten
+  Regelintervall (das bremst nur die Wallbox). Das Plugin erneuert eine Vorgabe nach 8 bis 16 s und ändert sie im
+  nächsten Durchlauf ab 100 W Unterschied sowie von und auf 0 W. Weniger Laden und den Wechsel zwischen Laden und
+  Entladen schreibt es immer im nächsten Durchlauf. Ändert sich der Verbrauch dazwischen, fließt so lange etwas Strom
+  aus dem Netz oder ins Netz. In einer Speichergruppe gilt das auch, wenn der Plan alles zulässt: Dort gibt das Plugin
+  jedem Gerät seinen Anteil vor, statt ihm die Regelung zu überlassen.
+- **Begrenztes Laden aus PV braucht kurz das Netz, wenn die Sonne weggeht,** auch ohne
+  `grid_charge_supported`: Die vorgegebene Ladeleistung gilt bis zum nächsten Durchlauf (etwa 3 bis 11 s),
+  fällt Home Assistant in diesem Moment aus, bis zu 30 s. Danach lädt der Akku nur noch, was die Sonne
+  übrig lässt. Eine Leistungsgrenze ohne diese Lücke kennt das Gerät über Modbus nicht.
+- **Ausfall:** Schreibt niemand mehr, regelt das Gerät nach 30 s wieder selbst. Es bleibt keine
+  Einstellung zurück, auch nicht nach einem Absturz von Home Assistant.
+- 40197 lässt sich nicht zurücklesen. Ob eine Vorgabe wirkt, prüft das Plugin an der Akkuleistung: Liegt sie zwei
+  Minuten lang um mehr als ein Zehntel (mindestens 100, höchstens 300 W) über der Vorgabe oder mehr als 100 W in der
+  Gegenrichtung, schaltet sich die Steuerung ab (`readback_mismatch`). Weil das Gerät seine Werte verspätet zeigen
+  kann, genügt es, wenn die Leistung zu irgendeiner Vorgabe der letzten 90 s passt. Nach einer geänderten Vorgabe
+  dauert das deshalb bis zu dreieinhalb Minuten, und bei ständig wechselnden Vorgaben kann eine Abweichung unbemerkt
+  bleiben. Solange die Leistung sinkt (um je 500 W), wartet das Plugin weiter, auch nach dem Ende einer Vorgabe:
+  Manche Wechselrichter brauchen dafür Minuten. Was noch übrig ist, gilt dann wie eine eigene Vorgabe, die gerade
+  geendet hat, und nicht als andere Steuerung. Kleinere Abweichungen fallen nicht auf. Weniger Leistung ist kein
+  Fehler. Ein solcher Akku bekommt keine neue Vorgabe mehr, nur das Beenden bleibt möglich. Das gilt, bis er die
+  Grenze wieder einhält oder freigegeben wird, auch wenn die Vorgabe inzwischen verfallen ist; fürs Netzladen siehe
+  unten. **Dass 0 W den Akku ruhen lässt, ist eine Annahme**, keine der gelesenen Quellen sagt es; diese Prüfung
+  deckt auf, wenn sie nicht stimmt und das Haus mehr als 100 W braucht.
+- Kennt das Gerät 40199 nicht oder nimmt es das Schreiben von 40197 grundsätzlich nicht an (Modbus-Fehler 1 oder 2),
+  schaltet sich die Steuerung ab (`remote_control_missing`), und das Plugin schreibt nichts weiter. Dann **Nur
+  anzeigen** wählen. 40197 belegt zwei Register, die das Plugin in einer Anfrage schreibt (Funktionscode 16). **Nimmt
+  ein Gerät nur einzelne Register an (Funktionscode 06), geht die Steuerung nicht:** Zwischen zwei Anfragen könnte kurz
+  eine falsche Leistung gelten.
+- **Notstrom:** Meldet das Gerät Notstrombetrieb, beendet das Plugin seine Vorgabe und schreibt keine neue; die
+  Steuerung pausiert. Fällt der Notstrom erst unmittelbar vor einem Befehl auf, scheitert dieser Befehl, damit kein
+  Auto mit Akku-Unterstützung zu laden beginnt. Siehe [Notstrombetrieb erkennen](#notstrombetrieb-erkennen).
+- **Nur ein Regler:** Eine fremde Vorgabe ist nicht lesbar. Das Plugin erkennt sie daran, dass der Akku zwei Minuten
+  lang mit mindestens 300 W aus dem Netz lädt oder ins Netz entlädt und das zu keiner Leistung passt, die es selbst
+  gerade vorgibt oder in den letzten 90 s vorgegeben hat. Dann schaltet sich die Steuerung ab (`forcible_foreign`),
+  auch während einer eigenen Vorgabe. Unter 10 % Ladestand gilt das nicht, weil sich ein leerer Akku selbst schützen
+  darf. Sobald es nach einer anderen Steuerung aussieht, beginnt das Plugin kein Netzladen. Eine erkannte beendet es
+  auch bei der Freigabe nicht; vorher misst es noch einmal. Die eigene Vorgabe verfällt dann von selbst. Folgt der
+  Akku einer anderen Steuerung in dieselbe Richtung wie der eigenen Vorgabe und nicht stärker, fällt das nicht auf.
+  Zeitpläne und Netzladen am Gerät und andere Steuerungen (evcc, ioBroker) vorher ausschalten.
+- **Lädt das Gerät selbst aus dem Netz,** etwa nach einem dynamischen Tarif, gilt das ebenfalls als andere Steuerung:
+  Lässt EOS den Akku gerade frei, schaltet sich die Steuerung nach zwei Minuten ab. Während einer Sperre lädt das Gerät
+  dagegen nicht, solange es der Vorgabe von EOS folgt; geprüft ist dieser Vorrang nur am Emulator.
+- **Wie lange etwas schon dauert,** zählt das Plugin nur zwischen zwei gelungenen Messungen. Ein Lesefehler verlängert
+  weder den Verdacht auf eine andere Steuerung noch eine Abweichung; nach 60 s ohne Messung beginnt die Zeit neu.
+- **Auto mit Akku-Unterstützung:** Meldet das Gerät eine kleinere mögliche Entladeleistung, als das Auto zusätzlich
+  braucht, etwa bei kaltem Akku, lehnt das Plugin die Unterstützung ab (`support_unavailable`): Das Auto pausiert, der
+  Akku wird weiter normal gesteuert, und der nächste Versuch folgt nach 15 Minuten. Nennt das Gerät keine mögliche
+  Leistung (Gerätesoftware vor 2026_04), gilt nur die eingetragene.
+- **Netzladen** gibt das Plugin auf, wenn der Akku unter 95 % Ladestand drei Minuten nicht lädt (auch wenn er
+  dazwischen etwas entlädt), wenn er zwei Minuten lang entlädt oder stärker lädt als vorgegeben (und das nicht als
+  andere Steuerung gilt) oder wenn das Gerät die Leistung ablehnt. Danach hält die Steuerung den Ladestand und meldet
+  das; lehnt das Gerät auch die Vorgabe dafür ab, pausiert sie (siehe unten). Nach 15 Minuten versucht das Plugin es
+  erneut, ab dem dritten vergeblichen Versuch nacheinander alle sechs Stunden. Meldet der Akku unter 95 % Ladestand,
+  dass er gerade nichts aufnimmt, hält die Steuerung nur den Ladestand, bis er es wieder tut.
+- **Schreibzugriffe:** Solange eine Vorgabe läuft, sind es bei gleichmäßigem Verbrauch rund 5.500 bis 11.000
+  am Tag, bei schwankendem höchstens einer je Durchlauf; ohne Vorgabe keine. Der Verfall nach 30 s verlangt das
+  Wiederholen. Ob E3/DC diese Register im Dauerspeicher ablegt, sagen die freien Quellen nicht. Der
+  Schreibmonitor zählt sie deshalb mit. Die Wiederholungen erwartet er; er warnt im Log, wenn sich die Vorgabe mehr
+  als 48 Mal am Tag ändert, also meist, wenn sie dem Verbrauch folgt.
+- Zeigt das Gerät seine Messwerte bis zu einer Minute verspätet, arbeitet die Steuerung des Akkus weiter; das Netz
+  gleicht den Unterschied so lange aus. In den ersten 90 s nach dem Ende einer Vorgabe und nach einem Neustart
+  entscheidet darum neben der gezeigten Akkuleistung auch der Bedarf des Hauses, ob eine Grenze eingehalten ist. Lehnt
+  das Gerät das Lesen ab, antwortet es nur mit Nullen oder meldet es einen unmöglichen Wert für Ladestand, Akku- oder
+  Netzleistung oder für die mögliche Leistung, gilt das als kurzer Lesefehler; dann ändert das Plugin keine Vorgabe,
+  beendet sie bei der Freigabe aber trotzdem. Das gilt auch, wenn ein Gerät seine mögliche Leistung plötzlich nicht
+  mehr nennt. Hält es länger als 30 s an oder ist das Gerät so lange beschäftigt (Modbus-Fehler 5 oder 6), pausiert
+  die Steuerung und beginnt von selbst wieder; nach 30 Minuten schaltet sie sich ab.
+- Lehnt das Gerät eine neue Grenze ab, versucht es das Plugin bis zu 30 s lang erneut, wenn die vorige Vorgabe
+  sie noch einhält und dabei weder aus dem Netz lädt noch ins Netz entlädt. Sonst pausiert die Steuerung sofort
+  (`command_refused`), auch wenn die Antwort auf die vorige Vorgabe ausblieb, und prüft bis zu 30 Minuten lang jede
+  Minute erneut. So lange regelt das Gerät selbst; danach schaltet sie sich ab.
+- Das Beenden bestätigt das Gerät nur mit der Antwort auf das Schreiben. Was 40199 danach beim Lesen liefert, ist
+  nicht dokumentiert; wirkt das Beenden nicht, endet die Vorgabe spätestens 30 s nach dem letzten Schreiben.
+- Lehnt das Gerät das Beenden einer Vorgabe ab, folgt das Plugin mit ihr dem Bedarf des Hauses und versucht das
+  Beenden in jedem Durchlauf erneut. Bei der Freigabe meldet es den Fehler; die Vorgabe verfällt dann von selbst.
+
+**Was nicht geht:** Einspeisen aus dem Akku, Sperren der Einspeisung und die Steuerung älterer Geräte über
+das E3/DC-Protokoll RSCP. Ob das Gerät eine eingestellte Einspeisebegrenzung auch unter einer Vorgabe
+einhält, ist offen.
+
+Quellen: E3/DC, „Kurzanleitung Modbus/TCP“ V1.6 (2017) für die Messwerte;
+[e3dc-ess-modbus](https://github.com/AlCalzone/e3dc-ess-modbus) (Apache-2.0) für Steuerung,
+Höchstleistung und Größe des Akkus; [evcc](https://github.com/evcc-io/evcc) (MIT) für die zusätzlichen
+Einspeiser. Die Steuerregister stehen frei nur in e3dc-ess-modbus; das aktuelle Modbus-Handbuch von E3/DC
+(2.80) gibt es nur im Kundenportal und wurde nicht gelesen.
 
 ## Huawei SUN2000 mit LUNA2000 über Modbus TCP
 
@@ -1934,6 +2096,20 @@ Die Regelung speichert nur Änderungen, sofort auf den Datenträger (`held_limit
 offene Rückgabe nach dem Start nach. Derzeit nutzen das `victron_modbus` und
 `sungrow_modbus`.
 
+**Grenzen, die dauerhaft im Gerät stehen.** Begrenzt ein Plugin den Speicher über Einstellungen ohne
+Zeitlimit, übernimmt `KeptSettings` (`energy/plugins/_transport/kept_settings.py`) das Merken, Bestätigen,
+Wiederholen und Zurückstellen, für jede Einstellung einzeln. Das Plugin leitet eine Klasse ab, nennt
+Register und mögliche Werte und liefert `read`, `write`, `refused` und `possible`; `device` erkennt auf
+Wunsch ein ausgetauschtes Gerät, `valid` Werte, die einzeln möglich sind, aber nicht zusammen passen. Der
+Treiber ruft `confirm` bei jeder Messung, auch einer gescheiterten, `command` für einen Befehl und `give_back`
+für die Freigabe auf. Vor jedem Schreiben werden Gerät und Einstellungen neu gelesen; die Funktion, die `command`
+die Grenzen nennt, läuft danach und rechnet mit der Messung, die dann gilt. Ein Befehl endet mit der ersten
+Anfrage, die scheitert; die Rückgabe macht mit den übrigen Einstellungen weiter. Ein Wert ohne Antwort wird
+höchstens dreimal hintereinander gesendet, dann entscheidet nach `SETTLE_S`, was das Gerät zeigt. Sind die
+gemerkten Werte nicht brauchbar, schreibt die Freigabe nichts und scheitert; der nächste Befehl nimmt die Werte
+im Gerät als die des Nutzers. Ausgenommen sind Werte in `BLOCKS`, die den Speicher sperren: Dann muss der Nutzer
+sie zuerst am Gerät ändern.
+
 Ein Plugin mit eigenem Transport kann den Probebetrieb trotzdem anbieten, wenn es `shadow_capable = True`
 setzt (Klassenattribut von `WallboxDriver`). Es übergibt dann **jeden** Schreibzugriff zuerst an
 `self.ha.hold(schlüssel, wert)` (der Schlüssel ist der eigene Name der Einstellung, etwa `goe.amp`) und
@@ -2100,6 +2276,9 @@ und Wechselrichterleistung abgeleitete Messung nicht als Standortsumme verwendet
 Speicher können `nameplate(self)` implementieren und ein `BatteryNameplate` liefern (Größe, größte
 Lade- und Entladeleistung, Hybrid, misst den Netzanschluss; `None`, wo das Gerät nichts sagt). Die
 Einrichtung fragt es einmal, nachdem die Adresse feststeht, nur lesend, und schlägt die Werte vor.
+Ein Passwortfeld mit `required=True` steht mit auf der Adressseite. Braucht das Plugin weitere Pflichtangaben,
+z. B. eine Zählrichtung, fragt die geführte Einrichtung erst beim Speichern und übernimmt dann nur noch,
+ob das Gerät den Netzanschluss misst.
 
 Speicher können `power_limits(self, states)` implementieren und aktuelle
 Hardwaregrenzen als Tupel `(max_charge_w, max_discharge_w)` melden. `None` verwendet
