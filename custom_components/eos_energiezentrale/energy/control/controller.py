@@ -1206,6 +1206,10 @@ class Controller:
         if self.vehicle_idle.active() is not None:
             # Display only: an idle vehicle never blocks control.
             errors[VEHICLE_IDLE] = 'VehicleNotCharging'
+        problem = getattr(self.config.wallbox, 'phase_problem', None)
+        if problem in ('unsupported', 'unconfirmed'):
+            # Display only: the plugin already reports the phases in use and offers no switching.
+            errors['wallbox_phases_' + problem] = 'PhaseSwitching'
         if self.plan_fallback.state != 'off':
             # Display only: the fallback itself is regular control without an EOS plan.
             errors['plan_fallback'] = 'PlanFallback'

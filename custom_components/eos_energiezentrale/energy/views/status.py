@@ -7,7 +7,8 @@ from ..sdk.issues import safe_kind
 ERROR_MESSAGES = {key: 'notice.' + key for key in (
     'eos', 'eos_price', 'accounting', 'device_pending', 'goal', 'runtime', 'forecast', 'release',
     'battery_limits', 'vehicle_limits', 'eos_measurements', 'wallbox', 'wallbox_stop', 'battery_read', 'wallbox_read', 'control_persistence', 'connection', 'control_resume',
-    'vehicle_idle', 'assignment_save', 'battery_grid_charge', 'held_limits')}
+    'vehicle_idle', 'assignment_save', 'battery_grid_charge', 'held_limits', 'wallbox_phases_unsupported',
+    'wallbox_phases_unconfirmed')}
 # The measurements of the house EOS can plan without (it then uses the yearly consumption). While the control is
 # off, a missing one is a calm hint, not a warning; with the control on, the control relies on them.
 HOUSE_MEASUREMENTS = frozenset(('grid', 'house_total', 'solar'))
@@ -52,7 +53,8 @@ def view_state(data, now):
         for index, vehicle in enumerate(vehicles[1:], 2)]
     for source, scope, name in scopes:
         for area, value in source.get('errors', {}).items():
-            if scope != 'system' and area not in {'goal', 'vehicle_limits', 'wallbox', 'wallbox_stop', 'vehicle_idle', 'plan_fallback'}:
+            if scope != 'system' and area not in {'goal', 'vehicle_limits', 'wallbox', 'wallbox_stop', 'vehicle_idle', 'plan_fallback',
+                                                'wallbox_phases_unsupported', 'wallbox_phases_unconfirmed'}:
                 continue
             # Without a state of charge EOS does answer, so this is not the outage text.
             without_soc = source.get('error_details', {}).get('eos', {}).get('reason') == 'plan_without_soc'

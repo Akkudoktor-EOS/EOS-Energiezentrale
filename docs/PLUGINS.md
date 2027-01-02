@@ -1578,8 +1578,9 @@ Quelle: [Offizielle NRGkick-Gen2-API-Dokumentation](https://nrgkick.com/wp-conte
 Das Plugin **OCPP 1.6J – direct connection** (`ocpp`) ist selbst der zentrale
 OCPP-Server. Die Wallbox verbindet sich direkt; es sind keine HA-Steuerentitäten
 und keine zusätzliche OCPP-Integration erforderlich. Unterstützt wird **OCPP
-1.6J** über WebSocket mit Smart Charging. OCPP 2.x, Abrechnung, RFID-Verwaltung und
-automatische Phasenumschaltung sind nicht enthalten. Den Fahrzeug-SoC weiterhin über
+1.6J** über WebSocket mit Smart Charging, auf Wunsch mit
+[Phasenumschaltung](#phasenumschaltung-über-ocpp). OCPP 2.x, Abrechnung und
+RFID-Verwaltung sind nicht enthalten. Den Fahrzeug-SoC weiterhin über
 die Fahrzeugdatenquelle konfigurieren.
 
 ### Einrichtung
@@ -1670,6 +1671,34 @@ nachgehende Uhr der Wallbox sie trotzdem sofort anwendet. Pausiert die
 Energiezentrale die Wallbox und gibt die Steuerung ab, bleibt das 0-A-Profil
 bestehen; zum Laden ohne Energiezentrale das Profil in der Wallbox entfernen oder
 die Steuerung wieder übernehmen.
+
+### Phasenumschaltung über OCPP
+
+**Phasenumschaltung nutzen** (`phase_switching`, Standard: aus) nur einschalten, wenn die
+Wallbox dreiphasig angeschlossen ist (`phases` = 3) und über OCPP zwischen einer und drei
+Phasen umschalten kann. Nicht jede Wallbox meldet das selbst; deshalb entscheidet diese
+Einstellung. Meldet die Wallbox mit `ConnectorSwitch3to1PhaseSupported` ausdrücklich
+`false`, bleibt die Umschaltung aus und ein Hinweis erscheint.
+
+Für einen Wechsel setzt das Plugin 0 A, wartet auf einen neuen Messwert bis 30 W und sendet
+dann das Ladeprofil mit `numberPhases` 1 oder 3, weiterhin mit 0 A. Erst danach gibt die
+Regelung wieder Strom frei. Sinkt die Leistung nicht innerhalb von 120 Sekunden, entfällt
+der Wechsel.
+
+`Accepted` beweist den Wechsel nicht. Als bestätigt gilt er nach zwei Messungen je Phase
+(`Power.Active.Import` oder `Current.Import` mit `L1`, `L2`, `L3`). Bis dahin lädt das
+Fahrzeug einphasig mit höchstens 6 A, weil die Wallbox noch drei Phasen nutzen könnte.
+Zeigen zwei Messungen trotz einphasiger Vorgabe mehrere Phasen oder fehlt die Bestätigung
+nach 90 Sekunden Laden, erscheint der Hinweis `wallbox_phases_unconfirmed`. Die Regelung
+rechnet dann mit den gemessenen Phasen weiter, ohne Messwerte je Phase mit drei, und wechselt
+bis zum Abstecken nicht mehr. Für ein einphasiges Fahrzeug die Ladephasen des Fahrzeugs auf
+`1` setzen, sonst bleibt der Wechsel auf drei Phasen unbestätigt.
+
+Ist **Messwerte in der Wallbox automatisch einrichten** an, ergänzt das Plugin bei
+eingeschalteter Umschaltung `Current.Import` in `MeterValuesSampledData`. Der Phasenwechsel
+ist bisher nur am Simulator geprüft.
+
+### Messwerte und Ladevorgänge
 
 Das Alter von Messwerten bemisst das Plugin an der eigenen Empfangszeit, nicht an der
 Uhr der Wallbox; ab 120 Sekunden sind Leistungswerte ungültig. Den Zeitstempel der
@@ -2036,6 +2065,10 @@ freigegebenes, angeschlossenes Fahrzeug keinen Strom aufnimmt, mit einer festen 
 aus `energy/sdk/failures.py` (`IDLE_REASONS`) oder `None`. Die Energiezentrale nutzt
 sie nur für den Hinweis „Fahrzeug lädt trotz Freigabe nicht“; Fehler darin ändern die
 Regelung nicht.
+Nutzt ein Plugin eine eingestellte Phasenumschaltung nicht, setzt es beim Lesen `phase_problem` auf
+`'unsupported'` oder `'unconfirmed'`, sonst auf `None`. Das erzeugt nur den Hinweis; ob die Regelung
+umschalten darf, bestimmt weiterhin `features.phase_switching`.
+
 Optional ist auch `stop_holds(self)` ohne Geräteabfrage: Kann die Ladefreigabe im Messwert „aus“
 sein, ohne dass der eigene Stopp im Gerät gesetzt ist, liefert es dann `False`, und die Regelung
 stoppt erneut (siehe [Wiederholter Stopp der Wallbox](#wiederholter-stopp-der-wallbox)).

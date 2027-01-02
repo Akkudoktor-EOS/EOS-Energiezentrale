@@ -8,6 +8,7 @@ vehicle waits for authorization.
 import ipaddress
 import os
 import re
+from datetime import timedelta
 from time import monotonic
 
 from ..sdk import (
@@ -17,6 +18,10 @@ from ..sdk import (
 
 PROFILE_RENEW_S = 30  # renew a running limit long before its fallback to 0 A
 START_CONFIRM_S = 8
+PHASE_IDLE_W = 30       # the relay is only asked to switch below this power
+PHASE_SETTLE_S = 5      # the idle measurement must be this much newer than the pause
+PHASE_IDLE_WAIT_S = 120 # a vehicle that does not stop in this time keeps its phases
+UNCONFIRMED_A = 6       # single-phase charging may still run on three phases until measured
 
 
 class OCPPWallbox(WallboxDriver):
@@ -30,6 +35,7 @@ class OCPPWallbox(WallboxDriver):
         PluginField('password_env', 'Alternative: environment variable with OCPP password', 'text', required=False, default='EOS_OCPP_PASSWORD'),
         PluginField('connector', 'Connector ID', 'number', default=1),
         PluginField('phases', 'Connected phases', 'choice', default='3', choices=('1','3')),
+        PluginField('phase_switching', 'Wallbox can switch between one and three phases', 'boolean', default=False),
         PluginField('max_current', 'Maximum permitted current per phase (A)', 'number', default=16),
         PluginField('id_tag', 'Authorization tag for remote charging', 'text', default='EOS'),
         PluginField('configure_meter_values', 'Configure meter values in the charger automatically', 'boolean', default=True),
@@ -48,6 +54,8 @@ class OCPPWallbox(WallboxDriver):
                 raise ValueError('IPv4 required')
         except ValueError:
             raise PluginParameterError('OCPP requires a local IPv4 bind address', 'bind_address') from None
+        if values['phase_switching'] and values['phases'] != '3':
+            raise PluginParameterError('Phase switching requires a three-phase connection', 'phase_switching')
         for field, minimum, maximum in (('port',1024,65535), ('connector',1,32), ('max_current',6,80)):
             if not minimum <= values[field] <= maximum or values[field] != int(values[field]):
                 raise PluginParameterError('Invalid OCPP numeric setting', field)
@@ -66,6 +74,12 @@ class OCPPWallbox(WallboxDriver):
         self.device_key = f"ocpp:{address}:{int(values['port'])}"
         self.server = None
         self.profile_at = -1000.
+        self.features = self._features(values['phase_switching'])
+        self.phase_paused = None  # (monotonic, UTC) of the pause before a phase switch
+
+    @staticmethod
+    def _features(switching):
+        return WallboxFeatures(phase_switching=switching, optional_connection=True)
 
     def _ensure_server(self):
         # Constructors/configuration validation must not bind ports or load schemas.
@@ -98,10 +112,15 @@ class OCPPWallbox(WallboxDriver):
             if amps is None and server.transaction is None:
                 amps = 0.
             enabled = connected and server.transaction is not None and (amps or 0) > 0
+            phases, self.phase_problem = server.used_phases(), server.phase_problem()
+            switching = server.switching and self.phase_problem is None
+            self.features = self._features(switching)
             self.read_diagnostics = {'protocol':'ocpp1.6', 'server_running':server.thread.is_alive() and server.error is None,
                 'connected':connected, 'connector':server.connector, 'setup':server.setup_state,
                 'stack_level':server.stack_level, 'rate_unit':server.rate_unit, 'remote_trigger':server.remote_trigger,
-                'smart_charging':server.smart_charging, **server.charger_info,
+                'smart_charging':server.smart_charging, 'phase_switching':server.switching,
+                'phase_switching_reported':server.phases_supported, 'phases_measured':server.measured,
+                'phases_pending':server.phases_pending, **server.charger_info,
                 'connection_status':server.connection_error or ('connected' if connected else 'waiting')}
             report_plugin_read(self, group='connection', status='unavailable' if server.connection_error else None,
                 stage=server.connection_error, include_partial=False)
@@ -109,21 +128,40 @@ class OCPPWallbox(WallboxDriver):
                 # A rejected second client must not leave the healthy session in alarm.
                 server.connection_error = None
             self.ocpp_status, self.ocpp_transaction = server.status, server.transaction
-            return WallboxReading(watts, status, enabled, server.phases, amps, 1., server.maximum, sample,
-                max_phases=server.phases, nominal_voltage=230.)
+            return WallboxReading(watts, status, enabled, phases, amps, 1., server.maximum, sample,
+                max_phases=server.phases if switching else phases, nominal_voltage=230.)
 
-    def _limit(self, amps):
+    def _limit(self, amps, phases=None):
         self._operation_context = {'stage':'set_charging_profile'}
-        self.server.request(self.server.profile(amps))
-        with self.server.changed:
-            self.server.limit = float(amps)
+        server = self.server
+        with server.changed:
+            requested = phases or server.used_phases()
+        server.request(server.profile(amps, requested))
+        with server.changed:
+            server.limit = float(amps)
+            if phases is not None or server.selected is None:
+                server.selected = requested
+            if phases is not None:
+                server.expect_phases()
+            if amps == 0:
+                server.pending_since = None  # Only charging time counts.
         self.profile_at = monotonic()
+
+    def _cautious(self, amps, state):
+        """The least current while the charger may use more phases than calculated."""
+        server = self.server
+        with server.changed:
+            phases = server.used_phases()
+            unproven = server.phases_pending and phases == 1
+        return min(amps, UNCONFIRMED_A) if unproven or phases > (state.phases or 1) else amps
 
     @plugin_operation('charge')
     def _charge(self, amps, state):
         from ocpp.v16 import call
         from ._transport.ocpp_server import OCPPError
         server = self._ensure_server()
+        self.phase_paused = None
+        amps = self._cautious(amps, state)
         with server.changed:
             idle = (server.transaction is None and server.status != 'Preparing' and server.limit == amps
                     and monotonic() - self.profile_at < PROFILE_RENEW_S)
@@ -165,10 +203,39 @@ class OCPPWallbox(WallboxDriver):
     def _pause(self, state):
         # Pausing keeps the transaction open; only the offered current becomes 0 A.
         self._ensure_server()
+        self.phase_paused = None
         self._limit(0)
 
+    @plugin_operation('phase')
     def _phase(self, phases, state):
-        return False  # Public contract rejects phase switching before reaching this.
+        """Pause, wait for an idle measurement, then request the phases, still with 0 A.
+
+        The next reading reports the requested phases, so control can start charging;
+        the measurements per phase confirm them afterwards (``Server.check_phases``).
+        """
+        from ._transport.ocpp_server import utc_now
+        server = self._ensure_server()
+        if state.phases == phases:
+            self.phase_paused = None
+            return True
+        with server.changed:
+            charging, paused = server.transaction is not None, server.limit == 0
+        if charging:
+            if self.phase_paused is None or not paused:
+                self._limit(0)
+                self.phase_paused = self.phase_paused or (monotonic(), utc_now())
+                return False
+            since, paused_at = self.phase_paused
+            if (state.watts is None or state.watts > PHASE_IDLE_W or state.sample is None
+                    or state.sample < paused_at + timedelta(seconds=PHASE_SETTLE_S)):
+                if monotonic() - since >= PHASE_IDLE_WAIT_S:
+                    self.phase_paused = None
+                    with server.changed:
+                        server.reject_phases()
+                return False
+        self._limit(0, phases)
+        self.phase_paused = None
+        return False
 
     @plugin_operation('keepalive')
     def _hold(self, amps, state):
@@ -179,7 +246,7 @@ class OCPPWallbox(WallboxDriver):
                 or state.status not in ('connected','charging')):
             return
         if monotonic() - self.profile_at >= PROFILE_RENEW_S:
-            self._limit(min(amps, self.server.maximum))
+            self._limit(self._cautious(min(amps, self.server.maximum), state))
 
     def idle_reason(self):
         """Why a released, connected vehicle takes no power, from the last OCPP status."""

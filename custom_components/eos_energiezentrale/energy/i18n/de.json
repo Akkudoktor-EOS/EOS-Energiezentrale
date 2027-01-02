@@ -501,6 +501,8 @@
     "notice.vehicle_idle_reconnect_delay": "Fahrzeug lädt trotz Freigabe nicht: Die Wiederzuschaltverzögerung der Wallbox läuft noch.",
     "notice.vehicle_idle_adapter": "Fahrzeug lädt trotz Freigabe nicht: Der Adapter der Wallbox verhindert das Laden.",
     "notice.wallbox_stop": "Ladestopp nicht bestätigt; Fahrzeug kann weiterhin laden",
+    "notice.wallbox_phases_unsupported": "Die Wallbox meldet, dass sie nicht zwischen einer und drei Phasen umschalten kann. Die Phasenumschaltung bleibt aus; schalte sie in der OCPP-Einrichtung der Wallbox aus.",
+    "notice.wallbox_phases_unconfirmed": "Die Messwerte der Wallbox haben den Phasenwechsel nicht bestätigt. Bis zum Abstecken lädt das Fahrzeug ohne Phasenwechsel weiter. Nötig sind Messwerte je Phase.",
     "notice.vehicle_limits": "Die Fahrzeug-Ladegrenzen sind in EOS nicht bestätigt. Die Übertragung wird wiederholt.",
     "notice.eos_measurements": "Die Messwerte (Ladestand und Leistung von Speicher und Fahrzeug) konnten nicht an EOS übertragen werden. Ohne aktuellen Ladestand plant EOS mit 0 %; die Übertragung wird wiederholt.",
     "vehicle.disconnected": "Kein Fahrzeug angeschlossen",

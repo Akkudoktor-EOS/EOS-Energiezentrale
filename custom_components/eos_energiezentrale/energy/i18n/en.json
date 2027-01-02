@@ -501,6 +501,8 @@
     "notice.vehicle_idle_reconnect_delay": "Vehicle not charging despite release: the wallbox reconnection delay is still running.",
     "notice.vehicle_idle_adapter": "Vehicle not charging despite release: the wallbox adapter prevents charging.",
     "notice.wallbox_stop": "Charging stop unconfirmed; vehicle may still be charging",
+    "notice.wallbox_phases_unsupported": "The wallbox reports that it cannot switch between one and three phases. Phase switching stays off; turn it off in the OCPP setup of the wallbox.",
+    "notice.wallbox_phases_unconfirmed": "The readings of the wallbox did not confirm the phase switch. Until it is unplugged, the vehicle charges on without phase switching. Readings per phase are needed.",
     "notice.vehicle_limits": "Vehicle charging limits are not confirmed by EOS. The transfer is retried.",
     "notice.eos_measurements": "The measurements (state of charge and power of battery and vehicle) could not be sent to EOS. Without a current state of charge EOS plans with 0 %; sending is retried.",
     "vehicle.disconnected": "No vehicle connected",
