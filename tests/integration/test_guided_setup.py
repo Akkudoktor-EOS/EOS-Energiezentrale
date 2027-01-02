@@ -572,6 +572,22 @@ class RunningEntry(GuidedSetup):
             self.assertEqual(await async_announced(self.hass, self.entry, self.info('192.0.2.20')), 'moved')
         self.assertEqual(self.entry.data['eos_url'], 'http://192.0.2.20:8503')
 
+    async def test_an_address_saved_while_an_announcement_is_checked_stays(self):
+        self.place('http://192.0.2.10:8503', options={})
+
+        async def save():
+            self.place('http://192.0.2.30:8503', options={})
+
+        def request(url, *args, **kwargs):
+            if '192.0.2.10' in url:
+                raise OSError('gone')
+            asyncio.run_coroutine_threadsafe(save(), self.hass.loop).result(5)  # Entered by hand meanwhile.
+            return self.backend.request(url, *args, **kwargs)
+
+        with patch(ROOT + 'bridge.discovery.request', side_effect=request):
+            self.assertEqual(await async_announced(self.hass, self.entry, self.info('192.0.2.20')), 'unchanged')
+        self.assertEqual(self.entry.data['eos_url'], 'http://192.0.2.30:8503')
+
     async def test_a_busy_eos_keeps_its_address_within_the_configured_timeout(self):
         # EOS answers late while it optimizes, or with a server error: it is still there.
         self.place('http://192.0.2.10:8503', options={})

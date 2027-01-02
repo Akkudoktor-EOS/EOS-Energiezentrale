@@ -120,6 +120,8 @@ async def async_announced(hass, entry, discovery_info):
         return 'kept'
     if await hass.async_add_executor_job(eos_health, url) != 'ok':
         return 'unreachable'
+    if global_options(entry).get('eos_url') != current:
+        return 'unchanged'  # Another address was saved while these were asked.
     # The options override the data (``entry_options``); the address may be in both.
     changes = {'data': {**entry.data, 'eos_url': url}}
     if 'eos_url' in entry.options:
