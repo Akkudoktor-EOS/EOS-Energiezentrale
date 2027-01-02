@@ -4619,6 +4619,9 @@
     },
     "measurement_check_unconfirmed": {
       "message": "La comprobación de las mediciones ha encontrado algo. Léelo en el panel de EOS Energiezentrale y confírmalo una vez al activar el control."
+    },
+    "release_unconfirmed": {
+      "message": "Un dispositivo no ha confirmado su liberación. EOS Energiezentrale sigue cargada con su interruptor de apagado y lo sigue intentando. Revisa los dispositivos y reinicia Home Assistant antes de recargar la integración."
     }
   },
   "config_subentries": {

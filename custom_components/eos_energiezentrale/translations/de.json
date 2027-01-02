@@ -4619,6 +4619,9 @@
     },
     "measurement_check_unconfirmed": {
       "message": "Die Prüfung der Messwerte hat etwas gefunden. Im Panel der EOS Energiezentrale lesen und beim Einschalten der Steuerung einmal bestätigen."
+    },
+    "release_unconfirmed": {
+      "message": "Ein Gerät hat die Freigabe nicht bestätigt. Die EOS Energiezentrale bleibt mit ihrem Ausschalter geladen und versucht es weiter. Prüfe die Geräte und starte Home Assistant neu, bevor du die Integration neu lädst."
     }
   },
   "config_subentries": {

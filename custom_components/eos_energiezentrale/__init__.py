@@ -15,6 +15,7 @@ from .bridge.discovery import async_follow_announcements
 from .const import DOMAIN
 from .coordinator import EnergyCoordinator
 from .energy.control.fleet import create_controller
+from .energy.sdk.issues import failure_details
 from .panel.frontend import async_register_frontend, async_remove_panel
 from .flow.validation import validate_options
 from .flow.config_logging import configuration_failure, configuration_success
@@ -129,10 +130,12 @@ async def async_unload_entry(hass, entry):
     coordinator = entry.runtime_data
     try:
         await coordinator.async_stop()
-    except Exception:
+    except Exception as error:
         # Retain the integration and its off switch so an unconfirmed release can be retried.
         coordinator.closing = False
-        return False
+        _LOGGER.error('Unload stopped, the device release is not confirmed: %s', failure_details(error))
+        # Without the cause: Home Assistant logs the traceback, and its message may name an address.
+        raise ConfigEntryError(translation_domain=DOMAIN, translation_key='release_unconfirmed') from None
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         async_remove_panel(hass)

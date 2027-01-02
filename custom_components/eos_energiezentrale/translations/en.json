@@ -4619,6 +4619,9 @@
     },
     "measurement_check_unconfirmed": {
       "message": "The check of the measurements found something. Open the panel of the EOS Energiezentrale, read it and confirm it once when you switch on the control."
+    },
+    "release_unconfirmed": {
+      "message": "A device did not confirm its release. The EOS Energiezentrale stays loaded with its off switch and keeps retrying. Check the devices, and restart Home Assistant before you reload the integration."
     }
   },
   "config_subentries": {

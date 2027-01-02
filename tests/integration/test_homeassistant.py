@@ -9,6 +9,7 @@ from types import MappingProxyType, SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
+from homeassistant import loader
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.exceptions import ServiceValidationError, Unauthorized
 
@@ -673,15 +674,30 @@ class HomeAssistantRequirements(HomeAssistantCase):
         with self.assertRaises(ValueError):
             await coordinator.async_change(enabled=True)
 
-    async def test_unconfirmed_release_keeps_entities_available_for_retry(self):
+    async def test_unconfirmed_release_keeps_the_integration_with_its_control_and_off_switch(self):
         coordinator, app = self.controller()
-        app.set_armed.side_effect = OSError("device unavailable")
-        with patch.object(self.hass.config_entries, "async_unload_platforms", new_callable=AsyncMock) as unload:
-            self.assertFalse(await async_unload_entry(self.hass, self.entry))
-            unload.assert_not_called()
+        app.set_armed.side_effect = OSError("private 192.0.2.7 refused")
+        self.entry._async_set_state(self.hass, ConfigEntryState.LOADED, None)
+        loader.async_setup(self.hass)  # Home Assistant finds the integration to unload it.
+        with (patch.object(self.hass.config_entries, "async_unload_platforms", new_callable=AsyncMock) as unload,
+              self.assertLogs(level="ERROR") as log):
+            self.assertFalse(await self.hass.config_entries.async_unload(self.entry.entry_id))
+        unload.assert_not_called()
+        # The reason is shown on the page of the integration.
+        self.assertEqual((self.entry.state, self.entry.error_reason_translation_key),
+                         (ConfigEntryState.FAILED_UNLOAD, "release_unconfirmed"))
+        cause = [line for line in log.output if line.startswith("ERROR:custom_components.eos_energiezentrale:")]
+        self.assertEqual(len(cause), 1)
+        self.assertIn("OSError", cause[0])
+        self.assertNotIn("192.0.2.7", "\n".join(log.output))
+        # The control goes on, and the off switch still reaches the devices.
         self.assertFalse(coordinator.closing)
         app.set_armed.side_effect = None
-        await coordinator.async_change(enabled=False)
+        app.set_armed.reset_mock()
+        await self.poll(coordinator)
+        app.tick.assert_called_once()
+        await EnergySwitch(coordinator, "control").async_turn_off()
+        app.set_armed.assert_called_once_with(False)
 
     async def test_native_sensor_converts_power_and_estimated_soc_consistently(self):
         coordinator, _ = self.controller()

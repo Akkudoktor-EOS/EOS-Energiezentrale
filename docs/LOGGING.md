@@ -274,6 +274,12 @@ und die Steuerung bleibt aus. Eine nicht bestätigte Freigabe während des Ausfa
 bleibt der Fehler `release` und wird in jedem Zyklus wiederholt. Er endet, sobald eine
 Freigabe bestätigt ist oder die wieder aufgenommene Steuerung das Gerät erneut regelt.
 
+Lässt sich die Freigabe beim Entladen der Integration nicht bestätigen, erscheint
+`Unload stopped, the device release is not confirmed: <Ausnahmetyp und Ursache ohne Adressen>`
+als ERROR, und die Integrationsseite nennt den Grund. Die Integration bleibt mit ihrem Ausschalter
+geladen, die Freigabe wird weiter versucht; neu laden lässt sie sich erst nach einem Neustart von
+Home Assistant.
+
 Genauso pausiert die Steuerung, wenn ein Victron GX keine ESS-Regelung (`hub4`) anbietet,
 z. B. mit Multi RS oder kurz nach einem Neustart des GX. `control_resume` erscheint dann
 sofort, mit `details.reason` `ess_service_missing` und eigenem Hinweistext; nach 30 Minuten
@@ -666,6 +672,12 @@ an EOS plan are valid. After 30 minutes it becomes the `runtime` error and contr
 stays off. Refusals and wrong confirmations of a device still switch control off.
 An unconfirmed release during the outage remains the `release` error and is retried
 every cycle. It ends once a release is confirmed or resumed control commands the device again.
+
+If the release cannot be confirmed while the integration is unloaded,
+`Unload stopped, the device release is not confirmed: <exception type and cause, no addresses>`
+appears at ERROR level and the integration page names the reason. The integration stays loaded with
+its off switch and keeps retrying the release; it can only be reloaded after a restart of Home
+Assistant.
 
 Control pauses in the same way if a Victron GX offers no ESS control (`hub4`), e.g. with a
 Multi RS or shortly after a restart of the GX. `control_resume` then appears at once, with
