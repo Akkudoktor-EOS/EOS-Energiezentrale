@@ -304,15 +304,18 @@ class GuidedSetupMixin:
                                                period='day', types=('sum',), units={'energy': 'kWh'})
         except (KeyError, TimeoutError):
             return None, labels['recorder_unavailable']
+        timestamps = [(start + timedelta(days=day)).timestamp() for day in range(366)]
         total = 0.0
         lines = []
         complete = True
         for entity in entities:
-            sums = [numeric_value(row.get('sum')) for row in statistics.get(entity, ())]
-            pairs = list(zip(sums, sums[1:]))
-            days = sum(previous is not None and current is not None and previous <= current
-                       for previous, current in pairs)
-            if len(sums) == 366 and days == 365:
+            by_day = {}
+            for row in statistics.get(entity, ()):
+                timestamp = numeric_value(row.get('start'))
+                by_day[timestamp] = numeric_value(row.get('sum')) if timestamp not in by_day else None
+            sums = [by_day.get(timestamp) for timestamp in timestamps]
+            if all(previous is not None and current is not None and previous <= current
+                   for previous, current in zip(sums, sums[1:])):
                 energy = sums[-1] - sums[0]
                 total += energy
                 lines.append(labels['contribution'].format(entity=entity, energy=decimal(language, f'{energy:.1f}')))

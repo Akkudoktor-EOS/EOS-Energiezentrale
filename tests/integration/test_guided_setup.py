@@ -2164,12 +2164,20 @@ class ClearedOptions(HomeAssistantCase):
 
 
 class AnnualEnergy(GuidedSetup):
+    @staticmethod
+    def meter_days(load, count=366):
+        from homeassistant.util import dt as dt_util
+
+        start = dt_util.start_of_local_day() - timedelta(days=366)
+        return [{'start': (start + timedelta(days=day)).timestamp(), 'sum': load(day)}
+                for day in range(count)]
+
     async def test_site_calculates_annual_consumption_from_separate_meters(self):
         site = await self.until_site()
         house, heat, heater = 'sensor.house_energy', 'sensor.heat_energy', 'sensor.heater_energy'
-        statistics = {house: [{'sum': 5000 + 10 * day} for day in range(366)],
-                      heat: [{'sum': 2000 + 5 * day} for day in range(366)],
-                      heater: [{'sum': 100 + 2 * day} for day in range(366)]}
+        statistics = {house: self.meter_days(lambda day: 5000 + 10 * day),
+                      heat: self.meter_days(lambda day: 2000 + 5 * day),
+                      heater: self.meter_days(lambda day: 100 + 2 * day)}
         with patch(ROOT + 'flow.guided_setup.read_statistics', new=AsyncMock(return_value=statistics)) as read:
             result = await self.step(site, {'annual_kwh': 4000, 'energy_meters': {'house': house, 'heat': [heat, heater]}})
         self.assertEqual(result['step_id'], 'annual_energy')
@@ -2187,6 +2195,16 @@ class AnnualEnergy(GuidedSetup):
         await self.apply(result)
         self.assertEqual(self.backend.current['load']['loadakkudoktor']['loadakkudoktor_year_energy_kwh'], 5500)
 
+    async def test_site_rejects_a_missing_day_hidden_by_a_duplicate_statistic(self):
+        site = await self.until_site()
+        house = 'sensor.house_energy'
+        statistics = self.meter_days(lambda day: 10 * day)
+        statistics[2]['start'] = statistics[1]['start']
+        with patch(ROOT + 'flow.guided_setup.read_statistics', new=AsyncMock(return_value={house: statistics})):
+            result = await self.step(site, {'annual_kwh': 4000, 'energy_meters': {'house': house}})
+        self.assertEqual(result['errors'], {'base': 'annual_energy_unavailable'})
+        self.assertIn('364 von 366 Tageswerten', result['description_placeholders']['meter_report'])
+
     async def test_site_rejects_duplicate_and_incomplete_energy_statistics(self):
         site = await self.until_site()
         house = 'sensor.house_energy'
@@ -2197,8 +2215,8 @@ class AnnualEnergy(GuidedSetup):
             result = await self.step(result, {'annual_kwh': 4000, 'energy_meters': {'house': house, 'heat': [heat, heat]}})
             self.assertEqual(result['errors'], {'base': 'duplicate_energy_meter'})
             read.assert_not_awaited()
-            read.return_value = {house: [{'sum': day} for day in range(366)],
-                                 heat: [{'sum': day} for day in range(100)]}
+            read.return_value = {house: self.meter_days(lambda day: day),
+                                 heat: self.meter_days(lambda day: day, count=100)}
             result = await self.step(result, {'annual_kwh': 4000, 'energy_meters': {'house': house, 'heat': [heat]}})
         self.assertEqual(result['errors'], {'base': 'annual_energy_unavailable'})
         report = result['description_placeholders']['meter_report']
