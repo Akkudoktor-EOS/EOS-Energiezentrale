@@ -151,6 +151,7 @@ class Commissioning:
                         # The integration stopped meanwhile: nothing checks the meters any more, so nothing is told.
                         return {'ok': True}
                     coordinator.eos_meters.apply(result)
+                    await coordinator.plant_check.meters_changed()
                     for controller in coordinator.vehicle_controllers():
                         # EOS knows other keys now: the next exchange asks for them.
                         controller.eos_measurements.keys_at = None

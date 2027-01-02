@@ -82,6 +82,7 @@ describe('routes', () => {
     expect(resolveRoute('#usage/car/c', context)).toMatchObject({ page: { name: 'usage', report: 'car/c' }, section: 'overview' })
     expect(resolveRoute('#usage/simulation', context)).toMatchObject({ page: { name: 'usage', report: 'simulation' }, section: 'overview' })
     expect(resolveRoute('#settings', context)).toMatchObject({ page: { name: 'settings' }, section: 'settings' })
+    expect(resolveRoute('#settings/wizard', context)).toMatchObject({ page: { name: 'settings', section: 'wizard' }, section: 'settings' })
     // All notices are a page behind the check.
     expect(resolveRoute('#check', context)).toMatchObject({ page: { name: 'check' }, section: 'check' })
     expect(resolveRoute('#notices', context)).toMatchObject({ page: { name: 'notices' }, section: 'check' })
@@ -185,13 +186,24 @@ describe('panel app', () => {
   })
 
   it('follows the address to the settings and back to the overview for unknown pages', async () => {
-    start(backend())
+    const { store } = start(backend())
     await flush()
     window.location.hash = '#settings'
     window.dispatchEvent(new HashChangeEvent('hashchange'))
     await flush()
     expect(target.querySelector('#settings')).not.toBeNull()
     expect(target.querySelector('header [data-route="settings"]')?.getAttribute('aria-current')).toBe('page')
+    // A link of the plant check leads straight to the EOS wizard; the next refresh leaves another choice alone.
+    const shown = () => target.querySelector('#settings [data-section][aria-current="true"]')?.getAttribute('data-section')
+    window.location.hash = '#settings/wizard'
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+    await flush()
+    expect(shown()).toBe('wizard')
+    expect(window.location.hash).toBe('#settings')
+    target.querySelector<HTMLElement>('#settings [data-section="costs"]')!.click()
+    await store.refresh()
+    await flush()
+    expect(shown()).toBe('costs')
     window.location.hash = '#unknown'
     window.dispatchEvent(new HashChangeEvent('hashchange'))
     await flush()

@@ -400,7 +400,8 @@ die Anlage spart, darunter vier Bereiche:
 
 - **Läuft alles?** Was auffällt (meist mit einem Bild je Befund), was in Ordnung ist, was noch nicht
   prüfbar ist und die offenen Meldungen. Hier steht auch, wann die Solaranlage nach der Schätzung
-  abgeregelt wurde und was davon vermutlich nicht gewollt war.
+  abgeregelt wurde und was davon vermutlich nicht gewollt war, und ob EOS seine Energiezähler bekommt,
+  jeden nur einmal; der Link am Befund führt zu den Einstellungen dafür.
 - **Grundlast:** was immer läuft und was weniger Verbrauch, Einspeisen oder Balkonsolar bringt.
 - **Was wäre, wenn?** Was mehr Solar oder mehr Speicher gebracht hätte, auch wenn es ein Minus wäre,
   mit den Jahren, bis es bezahlt ist, und was der Speicher dabei mehr oder weniger arbeitet.

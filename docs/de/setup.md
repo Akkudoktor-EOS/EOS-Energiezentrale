@@ -612,7 +612,8 @@ um, außer das einfache Profil wurde gewählt, während die Energiezentrale den 
 einer anderen Quelle (Automation, Node-RED, der EOS-Adapter `HomeAssistant`), würde derselbe Verbrauch
 doppelt zählen. Die Energiezentrale prüft das in beiden Assistenten und danach alle 15 Minuten. Findet sie
 mehrere Zähler, erscheint ein Hinweis in den **Einstellungen** des Panels und unter **Einstellungen → System →
-Reparaturen**. Von selbst ändert sie nichts; du entscheidest unter **Energiezähler in EOS**:
+Reparaturen**. Auch der [Anlagen-Check](../DOCS.md#anlagen-check) meldet es, dazu fehlende Zähler und solche, aus denen EOS
+noch nicht lernt. Von selbst ändert sie nichts; du entscheidest unter **Energiezähler in EOS**:
 
 | Auswahl | Wirkung |
 |---|---|

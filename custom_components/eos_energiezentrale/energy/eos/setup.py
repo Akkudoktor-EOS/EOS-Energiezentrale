@@ -19,7 +19,8 @@ from ..sdk.http import request
 from ..sdk.values import number
 from ..sdk.failures import BackendError
 from .battery_profile import confirmed, limits_patch
-from .meters import CHOICES, LEAVE, SETTINGS as METER_SETTINGS, adapter_reads, default_choice, meter_patch, meter_states, unsendable
+from .meters import (ADJUSTED_LOAD, CALIBRATED_PV, CHOICES, LEAVE, PLAIN_LOAD, SETTINGS as METER_SETTINGS, adapter_reads, default_choice,
+                     meter_patch, meter_states, unsendable)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -32,11 +33,9 @@ PROVIDERS = {
     'elecprice': ('ElecPriceEnergyCharts', 'ElecPriceAkkudoktor', 'ElecPriceSMARD', 'ElecPriceResidualLoad', 'ElecPriceFixed',
                   'ElecPriceTibber'),
     # The adjusted one is the same yearly profile, adapted by EOS to the consumption of the last seven days.
-    'load': ('LoadAkkudoktorAdjusted', 'LoadAkkudoktor'),
+    'load': (ADJUSTED_LOAD, PLAIN_LOAD),
 }
-ADJUSTED_LOAD = 'LoadAkkudoktorAdjusted'
 # EOS can correct this PV forecast by the measured production (``pvforecast.akkudoktor.calibration_enabled``).
-CALIBRATED_PV = 'PVForecastAkkudoktor'
 CALIBRATION = {'pvforecast': {'akkudoktor': {'calibration_enabled': True}}}
 # Feed-in: a fixed tariff, or the exchange price for direct marketing.
 FEEDIN_PROVIDERS = ('FeedInTariffFixed', 'FeedInTariffEnergyCharts', 'FeedInTariffSMARD')

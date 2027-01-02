@@ -89,6 +89,11 @@ watch(route, (next, previous) => {
     if (deviceRoute) device.route.value = deviceRoute
   }
   if (next.key === previous?.key) return
+  if (next.page.name === 'settings' && next.page.section) {
+    settings.show(next.page.section, () => true)
+    // Led there once: "back" later shows the section chosen last.
+    window.history.replaceState(window.history.state, '', '#settings')
+  }
   // A new visit may retry a page that failed to render; the status band stays in view.
   app.viewFailure.value = null
   if (previous) window.scrollTo(0, 0)

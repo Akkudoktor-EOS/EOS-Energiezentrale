@@ -1,12 +1,14 @@
 """Plant check in Home Assistant: collect the data, run the checks once a day, remember what was dismissed.
 
 The check only observes: it reads the recorder statistics, the solar sources of the energy dashboard, the entered
-parts of the PV system from EOS and the result of the measurement check. It changes no setting and sends no command.
+parts of the PV system from EOS, what is known of the energy meters of EOS (``eos_meters.py``) and the result of the
+measurement check. It changes no setting and sends no command.
 Every entry point catches its own failures, so it never disturbs a poll, the control or the unload.
 
-The short summary for the navigation and the start page is worked out only when a run ends or a finding is hidden or
-shown again, never per poll.
+The short summary for the navigation and the start page is worked out only when a run ends, the meters of EOS
+change or a finding is hidden or shown again, never per poll.
 """
+import asyncio
 from datetime import date, datetime, time, timedelta, timezone
 from hashlib import sha256
 import json
@@ -20,8 +22,9 @@ from ..energy.accounting.base_prices import fixed_grid_price
 from ..energy.adapters.storage import save_json
 from ..energy.checks.gaps import TWILIGHT_HOURS, Sensor
 from ..energy.checks.items import change_of, dismissed_finding, same_finding
+from ..energy.checks.meters import CHECK as METERS
 from ..energy.checks.producers import BEFORE_DAYS, HISTORY_DAYS, Plane, Producer
-from ..energy.checks.report import Data, report
+from ..energy.checks.report import Data, report, with_meters
 from ..energy.sdk.measurements import grid_factor
 from ..energy.sdk.values import number
 from ..energy.views.plant_check import plant_check_summary, plant_check_view
@@ -128,6 +131,8 @@ class PlantCheck:
     def __init__(self, coordinator):
         self.coordinator = coordinator
         self.result = None
+        # The items of the result as the checks made them.
+        self.items = []
         self.task = None
         # Monotonic time of the next run, of the last start and of the last complete one.
         self.next_run = monotonic() + START_DELAY_S
@@ -138,6 +143,8 @@ class PlantCheck:
         self.curtailed = None
         # {signature: check} of the findings the person said are fine, loaded on first use.
         self.dismissed = None
+        # One change of them after the other: a click must not be lost while another one is written.
+        self.store = asyncio.Lock()
         # The short form for the snapshot, None before the first result.
         self.summary = None
 
@@ -175,10 +182,12 @@ class PlantCheck:
         try:
             raw, problems = await self.collect(datetime.now(timezone.utc))
             checked = await hass.async_add_executor_job(check_plant, raw)
+            # Only now: the meters may have changed while the rest was calculated.
+            items = with_meters(checked.items, self.coordinator.eos_meters.checked())
         except Exception as error:  # noqa: BLE001 - a check must never disturb the control; the type is logged
             _LOGGER.warning('plant_check run_failed: %s', type(error).__name__)
             return
-        items = checked.items
+        self.items = items
         self.result = {'checked_at': raw['now'].isoformat(), 'duration_s': round(perf_counter() - started, 1),
                        'problems': sorted(problems), 'items': [item.to_dict() for item in items],
                        'tips': [tip.to_dict() for tip in checked.tips], 'potential': checked.potential,
@@ -194,6 +203,25 @@ class PlantCheck:
             _LOGGER.warning('plant_check store_failed: %s', type(error).__name__)
         self.log_findings()
         self.summarize()
+
+    async def meters_changed(self):
+        """The energy meters of EOS were looked at or changed: judge them anew at once, without the other checks."""
+        if self.result is None:
+            return
+        try:
+            items = with_meters(self.items, self.coordinator.eos_meters.checked())
+            if items == self.items:
+                return
+            self.items, self.result = items, {**self.result, 'items': [item.to_dict() for item in items]}
+            try:
+                await self.load_dismissed()
+                await self.prune([item for item in items if item.check == METERS])
+            except OSError as error:
+                _LOGGER.warning('plant_check store_failed: %s', type(error).__name__)
+            self.log_findings()
+            self.summarize()
+        except Exception as error:  # noqa: BLE001 - the choice of the meters must not fail because of the check
+            _LOGGER.warning('plant_check meters_failed: %s', type(error).__name__)
 
     async def collect(self, now):
         """``(raw, problems)``: the rows of every part; a part that cannot be read stays empty."""
@@ -337,12 +365,15 @@ class PlantCheck:
 
     async def prune(self, items):
         """Forget what was dismissed once the check ran and the finding is gone or changed."""
-        evaluated = {item.check for item in items if item.state != 'unknown'}
+        evaluated = {item.check for item in items if item.state != 'unknown' or 'held' in item.numbers}
         current = [item.signature for item in items if item.state == 'finding']
-        kept = {signature: check for signature, check in self.dismissed.items()
-                if check not in evaluated or any(same_finding(signature, found) for found in current)}
-        if kept != self.dismissed:
-            await self.save_dismissed(kept)
+        # A meter without a value for a while hides its finding but does not settle it; the others are judged.
+        current += [signature for item in items for signature in item.numbers.get('held', ())]
+        async with self.store:
+            kept = {signature: check for signature, check in self.dismissed.items()
+                    if check not in evaluated or any(same_finding(signature, found) for found in current)}
+            if kept != self.dismissed:
+                await self.save_dismissed(kept)
 
     async def async_request(self, values):
         """The page: ``{}`` to read, ``{'dismiss': signature}`` or ``{'restore': True}``."""
@@ -354,11 +385,13 @@ class PlantCheck:
             found = next((item for item in (self.result or {}).get('items', ())
                           if item['state'] == 'finding' and item['signature'] == values['dismiss']), None)
             if found is not None:
-                await self.save_dismissed({**self.dismissed, found['signature']: found['check']})
+                async with self.store:
+                    await self.save_dismissed({**self.dismissed, found['signature']: found['check']})
                 self.log_findings()
                 self.summarize()
         elif values:
-            await self.save_dismissed({})
+            async with self.store:
+                await self.save_dismissed({})
             self.log_findings()
             self.summarize()
         if not self.coordinator.closing and not self.running() and self.due():

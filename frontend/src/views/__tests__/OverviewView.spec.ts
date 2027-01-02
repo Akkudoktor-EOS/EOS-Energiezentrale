@@ -84,7 +84,7 @@ describe('the card of the plant check', () => {
     const { text } = card(CHECKS.full)
     await flush()
     expect(root.querySelector('a.pc-card')?.getAttribute('href')).toBe('#check')
-    expect(root.querySelectorAll('.pc-card .pc-ring circle')).toHaveLength(10)
+    expect(root.querySelectorAll('.pc-card .pc-ring circle')).toHaveLength(11)
     expect(text('.pc-card h2')).toBe('Anlagen-Check: 3 Dinge ansehen')
     expect(text('.pc-card p')).toBe('Carport, Anbau, Strom aus dem Netz trotz Speicher')
     expect(text('.pc-card-money')).toBe('57–107 €im Jahr')
@@ -104,8 +104,8 @@ describe('the card of the plant check', () => {
   })
 
   it.each([
-    ['quiet', 'Anlagen-Check: nichts Auffälliges', '6 in Ordnung, 2 zur Info, 2 noch offen'],
-    ['empty', 'Anlagen-Check: noch nicht genug Werte', '10 noch offen'],
+    ['quiet', 'Anlagen-Check: nichts Auffälliges', '6 in Ordnung, 2 zur Info, 3 noch offen'],
+    ['empty', 'Anlagen-Check: noch nicht genug Werte', '11 noch offen'],
     ['none', 'Anlagen-Check: Die erste Prüfung läuft noch', ''],
   ])('says where it stands: %s', async (name, heading, detail) => {
     const { text } = card(CHECKS[name] ?? null)

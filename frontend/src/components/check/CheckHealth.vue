@@ -44,6 +44,8 @@ const findings = computed(() => (report.value?.findings ?? []).map(item => ({
   warning: item.severity === 'warning',
   chart: item.chart,
   label: texts.chartLabel(item),
+  // What is set in EOS can be changed right there; the check itself changes nothing.
+  settings: item.check === 'E1',
   // The money of the grid draw belongs to its finding.
   money: item.check === 'A13' && importTip.value ? t('plant_check.money_year', { value: texts.money(importTip.value.numbers) }) : '',
 })))
@@ -107,6 +109,7 @@ function show(signature: string): void {
           <p>{{ row.text }}</p>
           <p v-if="row.money" class="pc-money">{{ row.money }}</p>
           <CheckChart v-if="row.chart" :chart="row.chart" :label="row.label" :texts="texts" />
+          <a v-if="row.settings" class="plan-link" href="#settings/wizard">{{ t('plant_check.meters_link') }}</a>
           <button type="button" class="pc-dismiss" :title="t('plant_check.dismiss_info')" :disabled="loading" @click="store.dismiss(row.signature)">{{ t('plant_check.dismiss') }}</button>
         </article>
       </div>

@@ -431,7 +431,7 @@ die Steuerung wird nie gesperrt. Gespeichert wird nur, welche Befunde bestätigt
 (`measurement_check.json`). Zahlen der Prüfung, Sensornamen und Messwerte stehen weder im
 Log noch im Hinweis.
 
-Der Anlagen-Check (Seite `#check`) prüft fünf Minuten nach dem Start, dann täglich und beim
+Der Anlagen-Check (Seite `#check`; die Energiezähler in EOS zusätzlich bei jeder ihrer eigenen Prüfungen) prüft fünf Minuten nach dem Start, dann täglich und beim
 Öffnen der Seite, wenn der Stand älter als eine Stunde ist, und schon nach einer Stunde erneut,
 solange die Prüfung der Messwerte oder die Rechnung hinter **Was wäre, wenn?** noch fehlte. Jeder
 Befund erscheint einmal als `EOS issue active` mit dem Code `plant_<Befund>` im Log (Warnungen als
@@ -440,7 +440,7 @@ verschwindet er oder wird er ausgeblendet, folgt `EOS issue resolved`. Seine Ken
 eines Rückgangs oder Ausfalls anders schätzen; ein weiterer Rückgang derselben Anlage bekommt eine
 eigene. Fehler erscheinen nur als WARNING
 `plant_check <Schritt>_failed: <Ausnahmetyp>` (Schritte `schedule`, `run`, `read`, `dashboard`,
-`store`) und beeinflussen nie die Regelung; lässt sich EOS nicht nach den eingetragenen Anlagen
+`store`, `meters`) und beeinflussen nie die Regelung; lässt sich EOS nicht nach den eingetragenen Anlagen
 fragen, steht das nur als DEBUG `plant_check planes_failed`. Gespeichert wird nur, welche Befunde
 ausgeblendet wurden (`plant_check.json`).
 
@@ -869,7 +869,7 @@ the control is never locked. Only which findings were confirmed is stored
 (`measurement_check.json`). Numbers of the check, sensor names and measured values appear
 neither in the log nor in the notice.
 
-The plant check (page `#check`) runs five minutes after the start, then daily and when the page
+The plant check (page `#check`; the energy meters of EOS also with each check of their own) runs five minutes after the start, then daily and when the page
 is opened and the result is older than an hour, and again after an hour while the measurement check
 or the calculation behind **Was wäre, wenn?** was still missing. Each finding appears once as
 `EOS issue active` with the code `plant_<finding>` in the log (warnings as WARNING, notes as INFO)
@@ -877,7 +877,7 @@ and in the diagnostics, without sensor names, numbers or values; when it is gone
 `EOS issue resolved` follows. Its id stays the same when more data moves the estimated day of a
 drop or an outage; a further drop of the same system gets its own. Failures only appear as the WARNING
 `plant_check <step>_failed: <exception type>` (steps `schedule`, `run`, `read`, `dashboard`,
-`store`) and never affect control; if EOS cannot be asked for the entered systems, only the DEBUG
+`store`, `meters`) and never affect control; if EOS cannot be asked for the entered systems, only the DEBUG
 message `plant_check planes_failed` appears. Only which findings were dismissed is stored
 (`plant_check.json`).
 

@@ -2,7 +2,7 @@
 import pytest
 
 from custom_components.eos_energiezentrale.energy.eos.meters import (
-    KEEP, KEYS, LEAVE, SEND, OwnMeters, adapter_reads, default_choice, meter_keys, meter_patch, meter_states, unsendable,
+    KEEP, KEYS, LEAVE, SEND, OwnMeters, adapter_reads, default_choice, learning, meter_keys, meter_patch, meter_states, unsendable,
 )
 
 OWN = OwnMeters(meter_keys(), frozenset(KEYS))
@@ -116,3 +116,24 @@ def test_other_sources_and_another_meter_of_the_user_are_another_key():
     assert meter_keys(lambda name: 3 if name == 'solar' else 1)['solar'] == KEYS['solar'] + '-3'
     one, two = meter_keys(load_meter='sensor.one'), meter_keys(load_meter='sensor.two')
     assert one['load'] == one['house'] != two['load'] and 'sensor' not in one['load']
+
+
+@pytest.mark.parametrize('load, pv, expected', [
+    ({'provider': 'LoadAkkudoktorAdjusted'}, {'provider': 'PVForecastAkkudoktor', 'akkudoktor': {'calibration_enabled': True}}, (True, True)),
+    ({'provider': 'LoadAkkudoktor'}, {'provider': 'PVForecastAkkudoktor', 'akkudoktor': {'calibration_enabled': False}}, (False, False)),
+    # An EOS that cannot learn yet, and forecasts that never do.
+    ({'provider': 'LoadAkkudoktor', 'providers': ['LoadAkkudoktor']}, {'provider': 'PVForecastAkkudoktor', 'akkudoktor': {}}, (None, None)),
+    ({'provider': 'LoadVrm'}, {'provider': 'PVForecastVrm', 'akkudoktor': {'calibration_enabled': True}}, (None, None)),
+    (None, {'provider': 'PVForecastAkkudoktor', 'akkudoktor': None}, (None, None)),
+])
+def test_whether_a_forecast_of_eos_learns_from_its_meter(load, pv, expected):
+    configuration = {'load': load, 'pvforecast': pv}
+    assert learning(configuration) == dict(zip(('load', 'solar'), expected))
+    rows = meter_states(configuration, OWN)
+    assert (rows['load']['learns'], rows['solar']['learns'], rows['grid_import']['learns']) == (*expected, None)
+
+
+@pytest.mark.parametrize('keys, former', [
+    (['node_red', LOAD + '-2'], True), (['node_red', LOAD], False), (['node_red', LOAD, LOAD + '-2'], False), (['node_red'], False)])
+def test_a_former_key_next_to_another_meter_is_told_apart(keys, former):
+    assert meter_states(eos(keys), OWN)['load']['former'] is former

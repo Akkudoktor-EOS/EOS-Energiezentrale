@@ -7,13 +7,14 @@ from datetime import date, datetime, tzinfo
 from .curtailed import check_curtailed
 from .gaps import check_gaps
 from .items import FINDING, UNKNOWN, WARNING, fine, finding, unknown
+from .meters import CHECK as METERS, check_meters
 from .nights import check_baseload, check_battery_import, grid_share, standby_potential
 from .outage import check_outages
 from .producers import check_jumps, check_peaks, daily
 from .storage import find_storage
 
 # The checks in the order the page shows them.
-CHECKS = ('M1', 'M2', 'M5', 'W2', 'S1', 'S5', 'M9', 'D13', 'G1', 'A13')
+CHECKS = ('M1', 'M2', 'M5', 'W2', 'S1', 'S5', 'M9', 'D13', 'G1', 'A13', METERS)
 # The months of yield the card of a system shows, the running one last.
 MONTHS = 12
 # Findings of the measurement check that make the night checks meaningless until they are fixed.
@@ -54,6 +55,8 @@ class Data:
     heat_metered: bool = False
     # What the yearly calculation found out about curtailing, None before the first one.
     curtailed: dict | None = None
+    # The energy meters of EOS (``meters.check_meters``), None before they were looked at.
+    meters: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -149,8 +152,13 @@ def report(data):
         tips += night_tips + battery_tips
         potential = standby_potential(data.house, data.battery, data.now, data.zone, data.price, share,
                                       data.latitude is not None and data.latitude < 0, data.heat_metered)
-    items = _ordered(items)
+    items = with_meters(items, data.meters)
     return PlantReport(items, tips, potential, _systems(data, items, judged, today))
+
+
+def with_meters(items, meters):
+    """The items with the meters of EOS as they are now: those change with a click, not only from day to day."""
+    return _ordered([item for item in items if item.check != METERS] + check_meters(meters))
 
 
 def _last_months(today):

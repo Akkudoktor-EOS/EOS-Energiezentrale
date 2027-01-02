@@ -8,7 +8,7 @@ import json
 import logging
 from time import monotonic
 
-from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers import entity_registry as er, issue_registry as ir
 
 from ..const import DOMAIN
 from ..energy.adapters.storage import save_json
@@ -79,6 +79,22 @@ class EOSMeters:
                  'available': row['key'] is not None and (measured is None or row['source'] in measured),
                  'problem': row['state'] in PROBLEMS} for name, row in self.states.items()]
 
+    def checked(self):
+        """Event loop: what the plant check looks at (``checks/meters.py``). While EOS is away the last result counts."""
+        if self.external():
+            return {'status': 'external'}
+        rows = self.view()
+        if rows is None:
+            return {'status': 'unreachable'} if self.failed else None
+        registry = er.async_get(self.coordinator.hass)
+
+        def own_sensor(entity):
+            entry = registry.async_get(entity)
+            return entry is not None and entry.platform == DOMAIN
+        return {'status': 'ready', 'rows': {row['name']: {
+            **self.states[row['name']], 'available': row['available'],
+            'own_sensor': bool(row['others']) and all(map(own_sensor, row['others']))} for row in rows}}
+
     def external(self):
         return external_planning(self.coordinator.app.config.options)
 
@@ -123,6 +139,8 @@ class EOSMeters:
             _LOGGER.log(logging.DEBUG if self.failed else logging.INFO,
                         'EOS energy meters not checked (eos_meters_unchecked): %s', type(error).__name__)
             self.failed, self.due = True, monotonic() + RETRY_S
+            if not coordinator.closing:
+                await coordinator.plant_check.meters_changed()
             return
         self.failed = False
         if self.unsaved:
@@ -133,6 +151,7 @@ class EOSMeters:
             return
         if not coordinator.closing:
             self.apply(states)
+            await coordinator.plant_check.meters_changed()
             await coordinator.publish_snapshot()
 
     def apply(self, states):

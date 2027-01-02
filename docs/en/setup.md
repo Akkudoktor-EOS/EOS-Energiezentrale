@@ -555,7 +555,8 @@ Energiezentrale already sends the consumption.
 **One meter per energy.** EOS adds up all meters of an energy. If the values already come from another
 source (an automation, Node-RED, the EOS adapter `HomeAssistant`), the same consumption would count twice. The
 Energiezentrale checks this in both wizards and every 15 minutes afterwards. If it finds several meters, a notice
-appears in the **Settings** of the panel and under **Settings → System → Repairs**. It changes nothing by itself;
+appears in the **Settings** of the panel and under **Settings → System → Repairs**. The **System check** in the panel reports it too, and also
+missing meters and ones EOS does not learn from yet. It changes nothing by itself;
 you decide under **Energy meters in EOS**:
 
 | Choice | Effect |

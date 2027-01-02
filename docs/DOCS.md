@@ -349,7 +349,8 @@ Werte.
 
 Die Seite **Anlagen-Check** (Reiter **Check**, `#check`) wertet nur aus, was Home Assistant schon
 speichert: die 5-Minuten-, Stunden- und Monatswerte des Recorders, die Solaranlagen des
-Energie-Dashboards, die in EOS eingetragenen Anlagen und das Ergebnis der Prüfung der Messwerte. Sie
+Energie-Dashboards, die in EOS eingetragenen Anlagen, die [Energiezähler in EOS](de/setup.md) und das
+Ergebnis der Prüfung der Messwerte. Sie
 ändert keine Einstellung, sendet keinen Befehl, schickt keine Benachrichtigung und legt keine
 Reparaturmeldung an.
 
@@ -385,6 +386,17 @@ prüfbar** (immer mit Grund). „Nicht prüfbar“ zählt nie als „in Ordnung�
 | Abregelung der Solaranlage | im letzten Jahr mindestens 1 % des Ertrags fehlte, weil weder Speicher noch Netz den Strom nahmen, oder das Haus nie einspeist und deshalb abgeregelt wird; als Warnung nur, was vermutlich nicht gewollt war und in den letzten 30 Tagen an mindestens 3 Tagen zusammen drei übliche Tageserträge kostete |
 | Verbrauch nachts | die ruhigste Nachtstunde in der letzten Woche um mindestens 50 W und 20 % höher liegt als in den vier Wochen davor und, wenn dort mindestens 14 Nächte Werte haben, als in den vier Wochen vor diesen, und das in fast allen Nächten der Woche |
 | Strom aus dem Netz trotz Speicher | nachts dauerhaft zwischen 50 und 300 W bezogen werden, obwohl der Speicher genug Ladung hat |
+| Energiezähler in EOS | EOS für eine Energie mehrere Zähler zusammenzählt oder auf einen früheren Zähler der Energiezentrale wartet (beides als Warnung); EOS keinen Zähler für PV-Erzeugung oder Hausverbrauch hat, noch Sensoren der Energiezentrale selbst liest oder seine Zähler nicht für die Prognose nutzt (als Hinweis) |
+
+Die **Energiezähler in EOS** werden alle 15 Minuten und sofort nach einer Auswahl neu bewertet, nicht nur
+einmal am Tag; der Link am Befund führt zu **Einstellungen → EOS-Assistent**. In Ordnung sind auch ein
+Zähler aus anderer Quelle und mehrere, die du mit **So lassen** bestätigt hast. Fehlende Zähler für
+Netzbezug und Einspeisung meldet der Check nicht, weil EOS sie nur speichert, ebenso wenig einen fehlenden
+Zähler, aus dem die gewählte Prognose nicht lernen kann. Zum Senden rät er nur, wenn die
+Energiezentrale gerade mindestens einen der Werte misst; fehlt ihr ein Wert, den EOS zum Lernen von ihr
+bekommen soll, ist die Prüfung **noch offen**. Ein ausgeblendeter Befund zu doppelten oder veralteten Zählern kommt wieder,
+sobald sich die Zähler ändern. Antwortet EOS eine Zeit lang nicht, gilt der letzte Stand; hat es seit dem
+Start noch nie geantwortet oder plant ein anderes Programm mit EOS, ist die Prüfung nicht möglich.
 
 Fehlt bei allen Sensoren derselbe Zeitraum, gilt das als Neustart von Home Assistant. Der Vergleich
 der Anlagen setzt aus, solange die Sonne mittags tiefer als 25 Grad steht (in Deutschland etwa von
