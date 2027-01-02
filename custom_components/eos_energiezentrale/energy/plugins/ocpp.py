@@ -40,6 +40,7 @@ class OCPPWallbox(WallboxDriver):
         PluginField('phase_switching', 'Wallbox can switch between one and three phases', 'boolean', default=False),
         PluginField('max_current', 'Maximum permitted current per phase (A)', 'number', default=16),
         PluginField('id_tag', 'Authorization tag for remote charging', 'text', default='EOS'),
+        PluginField('allowed_tags', 'Permitted tags, separated by commas (empty: any)', 'text', required=False, default=''),
         PluginField('configure_meter_values', 'Configure meter values in the charger automatically', 'boolean', default=True),
         PluginField('tls_cert', 'Optional TLS certificate file', 'text', required=False, default=''),
         PluginField('tls_key', 'Optional TLS private key file', 'text', required=False, default=''),
@@ -67,6 +68,9 @@ class OCPPWallbox(WallboxDriver):
                 continue
             if not re.fullmatch(pattern, values[field]):
                 raise PluginParameterError('Invalid OCPP identifier', field)
+        tags = [tag.strip() for tag in values['allowed_tags'].split(',') if tag.strip()]
+        if any(len(tag) > 20 or not tag.isprintable() for tag in tags):
+            raise PluginParameterError('Invalid OCPP identifier', 'allowed_tags')
         if bool(values['tls_cert']) != bool(values['tls_key']):
             raise PluginParameterError('Configure both OCPP TLS certificate and key', 'tls_cert')
         if not values['password'] and not values['password_env']:
@@ -113,6 +117,10 @@ class OCPPWallbox(WallboxDriver):
             amps = server.limit if server.limit is not None else server.offered
             if amps is None and server.transaction is None:
                 amps = 0.
+            elif amps is None and watts is not None:
+                # A session found running without a limit of its own: the measured current, so
+                # control takes it over without a pause.
+                amps = min(server.maximum, watts / (230 * (server.measured or server.used_phases())))
             enabled = connected and server.transaction is not None and (amps or 0) > 0
             server.watch_phases()
             if server.status == 'Available':
@@ -133,6 +141,7 @@ class OCPPWallbox(WallboxDriver):
                 # A rejected second client must not leave the healthy session in alarm.
                 server.connection_error = None
             self.ocpp_status, self.ocpp_transaction = server.status, server.transaction
+            self.ocpp_session = server.had_session
             return WallboxReading(watts, status, enabled, phases, amps, 1., server.maximum, sample,
                 max_phases=server.phases if switching else phases, nominal_voltage=230.)
 
@@ -158,6 +167,11 @@ class OCPPWallbox(WallboxDriver):
                 server.sent = requested
             if amps == 0:
                 server.pending_since = None  # Only charging time counts.
+            elif server.prepared:
+                server.prepared = False
+                if not server.fresh():
+                    # Nothing flowed until now; the readings of the charge follow.
+                    server.watts, server.watts_at, server.watts_time = 0., monotonic(), server.seen_at
         self.profile_at = monotonic()
 
     def _cautious(self, amps, state):
@@ -174,7 +188,7 @@ class OCPPWallbox(WallboxDriver):
         from ._transport.ocpp_server import utc_now
         server = self.server
         with server.changed:
-            drawing = (server.transaction is not None or server.status == 'Charging'
+            drawing = (server.transaction is not None and not server.prepared or server.status == 'Charging'
                        or state.watts is None or state.watts > PHASE_IDLE_W)
             paused = server.limit == 0
         if not drawing:
@@ -252,6 +266,34 @@ class OCPPWallbox(WallboxDriver):
             raise
         # The transaction is checked in the following cycles: waiting here would block all control.
 
+    def prepare(self, state):
+        """Open the session of a waiting vehicle at 0 A, once per plugging in.
+
+        Some chargers wait only for a short time (``ConnectionTimeOut``) and then refuse any start
+        until the vehicle is plugged in again; a later charge only raises the limit.
+        """
+        from ocpp.v16 import call
+        server = self.server
+        if server is None:
+            return
+        with server.changed:
+            if (server.status != 'Preparing' or server.transaction is not None or server.start_at is not None
+                    or server.limit != 0 or server.prepare_tried or not server.healthy_for_charging()):
+                return
+            server.prepare_tried = server.prepared = True
+            server.start_at = monotonic()
+        try:
+            server.request(call.RemoteStartTransaction(connector_id=server.connector, id_tag=self.settings['id_tag']))
+        except HardwareAPIError as error:
+            # No failure of control: the charge itself starts the session again and reports it.
+            _LOGGER.info('OCPP charge point did not open the session ahead: %s', error.reason)
+            with server.changed:
+                server.start_at, server.prepared = None, False
+
+    def stops_by_itself(self):
+        # A charger without a connection gets no renewal: its profile falls back to 0 A.
+        return self.server is None or not self.server.online()
+
     def _without_late_start(self):
         """No late start may inherit a positive default profile."""
         try:
@@ -322,6 +364,8 @@ class OCPPWallbox(WallboxDriver):
         status, transaction = getattr(self, 'ocpp_status', None), getattr(self, 'ocpp_transaction', None)
         if status == 'Preparing' and transaction is None:
             return 'access_control'
+        if status == 'Finishing' and transaction is None and not getattr(self, 'ocpp_session', True):
+            return 'replug_needed'
         return {'SuspendedEV':'vehicle_waiting', 'SuspendedEVSE':'charger_logic',
                 'Finishing':'vehicle_complete', 'Faulted':'charger_error'}.get(status)
 

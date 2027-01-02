@@ -107,6 +107,7 @@ class Session(ChargePoint):
             server.rebooted = True
             server.status = 'unknown'
             server.watts = server.watts_at = server.offered = server.limit = None
+            server.prepared = server.prepare_tried = False
             server.doubt_phases(rebooted=True)
             server.charger_info = {'vendor':str(charge_point_vendor)[:20], 'model':str(charge_point_model)[:20]}
             server.changed.notify_all()
@@ -121,10 +122,11 @@ class Session(ChargePoint):
 
     @on(Action.authorize)
     async def authorize(self, id_tag):
-        # Access control stays with the charger; the authenticated charger may start any session.
-        with self.server.changed:
-            self.server.seen()
-        return call_result.Authorize(id_tag_info={'status':'Accepted'})
+        server = self.server
+        with server.changed:
+            server.seen()
+            accepted = server.tag_allowed(id_tag) and not server.foreign_tag(id_tag)
+        return call_result.Authorize(id_tag_info={'status':'Accepted' if accepted else 'Invalid'})
 
     @on(Action.status_notification)
     async def status_notification(self, connector_id, error_code, status, **kwargs):
@@ -133,12 +135,15 @@ class Session(ChargePoint):
             server.seen()
             if connector_id == 0:
                 server.station_fault = error_code != 'NoError' or status == 'Faulted'
-            elif connector_id == server.connector:
+            elif connector_id != server.connector:
+                server.other_connectors = True
+            else:
                 server.status = 'Faulted' if error_code != 'NoError' else status
                 if status == 'Available' and error_code == 'NoError':
                     # Unplugged: any remembered transaction is over, the next vehicle may switch again.
                     server.forget_transaction()
                     server.release_phases()
+                    server.had_session = server.prepare_tried = False
                 elif server.rebooted and status == 'Preparing':
                     server.forget_transaction()
                 if server.rebooted and status in ('Available', 'Preparing') + ACTIVE:
@@ -155,9 +160,12 @@ class Session(ChargePoint):
             if connector_id == server.connector:
                 # Remote or local start (RFID, free charging); the charging profile decides the current.
                 server.transaction, server.start_at = transaction, None
+                server.transaction_tag, server.had_session = id_tag, True
                 server.rebooted = False
                 server.changed.notify_all()
-        return call_result.StartTransaction(transaction_id=transaction, id_tag_info={'status':'Accepted'})
+            accepted = server.tag_allowed(id_tag)
+        return call_result.StartTransaction(transaction_id=transaction,
+                                            id_tag_info={'status':'Accepted' if accepted else 'Invalid'})
 
     @on(Action.stop_transaction)
     async def stop_transaction(self, transaction_id, meter_stop, timestamp, **kwargs):
@@ -255,6 +263,13 @@ class Server:
         # When a remote start was sent that has no transaction yet; the handlers end the wait,
         # so a session that began and ended between two cycles is no failed start.
         self.start_at = None
+        # A session opened ahead at 0 A; no current was released in it yet.
+        self.prepared = False
+        self.prepare_tried = self.had_session = False  # since the vehicle was plugged in
+        tags = {tag.strip().casefold() for tag in settings.get('allowed_tags', '').split(',') if tag.strip()}
+        self.allowed_tags = tags | {settings['id_tag'].casefold()} if tags else None
+        self.transaction_tag = None  # the tag that started the running transaction, if known
+        self.other_connectors = False
         self.last_seen = self.seen_at = None
         # Newest charger time so far and the receipt of it.
         self.charger_stamp = self.stamp_at = None
@@ -279,9 +294,20 @@ class Server:
         self.last_seen, self.seen_at = monotonic(), utc_now()
 
     def forget_transaction(self):
-        self.transaction = self.start_at = None
+        self.transaction = self.start_at = self.transaction_tag = None
+        self.prepared = False
         # Without a transaction nothing is drawn; a known zero is a valid measurement.
         self.watts, self.watts_at, self.watts_time = 0., monotonic(), utc_now()
+
+    def tag_allowed(self, tag):
+        """Without a list, access control stays with the charger. Tags ignore case (OCPP 1.6)."""
+        return self.allowed_tags is None or tag.casefold() in self.allowed_tags
+
+    def foreign_tag(self, tag):
+        """Only the tag that started a transaction may end it. ``Authorize`` names no connector,
+        so with several of them the tag may belong to another vehicle."""
+        return (self.transaction is not None and self.transaction_tag is not None
+                and not self.other_connectors and tag.casefold() != self.transaction_tag.casefold())
 
     def can_switch(self):
         return self.switching and self.phases_supported is not False
@@ -297,9 +323,11 @@ class Server:
         return self.sent if self.settled and self.sent else self.measured or self.sent or self.phases
 
     def on_one_phase(self):
-        """Whether one phase is in use, also while the next vehicle is already calculated with three."""
-        return self.used_phases() == 1 or (self.can_switch() and self.settled and self.sent == 1
-                                           and not self.phases_unconfirmed)
+        """Whether one phase may be in use, also while control already calculates with three.
+
+        Otherwise the power would stay unknown, and without it the relay is never moved back.
+        """
+        return self.used_phases() == 1 or self.can_switch() and self.sent == 1
 
     def phase_problem(self):
         if self.switching and self.phases_supported is False:
@@ -416,6 +444,8 @@ class Server:
             return self.watts, self.watts_time
         if self.transaction is None and self.status in ('Available', 'Preparing', 'Finishing'):
             return 0., self.seen_at
+        if self.prepared and self.limit == 0 and self.status in ('Preparing', 'SuspendedEV', 'SuspendedEVSE'):
+            return 0., self.seen_at  # Some chargers send no readings before any current flows.
         return None, None
 
     def meter_values(self, blocks, transaction):
@@ -450,6 +480,7 @@ class Server:
                 and transaction not in self.finished_transactions and self.status in ACTIVE):
             # Restore an ongoing session after a server restart/reconnect.
             self.transaction, self.start_at = transaction, None
+            self.transaction_tag, self.had_session = None, True  # The tag is unknown.
 
     def healthy_for_charging(self):
         watts, _ = self.power()
@@ -550,6 +581,7 @@ class Server:
                 self.session = None
                 self.status = 'unavailable'
                 self.watts = self.watts_at = self.offered = self.limit = None
+                self.prepared = False
                 self.changed.notify_all()
             await websocket.close()
         return websocket

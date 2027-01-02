@@ -497,6 +497,7 @@
     "notice.vehicle_idle_charger_logic": "Fahrzeug lädt trotz Freigabe nicht: Eine eigene Einstellung der Wallbox (Zeitplan, Energielimit oder Preislogik) verhindert das Laden.",
     "notice.vehicle_idle_simulating_unplug": "Fahrzeug lädt trotz Freigabe nicht: Die Wallbox simuliert gerade das Aus- und Einstecken.",
     "notice.vehicle_idle_phase_switch": "Fahrzeug lädt trotz Freigabe nicht: Die Wallbox schaltet gerade die Phasen um.",
+    "notice.vehicle_idle_replug_needed": "Fahrzeug lädt nicht: Die Wallbox hat nach dem Anstecken zu lange auf einen Ladestart gewartet und startet jetzt nicht mehr. Fahrzeug ab- und wieder anstecken.",
     "notice.vehicle_idle_min_pause": "Fahrzeug lädt trotz Freigabe nicht: Die Mindestpause der Wallbox läuft noch.",
     "notice.vehicle_idle_reconnect_delay": "Fahrzeug lädt trotz Freigabe nicht: Die Wiederzuschaltverzögerung der Wallbox läuft noch.",
     "notice.vehicle_idle_adapter": "Fahrzeug lädt trotz Freigabe nicht: Der Adapter der Wallbox verhindert das Laden.",

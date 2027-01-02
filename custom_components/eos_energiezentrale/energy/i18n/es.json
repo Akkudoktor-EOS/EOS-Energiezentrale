@@ -497,6 +497,7 @@
     "notice.vehicle_idle_charger_logic": "El vehículo no carga pese a la habilitación: un ajuste del propio cargador (programa, límite de energía o lógica de precio) impide la carga.",
     "notice.vehicle_idle_simulating_unplug": "El vehículo no carga pese a la habilitación: el cargador está simulando una desconexión.",
     "notice.vehicle_idle_phase_switch": "El vehículo no carga pese a la habilitación: el cargador está cambiando de fase.",
+    "notice.vehicle_idle_replug_needed": "El vehículo no carga: tras enchufarlo, la wallbox esperó demasiado el inicio de la carga y ya no la inicia. Desenchufe el vehículo y vuelva a enchufarlo.",
     "notice.vehicle_idle_min_pause": "El vehículo no carga pese a la habilitación: la pausa mínima del cargador sigue activa.",
     "notice.vehicle_idle_reconnect_delay": "El vehículo no carga pese a la habilitación: el retardo de reconexión del cargador sigue activo.",
     "notice.vehicle_idle_adapter": "El vehículo no carga pese a la habilitación: el adaptador del cargador impide la carga.",

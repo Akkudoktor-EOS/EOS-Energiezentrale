@@ -497,6 +497,7 @@
     "notice.vehicle_idle_charger_logic": "Vehicle not charging despite release: a setting of the wallbox itself (schedule, energy limit or price logic) prevents charging.",
     "notice.vehicle_idle_simulating_unplug": "Vehicle not charging despite release: the wallbox is simulating unplugging.",
     "notice.vehicle_idle_phase_switch": "Vehicle not charging despite release: the wallbox is switching phases.",
+    "notice.vehicle_idle_replug_needed": "Vehicle not charging: after plugging in, the wallbox waited too long for a start and no longer starts. Unplug the vehicle and plug it in again.",
     "notice.vehicle_idle_min_pause": "Vehicle not charging despite release: the wallbox minimum pause is still running.",
     "notice.vehicle_idle_reconnect_delay": "Vehicle not charging despite release: the wallbox reconnection delay is still running.",
     "notice.vehicle_idle_adapter": "Vehicle not charging despite release: the wallbox adapter prevents charging.",

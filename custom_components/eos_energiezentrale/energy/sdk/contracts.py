@@ -380,6 +380,15 @@ class WallboxDriver(ABC):
         can read as off without its stop being set in the device overrides this."""
         return True
 
+    def prepare(self, state: WallboxReading) -> None:  # noqa: B027 - optional for plugins
+        """Regulation keeps the vehicle paused: a plugin may open its charging session already, without
+        releasing any current. Called in every such cycle, never when control gives the wallbox back."""
+
+    def stops_by_itself(self) -> bool:
+        """Whether the wallbox is out of reach and ends the charge on its own without new commands.
+        Unloading then goes on although the stop is not confirmed."""
+        return False
+
     def _shadowed(self) -> bool:
         return getattr(getattr(self, 'ha', None), 'shadow', False) is True
 

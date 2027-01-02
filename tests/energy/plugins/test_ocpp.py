@@ -290,6 +290,125 @@ def test_a_session_that_ended_between_two_cycles_is_no_failed_start(monkeypatch,
     asyncio.run(scenario())
 
 
+async def waiting(box,cp):
+    """A vehicle without charge demand, paused by control."""
+    state=await asyncio.to_thread(read,box)
+    await asyncio.to_thread(box.pause,state)
+    await asyncio.to_thread(box.prepare,state)
+    return state
+
+
+def test_a_waiting_vehicle_gets_its_session_at_zero_and_charges_later_without_a_start():
+    async def scenario():
+        async with station() as (box,cp,_,_):
+            await waiting(box,cp)
+            await asyncio.gather(*cp.tasks)
+            await cp.status('SuspendedEVSE')
+            with box.server.changed:
+                box.server.watts=box.server.watts_at=None  # No readings before any current flows.
+            for _ in range(3):
+                state=await asyncio.to_thread(read,box)
+                assert state.watts==0 and not state.enabled and not box.stop_due(state)
+                await asyncio.to_thread(box.prepare,state)
+            assert [command[0] for command in cp.control()]==['profile','start']
+            assert cp.limits()[-1][0]['limit']==0
+            await asyncio.to_thread(box.charge,10,state)
+            assert [command[0] for command in cp.control()]==['profile','start','profile']
+            state=await asyncio.to_thread(read,box)
+            assert state.enabled and state.amps==10 and state.watts==0
+    asyncio.run(scenario())
+
+
+def test_a_refused_early_start_is_no_error_and_the_charge_starts_later():
+    async def scenario():
+        async with station() as (box,cp,_,_):
+            cp.start_status='Rejected'
+            for _ in range(3):
+                await waiting(box,cp)
+            assert [command[0] for command in cp.control()].count('start')==1
+            assert not [row for row in box.telemetry_status if row['code']=='plugin_operation_failed']
+            cp.start_status='Accepted'
+            await asyncio.to_thread(box.charge,10,await asyncio.to_thread(read,box))
+            await asyncio.gather(*cp.tasks)
+            assert (await asyncio.to_thread(read,box)).enabled
+    asyncio.run(scenario())
+
+
+def test_no_early_start_after_a_session_ended_until_the_vehicle_is_plugged_in_again():
+    async def scenario():
+        async with station() as (box,cp,_,_):
+            await waiting(box,cp)
+            await asyncio.gather(*cp.tasks)
+            await cp.call(call.StopTransaction(transaction_id=cp.transaction,meter_stop=1,
+                timestamp=datetime.now(timezone.utc).isoformat()))
+            await cp.status('Preparing')
+            await waiting(box,cp)
+            assert [command[0] for command in cp.control()].count('start')==1
+            await cp.status('Finishing')
+            await asyncio.to_thread(read,box)
+            assert box.idle_reason()=='vehicle_complete'
+            await cp.status('Available')
+            await cp.status('Preparing')
+            await waiting(box,cp)
+            assert [command[0] for command in cp.control()].count('start')==2
+    asyncio.run(scenario())
+
+
+def test_a_running_session_is_taken_over_at_its_measured_current():
+    async def scenario():
+        async with station() as (box,cp,_,_):
+            await cp.call(call.StartTransaction(connector_id=1,id_tag='own-card',meter_start=0,
+                timestamp=datetime.now(timezone.utc).isoformat()))
+            await cp.status('Charging')
+            await cp.meter(6900)
+            state=await asyncio.to_thread(read,box)
+            assert state.enabled and state.amps==10
+            with box.server.changed:
+                box.server.watts_at-=121
+            assert (await asyncio.to_thread(read,box)).amps is None  # Old readings are no basis.
+    asyncio.run(scenario())
+
+
+async def authorized(cp,tag):
+    return (await cp.call(call.Authorize(id_tag=tag))).id_tag_info['status']
+
+
+def test_only_the_tag_of_a_running_session_is_accepted_meanwhile():
+    async def scenario():
+        async with station() as (box,cp,_,_):
+            assert await authorized(cp,'any-card')=='Accepted'
+            await asyncio.to_thread(box.charge,10,await asyncio.to_thread(read,box))
+            await asyncio.gather(*cp.tasks)
+            assert await authorized(cp,'any-card')=='Invalid'
+            assert await authorized(cp,'eos')=='Accepted'
+            # The tag may belong to a vehicle at the other connector.
+            await cp.status('Preparing',connector=2)
+            assert await authorized(cp,'any-card')=='Accepted'
+    asyncio.run(scenario())
+
+
+def test_with_a_list_only_permitted_tags_and_the_own_one_are_accepted():
+    async def scenario():
+        async with station(allowed_tags='04AB, guest ') as (box,cp,_,_):
+            assert [await authorized(cp,tag) for tag in ('04ab','Guest','EOS','other')]==[
+                'Accepted','Accepted','Accepted','Invalid']
+            result=await cp.call(call.StartTransaction(connector_id=1,id_tag='other',meter_start=0,
+                timestamp=datetime.now(timezone.utc).isoformat()))
+            assert result.id_tag_info['status']=='Invalid'
+    asyncio.run(scenario())
+
+
+def test_only_an_unreachable_charger_stops_by_itself():
+    async def scenario():
+        async with station() as (box,cp,_,_):
+            await asyncio.to_thread(read,box)
+            assert not box.stops_by_itself()
+            with box.server.changed:
+                box.server.last_seen-=181
+            assert box.stops_by_itself()
+    asyncio.run(scenario())
+
+
 def test_a_session_started_by_the_charger_itself_is_accepted_and_regulated():
     async def scenario():
         async with station() as (box,cp,_,_):
@@ -622,7 +741,8 @@ def test_no_vehicle_session_does_not_repeat_an_unchanged_limit():
             for _ in range(3):
                 await asyncio.to_thread(box.charge,10,state)
             assert [command[0] for command in cp.control()]==['profile']
-            assert box.idle_reason()=='vehicle_complete'
+            # No session since plugging in: the charger waited too long for a start.
+            assert box.idle_reason()=='replug_needed'
     asyncio.run(scenario())
 
 
@@ -1195,15 +1315,34 @@ def test_the_next_vehicle_starts_with_three_phases_after_an_idle_pause(monkeypat
     asyncio.run(scenario())
 
 
-def test_the_next_vehicle_is_measured_while_the_relay_is_still_on_one_phase(monkeypatch):
+@pytest.mark.parametrize('reconnected',[False,True])
+def test_the_next_vehicle_is_measured_while_the_relay_is_still_on_one_phase(monkeypatch,reconnected):
     # This charger leaves out switched-off phases and starts the session itself.
     async def scenario():
         async with switching_station(monkeypatch) as (box,cp,state):
             await on_one_phase(box,cp,state)
             await cp.status('Available')
+            if reconnected:
+                with box.server.changed:
+                    box.server.doubt_phases()
             await cp.status('Charging')
             state = await sampled(box,cp,2300,names=('L1',))
             assert state.watts == 2300 and state.phases == 3
+            await asyncio.to_thread(box.charge,16,state)
+            await asyncio.to_thread(box.charge,16,await sampled(box,cp,0,names=('L1',)))
+            assert cp.limits()[-1][0] == {'start_period':0,'limit':16.,'number_phases':3}
+    asyncio.run(scenario())
+
+
+def test_after_giving_up_without_power_a_charger_that_leaves_out_phases_returns_to_three(monkeypatch):
+    async def scenario():
+        async with switching_station(monkeypatch) as (box,cp,state):
+            await asyncio.to_thread(box.charge,10,await switch(box,cp,1,state))
+            with box.server.changed:
+                # The vehicle drew nothing for too long (``watch_phases``).
+                box.server.reject_phases(3,3)
+            state = await sampled(box,cp,0,names=('L1',))
+            assert state.watts == 0 and state.phases == 3 and box.phase_problem == 'unconfirmed'
             await asyncio.to_thread(box.charge,16,state)
             await asyncio.to_thread(box.charge,16,await sampled(box,cp,0,names=('L1',)))
             assert cp.limits()[-1][0] == {'start_period':0,'limit':16.,'number_phases':3}

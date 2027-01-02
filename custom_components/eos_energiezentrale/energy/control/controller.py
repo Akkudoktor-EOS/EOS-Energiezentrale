@@ -291,6 +291,7 @@ class Controller:
         # Last logged cause of a control-initiated wallbox pause (see note_car_pause).
         self.car_pause_reason = None
         self.vehicle_idle = IdleReleaseWatch()
+        self.unloading = False  # set while the integration is unloaded
         # (planned W, plan-based PV charging, monotonic time) of the last plan-based cycle.
         self.plan_decision = None
         self.plan_hold_since = None
@@ -537,7 +538,16 @@ class Controller:
         self.errors.pop("release", None)
 
     def pause_vehicles(self, states, now):
-        self.config.wallbox.pause(self.config.wallbox.read(states, now))
+        self.pause_wallbox(self.config.wallbox, states, now)
+
+    def pause_wallbox(self, wallbox, states, now):
+        """Stop for a release. Unloading goes on without a wallbox that is out of reach and stops by
+        itself; otherwise Home Assistant could not load the integration again without a restart."""
+        try:
+            wallbox.pause(wallbox.read(states, now))
+        except (OSError, ValueError):
+            if not self.unloading or wallbox.stops_by_itself() is not True:
+                raise
 
     def set_armed(self, enabled, *, persist=True):
         with self.lock:
@@ -1824,6 +1834,8 @@ class Controller:
         over = grid is not None and grid > self.config.options['grid_limit_w']
         if over or self.config.wallbox.stop_due(box):
             self.config.wallbox.pause(box)
+        if not over and box.plugged:
+            self.config.wallbox.prepare(box)
 
     def stop_idle_wallbox(self, box, grid):
         """Stop a wallbox that must not charge, tolerating an unreachable one.

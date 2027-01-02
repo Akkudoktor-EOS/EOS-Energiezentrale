@@ -39,6 +39,8 @@ automatische Einrichtung der Wallbox und Voraussetzungen stehen unter
 einer und drei Phasen umschalten, in der Einrichtung **Phasenumschaltung nutzen** einschalten
 (Standard: aus); nötig sind Messwerte je Phase, siehe
 [Phasenumschaltung über OCPP](../PLUGINS.md#phasenumschaltung-über-ocpp).
+Welche Karten laden dürfen, legt **Erlaubte Kennungen** fest (Vorgabe: alle), siehe
+[Karten und Kennungen](../PLUGINS.md#karten-und-kennungen).
 
 Adapter-, Strom- und Phasengrenzen bestimmen die an EOS übermittelte maximale
 Ladeleistung. Ist der NRGkick nicht erreichbar oder kein Fahrzeug angeschlossen,

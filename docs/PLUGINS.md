@@ -1656,8 +1656,33 @@ und der **Autorisierungskennung für den Fernstart** (Standard `EOS`); der Start
 erst mit der zugehörigen `StartTransaction` als bestätigt. Das Plugin prüft das in den folgenden
 Regelzyklen; fehlt sie nach 30 Sekunden, setzt es 0 A und meldet `ocpp_start_unconfirmed`. Ladevorgänge, die die
 Wallbox selbst startet (RFID-Karte, freies Laden), nimmt das Plugin an und regelt
-sie ebenfalls über das Ladeprofil. Die Energiezentrale übernimmt keine
-Zugangskontrolle; diese bleibt Aufgabe der Wallbox.
+sie ebenfalls über das Ladeprofil. Findet es nach einem Start einen laufenden Ladevorgang vor,
+gilt bis zum ersten eigenen Ladeprofil der aus der Leistung berechnete Strom; ohne
+frischen Messwert pausiert es kurz.
+
+Manche Wallboxen warten nach dem Anstecken nur kurz auf einen Ladestart (`ConnectionTimeOut`,
+oft 60 Sekunden) und lehnen danach jeden Start ab. Soll das Fahrzeug noch nicht laden, öffnet
+das Plugin den Ladevorgang deshalb schon beim Anstecken **mit 0 A**; später hebt es nur noch den
+Strom an. Das geschieht einmal je Anstecken und nur, wenn die Steuerung des E-Autos an ist. Lehnt
+die Wallbox ab, startet das Plugin erst beim Laden. Wartet die Wallbox nicht mehr (`Finishing`
+ohne Ladevorgang seit dem Anstecken), obwohl geladen werden soll, erscheint nach drei Minuten der
+Hinweis `vehicle_idle` mit der Ursache `replug_needed`: Fahrzeug ab- und wieder anstecken.
+
+### Karten und Kennungen
+
+Die Zugangskontrolle bleibt Aufgabe der Wallbox; ohne weitere Einstellung nimmt das Plugin jede
+Karte an. Mit **Erlaubte Kennungen** (`allowed_tags`, durch Kommas getrennt, Groß- und
+Kleinschreibung egal) beantwortet es alle anderen Karten mit `Invalid`. Die Autorisierungskennung
+für den Fernstart ist immer erlaubt. Startet die Wallbox ohne Karte mit einer eigenen Kennung,
+gehört auch diese in die Liste. Die Liste verhindert nicht, dass die Energiezentrale ein
+angestecktes Fahrzeug selbst lädt. Ob eine Wallbox einen Ladevorgang mit abgelehnter Kennung
+beendet, entscheidet sie selbst (`StopTransactionOnInvalidId`).
+
+Während eines Ladevorgangs nimmt das Plugin nur die Kennung an, die ihn gestartet hat. Eine andere
+Karte beendet ihn damit nicht mehr, auch keinen von der Energiezentrale gestarteten; zum Beenden
+das Fahrzeug abstecken oder das Laden in der Energiezentrale ausschalten. Ausnahmen: Nach einem
+Neustart der Energiezentrale ist die Kennung eines laufenden Ladevorgangs unbekannt, und bei
+Wallboxen mit mehreren Anschlüssen nennt OCPP den Anschluss der Karte nicht. Dann gilt nur die Liste.
 
 Jeder Befehl gilt erst mit `Accepted` der Wallbox als bestätigt; Protokollantworten
 werden bis zu acht Sekunden abgewartet. Ablehnungen, Zeitüberschreitungen und ein
@@ -1710,7 +1735,7 @@ einphasigen Ladens unbekannt, und das Laden bleibt pausiert.
 
 Ist **Messwerte in der Wallbox automatisch einrichten** an, ergänzt das Plugin bei
 eingeschalteter Umschaltung `Current.Import` in `MeterValuesSampledData`. Der Phasenwechsel
-ist bisher nur am Simulator geprüft.
+ist am Simulator und mit einer openWB geprüft, deren Software dafür angepasst war.
 
 ### Messwerte und Ladevorgänge
 
@@ -1731,17 +1756,19 @@ wiedererkannt.
 Lädt ein freigegebenes Fahrzeug nicht, liefert `idle_reason()` die Ursache aus dem
 OCPP-Status für den Hinweis „Fahrzeug lädt trotz Freigabe nicht“: `access_control`
 (wartet auf Freigabe), `vehicle_waiting` (`SuspendedEV`), `charger_logic`
-(`SuspendedEVSE`), `vehicle_complete` (`Finishing`, erneut einstecken) oder
-`charger_error`.
+(`SuspendedEVSE`), `vehicle_complete` (`Finishing`, erneut einstecken), `replug_needed`
+(`Finishing`, seit dem Anstecken kein Ladevorgang) oder `charger_error`.
 
 Netzwerk und Protokollverarbeitung laufen in einem eigenen Hintergrundthread;
 Steuerbefehle bleiben im serialisierten Backend. Nach bestätigter Rückgabe beim
 Entladen/HA-Stopp wird der Listener geschlossen. Bei unbestätigter Rückgabe bleibt
-sie sichtbar und die Integration zum erneuten Pausieren verfügbar.
+sie sichtbar und die Integration zum erneuten Pausieren verfügbar. Ist die Wallbox dabei nicht
+verbunden, wird trotzdem entladen: Ohne Erneuerung fällt ihr Ladeprofil nach 180 Sekunden auf 0 A.
+Einstellungen lassen sich so auch speichern, während die Wallbox neu startet.
 Protokoll-Rohdaten, Passwörter und RFID-/Transaktionskennungen werden nicht geloggt.
 
-Geprüft mit einem lokalen OCPP-Ladepunktsimulator; eine Freigabe an realer
-Wallbox-Hardware steht noch aus. Grundlage sind die
+Geprüft mit einem lokalen OCPP-Ladepunktsimulator. Laden, Pausieren und Fortsetzen wurden
+außerdem an einer openWB (angepasste Software) und einem WARP3 Charger Pro getestet. Grundlage sind die
 [OCPP-Python-Bibliothek](https://github.com/mobilityhouse/ocpp) und ihre
 [OCPP-1.6-Schemas](https://github.com/mobilityhouse/ocpp/tree/master/ocpp/v16/schemas).
 Die Laufzeitabhängigkeit `ocpp` (ab 2.1.0, unter 3) wird von Home Assistant
@@ -2082,6 +2109,11 @@ Regelung nicht.
 Nutzt ein Plugin eine eingestellte Phasenumschaltung nicht, setzt es beim Lesen `phase_problem` auf
 `'unsupported'` oder `'unconfirmed'`, sonst auf `None`. Das erzeugt nur den Hinweis; ob die Regelung
 umschalten darf, bestimmt weiterhin `features.phase_switching`.
+
+Optional sind `prepare(self, state)` (die Regelung hält ein angestecktes Fahrzeug an; das Plugin darf
+den Ladevorgang schon öffnen, aber keinen Strom freigeben) und `stops_by_itself(self)` (die Wallbox ist
+nicht erreichbar und beendet das Laden ohne neue Befehle selbst; das Entladen der Integration wartet
+dann nicht auf die Stoppbestätigung).
 
 Optional ist auch `stop_holds(self)` ohne Geräteabfrage: Kann die Ladefreigabe im Messwert „aus“
 sein, ohne dass der eigene Stopp im Gerät gesetzt ist, liefert es dann `False`, und die Regelung

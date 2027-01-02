@@ -457,7 +457,11 @@ class EnergyCoordinator(DataUpdateCoordinator):
         if self.accounting.refresh_task and not self.accounting.refresh_task.done():
             self.accounting.refresh_task.cancel()
         async with self.work_lock:
-            await self.hass.async_add_executor_job(partial(self.app.set_armed, False, persist=False))
+            self.app.unloading = True
+            try:
+                await self.hass.async_add_executor_job(partial(self.app.set_armed, False, persist=False))
+            finally:
+                self.app.unloading = False
             # Listeners owned by plugins close only after the confirmed device release.
             close = getattr(self.app, 'close_resources', None)
             if close is not None:
