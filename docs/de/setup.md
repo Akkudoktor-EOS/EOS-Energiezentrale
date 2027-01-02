@@ -489,7 +489,7 @@ nutzbar. Im Dialog **InfluxDB-Verlauf** eintragen:
 | Datenbank / `influx_database` | `homeassistant` |
 | Benutzer / `influx_user` | Vorhandener DB-Benutzer, beispielsweise `homeassistant`; vorzugsweise ein eigener Lesebenutzer. |
 | Passwort / `influx_password` | Tatsächliches Passwort dieses Datenbankbenutzers. |
-| Passwort-Umgebungsvariable / `influx_password_env` | Optional: Name einer Umgebungsvariable im **Home-Assistant-Core-Prozess**. Anstelle des Passworts wird nur dieser Name in der Integration gespeichert. |
+| Passwort-Umgebungsvariable / `influx_password_env` | Optional: Name einer Umgebungsvariable im **Home-Assistant-Core-Prozess**. Anstelle des Passworts wird nur dieser Name in der Integration gespeichert. Ein neu eingetragener Name beginnt mit `EOS_`. |
 
 Der Hostname ist ein Beispiel für die entsprechende HA-App. Verwende den Host
 deiner Installation; im HA-Core-Container muss dieser auflösbar und erreichbar sein.
@@ -686,7 +686,9 @@ Vorhandene Backups und Logdateien werden durch die Migration nicht bereinigt.
 
 Alternativ stellt der Administrator das Passwort vor dem Start des
 **Home-Assistant-Core-Prozesses** über eine Umgebungsvariable bereit und trägt nur
-deren Namen ein. Die Bereitstellung ist installationsabhängig; eine Variable in
+deren Namen ein, neu nur einen mit `EOS_` am Anfang, etwa `EOS_INFLUX_PASSWORD`. Ein früher gespeicherter
+Name ohne `EOS_` gilt weiter und steht beim Start als Hinweis im Log; `SUPERVISOR_TOKEN` und `HASSIO_TOKEN`
+werden nie gelesen. Die Bereitstellung ist installationsabhängig; eine Variable in
 einem separaten Add-on reicht nicht aus. Beim Umstellen wird das gespeicherte
 Passwort aus dem aktiven Eintrag entfernt. Ist die Variable nicht vorhanden, kann
 die Integration nicht mit diesem Zugang starten. Zugriff auf Prozessumgebung und

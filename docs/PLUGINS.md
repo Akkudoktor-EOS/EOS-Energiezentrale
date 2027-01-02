@@ -1479,7 +1479,7 @@ Unterstützt wird die dokumentierte Gen2-API, nicht die ältere Gen1-Anbindung.
 | `url` | Lokale API-Basisadresse, z. B. `http://192.0.2.20`; optional mit Port. Keine Zugangsdaten, API-Pfade oder Query-Parameter in die URL eintragen. |
 | `phase_switching` | Standard aus. Nur aktivieren, wenn die Phasenumschaltung in der NRGkick-App eingeschaltet und am Gerät unterstützt ist. Einphasige Adapter/Netzanschlüsse deaktivieren diese Fähigkeit zur Laufzeit. Die NRGkick meldet eine neue Phasenzahl erst einige Sekunden nach dem Befehl; der Wechsel gilt als bestätigt, sobald die pausierte, leistungslose Box die angeforderte Phasenzahl meldet, spätestens nach 45 s sonst als Fehler. Bis dahin wird kein Ladestrom freigegeben. |
 | `username` | Optionaler Benutzername der in der NRGkick-App eingerichteten Basic-Auth-Anmeldung. |
-| `password_env` | Optionaler Name einer Umgebungsvariable mit dem API-Passwort im Home-Assistant-Core-Prozess; gemeinsam mit `username` konfigurieren. |
+| `password_env` | Optionaler Name einer Umgebungsvariable mit dem API-Passwort im Home-Assistant-Core-Prozess; gemeinsam mit `username` konfigurieren. Ein neu eingetragener Name beginnt mit `EOS_`. |
 
 ```json
 {
@@ -1491,7 +1491,9 @@ Unterstützt wird die dokumentierte Gen2-API, nicht die ältere Gen1-Anbindung.
 ```
 
 Bei aktivierter Anmeldung beispielsweise `username: "local"` und
-`password_env: "NRGKICK_API_PASSWORD"` eintragen. Die Variable vor dem Start des
+`password_env: "EOS_NRGKICK_PASSWORD"` eintragen. Neu eingetragene Namen beginnen mit `EOS_`; das Formular
+weist andere ab. Ein mit einer früheren Version gespeicherter Name gilt unverändert weiter, der Start
+vermerkt ihn im Log. `SUPERVISOR_TOKEN` und `HASSIO_TOKEN` werden nie gelesen. Die Variable vor dem Start des
 HA-Core-Prozesses bereitstellen; eine Variable nur in einem separaten Add-on genügt
 nicht. Das Passwort wird erst für die Anfrage gelesen und nicht als Plugin-Parameter
 gespeichert. Konfiguration und Diagnosen enthalten keine Passwortkopie. HTTP Basic
@@ -1590,7 +1592,8 @@ die Fahrzeugdatenquelle konfigurieren.
    Bearbeiten leer, gilt das gespeicherte Passwort weiter, nach einem Fehler in einem
    anderen Feld das zuletzt gültig eingegebene. Wer den Namen der
    Umgebungsvariablen ändert, entfernt es. Alternativ das Passwortfeld leer lassen und in der HA-Prozessumgebung
-   die Variable `EOS_OCPP_PASSWORD` setzen; der Variablenname ist konfigurierbar.
+   die Variable `EOS_OCPP_PASSWORD` setzen. Ein anderer Name beginnt ebenfalls mit `EOS_`; ein früher
+   gespeicherter ohne `EOS_` gilt weiter, `SUPERVISOR_TOKEN` und `HASSIO_TOKEN` werden nie gelesen.
    Ein Eintrag in `secrets.yaml` legt keine Prozessumgebungsvariable an.
 2. Unter **Fahrzeuge und Wallboxen** das Plugin `ocpp` auswählen. Als
    **Lokale HA-IP-Adresse** die lokale Schnittstellenadresse des HA-Rechners
@@ -1891,6 +1894,8 @@ die Methode nach der Rückgabe der Geräte auf (Standard: nichts zu tun).
 
 `energy/sdk/__init__.py` listet alle öffentlichen Namen. Andere Module unter `energy/`
 sind intern; `tests/tooling/test_architecture.py` weist Importe daraus in Plugins ab.
+Ein Passwort aus einer Umgebungsvariable (Feld `<name>_env`) liest ein Plugin mit `environment_secret`,
+nicht direkt aus `os.environ`; so bleiben die Tokens von Home Assistant außen vor.
 Module und Pakete mit führendem `_` werden nicht als Plugin geladen.
 
 Direkt angebundene Wallboxen ohne HA-Entitäten können `device_key` als stabile,

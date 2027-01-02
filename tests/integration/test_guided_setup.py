@@ -2231,6 +2231,23 @@ class ClearedOptions(HomeAssistantCase):
         self.assertNotIn('weather_entity', schema_for('house_sensors', values)(
             {key: values[key] for key in ('grid_power_sign', 'heat_load_scale', 'backup_active_state', 'backup_inactive_state')}))
 
+    async def test_a_newly_named_history_password_variable_starts_with_eos(self):
+        from custom_components.eos_energiezentrale.config_flow import OptionsFlow
+        site = {'influx_url': 'http://influx:8086', 'influx_database': 'homeassistant', 'influx_user': 'reader'}
+        for stored, typed, accepted in (
+                ('', 'EOS_INFLUX', True), ('', 'INFLUX', False), ('', 'SUPERVISOR_TOKEN', False),
+                ('INFLUX', 'INFLUX', True), ('INFLUX', 'OTHER', False), ('HASSIO_TOKEN', 'HASSIO_TOKEN', False),
+                ('HASSIO_TOKEN', '', True)):
+            with self.subTest(stored=stored, typed=typed):
+                self.hass.config_entries.async_update_entry(self.entry, options={
+                    **self.entry.options, 'influx_password': '', 'influx_password_env': stored})
+                flow = OptionsFlow()
+                flow.hass, flow.handler = self.hass, self.entry.entry_id
+                flow.context = {'entry_id': self.entry.entry_id, 'language': 'de'}
+                result = await flow.async_step_history({**site, 'influx_password_env': typed})
+                self.assertEqual((result['type'], result.get('errors')), ('create_entry', None) if accepted
+                                 else ('form', {'influx_password_env': 'env_name_eos'}))
+
     async def test_a_password_typed_before_another_field_is_corrected_is_saved(self):
         """The form never shows the password again: the page is sent without it once the address is right."""
         from custom_components.eos_energiezentrale.config_flow import OptionsFlow

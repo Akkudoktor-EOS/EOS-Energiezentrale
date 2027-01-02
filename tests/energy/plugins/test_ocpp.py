@@ -492,6 +492,28 @@ def test_occupied_port_and_unreadable_tls_files_are_reported_without_secrets(cap
     assert PASSWORD not in caplog.text and 'missing-test-key' not in caplog.text
 
 
+@pytest.mark.parametrize('name', ['SUPERVISOR_TOKEN', 'HASSIO_TOKEN'])
+def test_a_token_of_home_assistant_never_opens_the_listener(name):
+    with patch.dict('os.environ', {name: PASSWORD}):
+        box = WALLBOX_DRIVERS['ocpp'](None, {'port': unused_port(), 'password_env': name})
+        try:
+            with pytest.raises(OCPPError, match='password is unavailable'):
+                read(box)
+            assert box.server.thread is None
+        finally:
+            box.close()
+
+
+def test_a_variable_named_by_an_older_version_still_opens_the_listener():
+    with patch.dict('os.environ', {'OCPP_SECRET': PASSWORD}):
+        box = WALLBOX_DRIVERS['ocpp'](None, {'port': unused_port(), 'password_env': 'OCPP_SECRET'})
+        try:
+            assert read(box).status == 'unavailable'
+            assert box.server.thread is not None
+        finally:
+            box.close()
+
+
 def test_a_listener_that_could_not_start_opens_once_the_port_is_free(monkeypatch):
     with socket.socket() as occupied:
         occupied.bind(('127.0.0.1',0));occupied.listen()

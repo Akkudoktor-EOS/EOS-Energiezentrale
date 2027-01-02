@@ -17,8 +17,8 @@ from .coordinator import EnergyCoordinator
 from .energy.control.fleet import create_controller
 from .energy.sdk.issues import failure_details
 from .panel.frontend import async_register_frontend, async_remove_panel
-from .flow.validation import validate_options
-from .flow.config_logging import configuration_failure, configuration_success
+from .flow.validation import environment_name_notices, validate_options
+from .flow.config_logging import configuration_failure, configuration_log, configuration_success
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -53,8 +53,11 @@ async def async_setup_entry(hass, entry):
     adapter = HomeAssistantAdapter(hass)
     directory = Path(hass.config.path(".storage", DOMAIN, entry.entry_id))
 
+    notices = []
+
     def create():
         validate_options(options)
+        notices.extend(environment_name_notices(options))
         directory.mkdir(parents=True, exist_ok=True)
         return create_controller(adapter, options, directory)
 
@@ -67,6 +70,8 @@ async def async_setup_entry(hass, entry):
         configuration_failure(hass, 'entry_setup', error)
         raise ConfigEntryNotReady("Cannot initialize energy controller") from error
     configuration_success(hass, 'entry_setup')
+    # Variable names of older versions keep working; the log asks to rename them.
+    configuration_log(hass).update('environment_names', notices)
     coordinator = EnergyCoordinator(hass, entry, app)
     # The update listener reloads only when these change, not for a renamed subentry or an appliance.
     coordinator.entry_options = entry_options(entry)

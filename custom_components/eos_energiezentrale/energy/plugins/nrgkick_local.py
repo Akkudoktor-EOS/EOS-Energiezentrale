@@ -7,8 +7,6 @@ from http.client import HTTPException
 from datetime import datetime, timezone
 from math import floor
 import json
-import os
-import re
 from time import monotonic
 from urllib.error import URLError
 from urllib.parse import parse_qsl, urlencode, urlsplit
@@ -16,7 +14,7 @@ from urllib.request import Request, ProxyHandler, build_opener
 
 from ..sdk import (
     HardwareAPIError, NoRedirect, PluginField, PluginInfo, RequestDeadline, WallboxDriver,
-    WallboxFeatures, WallboxReading, base_url, bounded, report_write,
+    WallboxFeatures, WallboxReading, base_url, bounded, environment_name, environment_secret, report_write,
 )
 
 
@@ -52,7 +50,7 @@ class NRGkickLocal(WallboxDriver):
         self.username, self.password_env = values["username"] or "", values["password_env"] or ""
         if (bool(self.username) != bool(self.password_env) or ":" in self.username
                 or any(ord(c) < 32 for c in self.username)
-                or self.password_env and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", self.password_env)):
+                or self.password_env and not environment_name(self.password_env)):
             raise ValueError("Configure both NRGkick username and password environment variable")
         parsed = urlsplit(self.url)
         if parsed.port == 0:
@@ -68,7 +66,7 @@ class NRGkickLocal(WallboxDriver):
     def _request(self, path):
         headers = {"Accept": "application/json", "Cache-Control": "no-cache"}
         if self.password_env:
-            secret = os.environ.get(self.password_env)
+            secret = environment_secret(self.password_env)
             if not secret:
                 raise NRGkickAPIError("NRGkick API credential is unavailable",reason='credential_unavailable',fields=('password_env',))
             token = base64.b64encode(f"{self.username}:{secret}".encode()).decode("ascii")

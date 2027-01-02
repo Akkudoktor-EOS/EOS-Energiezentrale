@@ -2858,7 +2858,7 @@
           "nominal_voltage": "Spannung je Phase, meist 230 V.",
           "simulate_unplugging": "Hilft Autos, die nach einer Pause nicht weiterladen.",
           "username": "Nur, wenn die Wallbox eine Anmeldung verlangt.",
-          "password_env": "Name einer Umgebungsvariablen von Home Assistant, die das Passwort enthält.",
+          "password_env": "Name einer Umgebungsvariablen von Home Assistant, die das Passwort enthält. Ein neuer Name beginnt mit EOS_.",
           "bind_address": "IP-Adresse, unter der die Wallbox Home Assistant erreicht.",
           "port": "Ein eigener Port je Wallbox, z. B. 9000.",
           "charge_point_id": "Wie in der Wallbox eingetragen; auch der Benutzername der Anmeldung.",
@@ -2917,7 +2917,7 @@
               "max_current": "Was die Wallbox je Phase höchstens liefern darf.",
               "nominal_voltage": "Spannung je Phase, meist 230 V.",
               "password": "Mindestens 16 Zeichen. Leer lassen, um das gespeicherte oder zuletzt gültig eingegebene Passwort zu behalten; für eine Umgebungsvariable stattdessen deren Namen ändern.",
-              "password_env": "Name einer Umgebungsvariablen von Home Assistant, die das Passwort enthält.",
+              "password_env": "Name einer Umgebungsvariablen von Home Assistant, die das Passwort enthält. Ein neuer Name beginnt mit EOS_.",
               "phase_feedback": "Meldet, mit wie vielen Phasen gerade geladen wird. Nötig bei Phasen-Helfern.",
               "phase_switching": "An, wenn die Wallbox zwischen einer und drei Phasen umschalten kann.",
               "phases": "Mit wie vielen Phasen geladen wird, oder der Regler aus Home Assistant, der sie einstellt. Leer ohne Phasenumschaltung: dreiphasig.",
@@ -3214,7 +3214,9 @@
       "phases_or_no_switching": "Ohne Phasen-Entität bitte „Phasenumschaltung nutzen“ ausschalten. Die Wallbox lädt dann dreiphasig, bei einem einphasigen Fahrzeug einphasig.",
       "limit_unit_missing": "Diese Entität hat keine Einheit W oder kW. In Home Assistant bei der Entität oder dem Helfer die Einheit (unit_of_measurement) eintragen.",
       "limit_range_unsuitable": "Diese Entität passt nicht als Grenze: Der kleinste Wert darf höchstens 100 W sein, der größte muss darüber liegen.",
-      "mode_needed": "Ohne diesen Eintrag kann EOS den Speicher nicht steuern. Kennt dein Speicher dafür nur eine Auswahl, bei „Normal“ und „EOS gibt Grenzen vor“ dieselbe wählen. Soll EOS nicht steuern, bei der Steuerung „Nur anzeigen“ wählen."
+      "mode_needed": "Ohne diesen Eintrag kann EOS den Speicher nicht steuern. Kennt dein Speicher dafür nur eine Auswahl, bei „Normal“ und „EOS gibt Grenzen vor“ dieselbe wählen. Soll EOS nicht steuern, bei der Steuerung „Nur anzeigen“ wählen.",
+      "env_name_eos": "Diesen Variablennamen nimmt die Energiezentrale nicht an. Ein neuer Name beginnt mit EOS_ (nur Buchstaben, Ziffern und _).",
+      "env_name_eos_advanced": "Unter „Erweitert“: Diesen Namen einer Umgebungsvariablen nimmt die Energiezentrale nicht an. Ein neuer Name beginnt mit EOS_ (nur Buchstaben, Ziffern und _)."
     },
     "abort": {
       "already_configured": "Bereits eingerichtet",
@@ -3310,6 +3312,9 @@
           "influx_user": "InfluxDB-Lesebenutzer",
           "influx_password": "InfluxDB-Passwort",
           "influx_password_env": "Umgebungsvariable für InfluxDB-Passwort (optional)"
+        },
+        "data_description": {
+          "influx_password_env": "Name einer Umgebungsvariablen von Home Assistant, die das Passwort enthält. Ein neuer Name beginnt mit EOS_."
         }
       },
       "language_timeout": {
@@ -3666,7 +3671,8 @@
       "fee_needed": "Bitte den Aufschlag eintragen. Er steht im Vertrag oder Preisblatt deines Anbieters.",
       "feedin_price_needed": "Bitte die Vergütung je kWh eintragen, z. B. 8,03. Bekommst du nichts, wähle „Keine Vergütung“.",
       "pick_choice": "Bitte einen Eintrag aus der Liste wählen.",
-      "st_needed": "Bitte den Normaltarif (ST) eintragen. Er steht im Preisblatt deines Netzbetreibers."
+      "st_needed": "Bitte den Normaltarif (ST) eintragen. Er steht im Preisblatt deines Netzbetreibers.",
+      "env_name_eos": "Diesen Variablennamen nimmt die Energiezentrale nicht an. Ein neuer Name beginnt mit EOS_ (nur Buchstaben, Ziffern und _)."
     },
     "abort": {
       "not_loaded": "Die Integration läuft gerade nicht.",
@@ -7411,7 +7417,7 @@
             "nominal_voltage": "Spannung je Phase, meist 230 V.",
             "simulate_unplugging": "Hilft Autos, die nach einer Pause nicht weiterladen.",
             "username": "Nur, wenn die Wallbox eine Anmeldung verlangt.",
-            "password_env": "Name einer Umgebungsvariablen von Home Assistant, die das Passwort enthält.",
+            "password_env": "Name einer Umgebungsvariablen von Home Assistant, die das Passwort enthält. Ein neuer Name beginnt mit EOS_.",
             "bind_address": "IP-Adresse, unter der die Wallbox Home Assistant erreicht.",
             "port": "Ein eigener Port je Wallbox, z. B. 9000.",
             "charge_point_id": "Wie in der Wallbox eingetragen; auch der Benutzername der Anmeldung.",
@@ -7470,7 +7476,7 @@
                 "max_current": "Was die Wallbox je Phase höchstens liefern darf.",
                 "nominal_voltage": "Spannung je Phase, meist 230 V.",
                 "password": "Mindestens 16 Zeichen. Leer lassen, um das gespeicherte oder zuletzt gültig eingegebene Passwort zu behalten; für eine Umgebungsvariable stattdessen deren Namen ändern.",
-                "password_env": "Name einer Umgebungsvariablen von Home Assistant, die das Passwort enthält.",
+                "password_env": "Name einer Umgebungsvariablen von Home Assistant, die das Passwort enthält. Ein neuer Name beginnt mit EOS_.",
                 "phase_feedback": "Meldet, mit wie vielen Phasen gerade geladen wird. Nötig bei Phasen-Helfern.",
                 "phase_switching": "An, wenn die Wallbox zwischen einer und drei Phasen umschalten kann.",
                 "phases": "Mit wie vielen Phasen geladen wird, oder der Regler aus Home Assistant, der sie einstellt. Leer ohne Phasenumschaltung: dreiphasig.",
@@ -7588,7 +7594,9 @@
         "device_unreachable": "Unter dieser Adresse antwortet das Gerät nicht. Stimmt die Adresse, und ist Modbus TCP am Gerät eingeschaltet? Ist es nur gerade aus, sende die Seite noch einmal ab.",
         "wallbox_shared": "Diese Wallbox ist schon bei „{other}“ eingetragen. Jede Wallbox gehört nur zu einem E-Auto. Ändere die Felder oder wähle unten, wie es weitergehen soll.",
         "wallbox_shared_advanced": "Ein Wert unter „Erweitert“ gehört schon zur Wallbox von „{other}“. Jede Wallbox gehört nur zu einem E-Auto. Ändere ihn dort oder wähle unten, wie es weitergehen soll.",
-        "phases_or_no_switching": "Ohne Phasen-Entität bitte „Phasenumschaltung nutzen“ ausschalten. Die Wallbox lädt dann dreiphasig, bei einem einphasigen Fahrzeug einphasig."
+        "phases_or_no_switching": "Ohne Phasen-Entität bitte „Phasenumschaltung nutzen“ ausschalten. Die Wallbox lädt dann dreiphasig, bei einem einphasigen Fahrzeug einphasig.",
+        "env_name_eos": "Diesen Variablennamen nimmt die Energiezentrale nicht an. Ein neuer Name beginnt mit EOS_ (nur Buchstaben, Ziffern und _).",
+        "env_name_eos_advanced": "Unter „Erweitert“: Diesen Namen einer Umgebungsvariablen nimmt die Energiezentrale nicht an. Ein neuer Name beginnt mit EOS_ (nur Buchstaben, Ziffern und _)."
       },
       "abort": {
         "invalid_plugin": "Dieses Plugin gibt es nicht.",

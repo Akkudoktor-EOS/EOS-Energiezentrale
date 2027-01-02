@@ -1413,7 +1413,7 @@ class VehicleFlow(DeviceFlow):
                                      self.data.get('wallbox_parameters'), self.typed_wallbox)
             # Checked before EOS is asked: a page that comes back because EOS did not answer shows its error too.
             try:
-                accepted = configured(factory, submitted)
+                accepted = configured(factory, submitted, self.data.get('wallbox_parameters') or {})
             except (ValueError, TypeError, KeyError) as error:
                 rejected = error
             self.typed_wallbox = typed_secrets(factory, submitted, self.typed_wallbox)

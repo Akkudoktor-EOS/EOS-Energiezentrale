@@ -2858,7 +2858,7 @@
           "nominal_voltage": "Voltage per phase, usually 230 V.",
           "simulate_unplugging": "Helps cars that do not resume charging after a pause.",
           "username": "Only if the wallbox asks for a login.",
-          "password_env": "Name of a Home Assistant environment variable that holds the password.",
+          "password_env": "Name of a Home Assistant environment variable that holds the password. A new name starts with EOS_.",
           "bind_address": "IP address at which the wallbox reaches Home Assistant.",
           "port": "One port per wallbox, e.g. 9000.",
           "charge_point_id": "As set in the wallbox; also the login user name.",
@@ -2917,7 +2917,7 @@
               "max_current": "The most the wallbox may supply per phase.",
               "nominal_voltage": "Voltage per phase, usually 230 V.",
               "password": "At least 16 characters. Leave it empty to keep the stored password or the last valid one you entered; to use an environment variable instead, enter another name for it.",
-              "password_env": "Name of a Home Assistant environment variable that holds the password.",
+              "password_env": "Name of a Home Assistant environment variable that holds the password. A new name starts with EOS_.",
               "phase_feedback": "Reports how many phases are in use. Needed with phase helpers.",
               "phase_switching": "On if the wallbox can switch between one and three phases.",
               "phases": "How many phases are used for charging, or the control from Home Assistant that sets them. Empty without phase switching: three phases.",
@@ -3214,7 +3214,9 @@
       "phases_or_no_switching": "Without a phase entity, please turn off \"Use phase switching\". The wallbox then charges on three phases, or on one for a single-phase vehicle.",
       "limit_unit_missing": "This entity has no unit W or kW. Enter the unit (unit_of_measurement) at the entity or helper in Home Assistant.",
       "limit_range_unsuitable": "This entity does not fit as a limit: its lowest value may be at most 100 W and its highest must be above that.",
-      "mode_needed": "EOS cannot control the storage without this entry. If your storage has only one option for it, pick the same one for \"Normal\" and \"EOS sets limits\". If EOS should not control it, choose \"Show only\" for the control."
+      "mode_needed": "EOS cannot control the storage without this entry. If your storage has only one option for it, pick the same one for \"Normal\" and \"EOS sets limits\". If EOS should not control it, choose \"Show only\" for the control.",
+      "env_name_eos": "This variable name is not accepted. A new name starts with EOS_ (letters, digits and _ only).",
+      "env_name_eos_advanced": "Under \"Advanced\": this environment variable name is not accepted. A new name starts with EOS_ (letters, digits and _ only)."
     },
     "abort": {
       "already_configured": "Already configured",
@@ -3310,6 +3312,9 @@
           "influx_user": "InfluxDB read-only user",
           "influx_password": "InfluxDB password",
           "influx_password_env": "InfluxDB password environment variable (optional)"
+        },
+        "data_description": {
+          "influx_password_env": "Name of a Home Assistant environment variable that holds the password. A new name starts with EOS_."
         }
       },
       "language_timeout": {
@@ -3666,7 +3671,8 @@
       "fee_needed": "Please enter the surcharge. It is in the contract or price sheet of your supplier.",
       "feedin_price_needed": "Please enter the payment per kWh, e.g. 8.03. If you get nothing, choose \"No payment\".",
       "pick_choice": "Please pick an entry from the list.",
-      "st_needed": "Please enter the standard tariff (ST). It is in the price sheet of your grid operator."
+      "st_needed": "Please enter the standard tariff (ST). It is in the price sheet of your grid operator.",
+      "env_name_eos": "This variable name is not accepted. A new name starts with EOS_ (letters, digits and _ only)."
     },
     "abort": {
       "not_loaded": "The integration is not running right now.",
@@ -7411,7 +7417,7 @@
             "nominal_voltage": "Voltage per phase, usually 230 V.",
             "simulate_unplugging": "Helps cars that do not resume charging after a pause.",
             "username": "Only if the wallbox asks for a login.",
-            "password_env": "Name of a Home Assistant environment variable that holds the password.",
+            "password_env": "Name of a Home Assistant environment variable that holds the password. A new name starts with EOS_.",
             "bind_address": "IP address at which the wallbox reaches Home Assistant.",
             "port": "One port per wallbox, e.g. 9000.",
             "charge_point_id": "As set in the wallbox; also the login user name.",
@@ -7470,7 +7476,7 @@
                 "max_current": "The most the wallbox may supply per phase.",
                 "nominal_voltage": "Voltage per phase, usually 230 V.",
                 "password": "At least 16 characters. Leave it empty to keep the stored password or the last valid one you entered; to use an environment variable instead, enter another name for it.",
-                "password_env": "Name of a Home Assistant environment variable that holds the password.",
+                "password_env": "Name of a Home Assistant environment variable that holds the password. A new name starts with EOS_.",
                 "phase_feedback": "Reports how many phases are in use. Needed with phase helpers.",
                 "phase_switching": "On if the wallbox can switch between one and three phases.",
                 "phases": "How many phases are used for charging, or the control from Home Assistant that sets them. Empty without phase switching: three phases.",
@@ -7588,7 +7594,9 @@
         "device_unreachable": "The device does not answer at this address. Is the address right, and is Modbus TCP switched on at the device? If it is just off right now, submit the page again.",
         "wallbox_shared": "This wallbox is already set up for “{other}”. A wallbox belongs to one electric car only. Change the fields or choose below how to continue.",
         "wallbox_shared_advanced": "A value under \"Advanced\" already belongs to the wallbox of “{other}”. A wallbox belongs to one electric car only. Change it there or choose below how to continue.",
-        "phases_or_no_switching": "Without a phase entity, please turn off \"Use phase switching\". The wallbox then charges on three phases, or on one for a single-phase vehicle."
+        "phases_or_no_switching": "Without a phase entity, please turn off \"Use phase switching\". The wallbox then charges on three phases, or on one for a single-phase vehicle.",
+        "env_name_eos": "This variable name is not accepted. A new name starts with EOS_ (letters, digits and _ only).",
+        "env_name_eos_advanced": "Under \"Advanced\": this environment variable name is not accepted. A new name starts with EOS_ (letters, digits and _ only)."
       },
       "abort": {
         "invalid_plugin": "This plugin does not exist.",

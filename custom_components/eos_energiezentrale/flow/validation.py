@@ -1,9 +1,9 @@
 """Commissioning validation shared by configuration flow and setup."""
 import json
-import re
 from zoneinfo import ZoneInfo
 
 from ..const import LANGUAGES
+from ..energy.sdk.environment import EnvironmentNameRefused, environment_name, may_save, name_problem
 from ..energy.sdk.states import ENTITY
 from ..energy.adapters.eos_api import EOS, EOS_TIMEOUT_S, eos_timeout
 from ..energy.adapters.influx import Influx
@@ -14,7 +14,8 @@ from ..energy.sdk.measurements import GRID_SIGN_OPTION, GRID_SIGNS, SENSOR_OPTIO
 from ..energy.control.resources import validate_resources
 
 
-def validate_options(options):
+def validate_options(options, stored=None):
+    """``stored``: the saved options, given by a form; a variable newly named there needs the prefix ``EOS_``."""
     from ..energy.sdk.power_supply import validate_supply_options
     validate_supply_options(options)
     name = options.get("vehicle_name", "E-Auto")
@@ -25,10 +26,12 @@ def validate_options(options):
     if not isinstance(weather, str) or (weather and (not ENTITY.fullmatch(weather) or not weather.startswith("weather."))):
         raise ValueError("Invalid weather entity")
     env_name = options.get("influx_password_env", "")
-    if not isinstance(env_name, str) or (env_name and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", env_name)):
-        raise ValueError("Invalid external secret name")
     if env_name and options.get("influx_password"):
         raise ValueError("Choose either a password or an external secret")
+    if stored is not None and not may_save(env_name, stored.get("influx_password_env", "")):
+        raise EnvironmentNameRefused("Environment variable name without the prefix EOS_", "influx_password_env")
+    if not isinstance(env_name, str) or (env_name and not environment_name(env_name)):
+        raise ValueError("Invalid external secret name")
     ZoneInfo(options["timezone"])
     EOS(options["eos_url"])
     eos_timeout(options.get("eos_timeout_s", EOS_TIMEOUT_S))
@@ -77,3 +80,20 @@ def validate_options(options):
     from ..energy.control.fleet import vehicle_options
     for _, values in vehicle_options(options):
         validate_options(values)
+
+
+def environment_name_notices(options):
+    """Stored variable names that older versions accepted, for the start: one notice each, without name or value."""
+    from ..energy.control.fleet import vehicle_options
+    rows = [('history', None, 'influx_password_env', options.get('influx_password_env', ''))]
+    for values in [row for _, row in vehicle_options(options)] or [options]:
+        factory = WALLBOX_DRIVERS.get(values.get('wallbox_type'))
+        if factory is None:
+            continue
+        parameters = json.loads(values.get('wallbox_parameters') or '{}')
+        rows.extend(('vehicle', factory.info.identifier, field.key, parameters.get(field.key, field.default))
+                    for field in factory.configuration if field.key.endswith('_env'))
+    codes = {'no_prefix': 'environment_name_without_prefix', 'forbidden': 'environment_name_not_read'}
+    return [{'id': f'{parameter}_{index}', 'code': codes[problem], 'scope': 'configuration/' + scope,
+             'plugin': plugin, 'details': {'parameter': parameter}}
+            for index, (scope, plugin, parameter, name) in enumerate(rows) if (problem := name_problem(name))]

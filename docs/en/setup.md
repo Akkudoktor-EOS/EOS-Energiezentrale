@@ -445,7 +445,7 @@ InfluxDB history dialog:
 | Database / `influx_database` | `homeassistant` |
 | User / `influx_user` | Existing database user, for example `homeassistant`; preferably a separate read-only user. |
 | Password / `influx_password` | Actual password of this database user. |
-| Password environment variable / `influx_password_env` | Optional: name of an environment variable in the **Home Assistant Core process**. Only this name is stored in the integration instead of the password. |
+| Password environment variable / `influx_password_env` | Optional: name of an environment variable in the **Home Assistant Core process**. Only this name is stored in the integration instead of the password. A newly entered name starts with `EOS_`. |
 
 The host name is an example for the corresponding HA app. Use the host of your installation; it must be
 resolvable and reachable in the HA Core container. An empty address disables InfluxDB access. Paths such as
@@ -614,7 +614,9 @@ It is not shown again when you open the form later; an empty field that is not s
 password, or the one entered last after an error in another field. The migration does not clean existing backups and log files.
 
 Alternatively, the administrator provides the password through an environment variable before the **Home
-Assistant Core process** starts and enters only its name. How to provide it depends on the installation; a
+Assistant Core process** starts and enters only its name, a new one starting with `EOS_`, for example
+`EOS_INFLUX_PASSWORD`. A name without `EOS_` stored earlier keeps working and is noted in the log at the
+start; `SUPERVISOR_TOKEN` and `HASSIO_TOKEN` are never read. How to provide it depends on the installation; a
 variable in a separate add-on is not enough. When you switch over, the stored password is removed from the
 active entry. If the variable does not exist, the integration cannot start with this access. Access to the
 process environment and to backups must still be protected. An external secret manager or TPM-backed

@@ -373,6 +373,13 @@ Anzahl und Ausnahme-Code übernommen, soweit vorhanden. Wiederholungen werden pr
 Plugin-Instanz dedupliziert; ein wieder erfolgreicher Abruf erzeugt einen INFO-Eintrag.
 Dies gilt auch für die bisherige Fronius-Speichergruppe.
 
+Nennt eine gespeicherte Einstellung eine Umgebungsvariable ohne `EOS_` am Anfang (aus einer früheren
+Version), vermerkt der Start `environment_name_without_prefix` mit dem Parameter (`influx_password_env` bzw.
+`password_env`), beim Wallbox-Plugin auch mit dessen Kennung; der Zugang funktioniert weiter.
+`environment_name_not_read` steht für `SUPERVISOR_TOKEN` oder `HASSIO_TOKEN`: Diese Tokens von Home Assistant
+werden nie gelesen. Namen und Werte stehen nicht im Log. Beheben: die Variable unter einem Namen mit `EOS_`
+bereitstellen und diesen in der Einstellung eintragen.
+
 Alle drei Victron-Plugins (`victron_modbus`, `victron_ha`, `victron_gx`) erfassen
 zusätzlich Fehler beim Ermitteln der Leistungsgrenzen, bei ESS-Steuerbefehlen und
 bei der Gerätefreigabe als `plugin_operation_failed` mit eigenem Vorgang im Ort
@@ -803,6 +810,13 @@ charger controls are logged per instance, with plugin ID, ordinal scope and safe
 protocol context. Valid zero readings and disabled optional sources remain valid.
 Native configuration forms, plugin registration and integration setup log rejected
 configurations with parameter names, never parameter values.
+
+A stored setting that names an environment variable without the prefix `EOS_` (from an older version) is
+noted at the start as `environment_name_without_prefix` with the parameter (`influx_password_env` or
+`password_env`) and, for a wallbox, its plugin ID; the access keeps working. `environment_name_not_read`
+means `SUPERVISOR_TOKEN` or `HASSIO_TOKEN`: these tokens of Home Assistant are never read. Neither names nor
+values are logged. To resolve it, provide the variable under a name starting with `EOS_` and enter that name
+in the setting.
 
 The go-e plugin (`goe_http_v2`) also reads the charger's own decision on every
 poll: vehicle state (`car`), force state (`frc`), permission (`alw`), reason

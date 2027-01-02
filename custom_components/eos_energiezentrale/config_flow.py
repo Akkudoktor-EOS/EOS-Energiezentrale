@@ -19,6 +19,7 @@ from .bridge.measurement_check import Sensors, options_frame
 from .bridge.discovery import PROBE_TIMEOUT_S, discovered_url, eos_health, eos_probe, instance_id, same_url
 from .const import DEFAULTS, DOMAIN, GROUPS, LANGUAGES
 from .energy.adapters.eos_api import EOS_TIMEOUT_S, eos_timeout
+from .energy.sdk.environment import EnvironmentNameRefused
 from .energy.sdk.http import request
 from .flow.validation import validate_options
 from .flow.config_logging import configuration_failure, configuration_success
@@ -126,12 +127,15 @@ def without_devices(values):
     return {key: value for key, value in values.items() if key not in DEVICE_OPTIONS}
 
 
-async def check(hass, values, connection=False, stage='validation'):
+async def check(hass, values, connection=False, stage='validation', stored=None):
     try:
-        validate_options(values)
+        validate_options(values, stored)
         if connection:
             await hass.async_add_executor_job(partial(request, values["eos_url"].rstrip("/") + "/v1/config",
                                                        timeout=eos_timeout(values.get("eos_timeout_s", EOS_TIMEOUT_S))))
+    except EnvironmentNameRefused as error:
+        configuration_failure(hass, stage, error)
+        return {error.parameter: 'env_name_eos'}
     except (ValueError, TypeError, KeyError) as error:
         configuration_failure(hass, stage, error)
         return plugin_configuration_error(getattr(error,'plugin_identifier',None),error)
@@ -608,7 +612,8 @@ class OptionsFlow(HouseCheckMixin, GuidedSetupMixin, config_entries.OptionsFlow)
         values = {**base, **(user_input or {})}
         errors = {}
         if user_input is not None:
-            errors = await check(self.hass, values, group == "connection", stage=group)
+            errors = await check(self.hass, values, group == "connection", stage=group,
+                                 stored=base if group == "history" else None)
             if group == "history" and values["influx_password"] and values["influx_password_env"]:
                 errors = {"influx_password_env": "influx_password_choice"}
             if not errors and group == 'house_sensors' and any(
