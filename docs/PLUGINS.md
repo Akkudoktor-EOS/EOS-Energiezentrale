@@ -1697,7 +1697,14 @@ bis zum Abstecken nicht mehr. Für ein einphasiges Fahrzeug die Ladephasen des F
 
 Läuft beim Start der Energiezentrale schon ein Ladevorgang, oder war die Wallbox während des
 einphasigen Ladens neu gestartet oder getrennt, pausiert das Plugin das Laden kurz, bevor es
-wieder Strom freigibt: Die Stellung der Umschaltung ist dann unbekannt.
+wieder Strom freigibt: Die Stellung der Umschaltung ist dann unbekannt. Diese eine Pause sendet
+die gemessene oder zuletzt verlangte Phasenzahl, ohne beides drei Phasen. Lädt ein einphasiges
+Fahrzeug an drei Phasen oder fehlen die Messwerte je Phase, kann die Wallbox dabei ausnahmsweise
+unter Last umschalten. Nimmt sie eine Pause mit einer Phase nicht an, sendet das Plugin sie mit drei.
+
+Die Wallbox muss die Gesamtleistung oder stets alle drei Phasen melden. Lässt sie abgeschaltete
+Phasen weg und sendet keine Gesamtleistung, ist die Leistung nach einem Neustart während des
+einphasigen Ladens unbekannt, und das Laden bleibt pausiert.
 
 Ist **Messwerte in der Wallbox automatisch einrichten** an, ergänzt das Plugin bei
 eingeschalteter Umschaltung `Current.Import` in `MeterValuesSampledData`. Der Phasenwechsel

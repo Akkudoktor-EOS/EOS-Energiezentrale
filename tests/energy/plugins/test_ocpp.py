@@ -1007,6 +1007,122 @@ def test_power_and_currents_in_separate_messages_confirm_the_switch(monkeypatch)
     asyncio.run(scenario())
 
 
+async def on_one_phase(box, cp, state):
+    await asyncio.to_thread(box.charge,10,await switch(box,cp,1,state))
+    for _ in range(2):
+        state = await sampled(box,cp,1380,0,0)
+    return state
+
+
+def test_a_pause_after_a_reconnect_keeps_the_requested_phases(monkeypatch):
+    async def scenario():
+        async with switching_station(monkeypatch) as (box,cp,state):
+            state = await on_one_phase(box,cp,state)
+            with box.server.changed:
+                box.server.limit = None
+                box.server.doubt_phases()  # As the listener does for a new connection.
+            await asyncio.to_thread(box.pause,state)
+            assert cp.limits()[-1] == [{'start_period':0,'limit':0.,'number_phases':1}]
+    asyncio.run(scenario())
+
+
+def test_a_charger_that_refuses_one_phase_can_still_be_stopped():
+    async def scenario():
+        async with station(configuration=SWITCHING, phase_switching=True) as (box,cp,_,_):
+            await cp.status('Charging')
+            state = await sampled(box,cp,3680,0,0)
+            accept = box.server.request
+            def request(message):
+                if message.cs_charging_profiles['chargingSchedule']['chargingSchedulePeriod'][0]['numberPhases'] == 1:
+                    raise OCPPError('rejected', reason='ocpp_command_rejected')
+                return accept(message)
+            box.server.request = request
+            await asyncio.to_thread(box.pause,state)
+            assert cp.limits() == [[{'start_period':0,'limit':0.,'number_phases':3}]]
+            assert (await asyncio.to_thread(read,box)).phases == 3 and box.phase_problem == 'unconfirmed'
+    asyncio.run(scenario())
+
+
+def test_a_single_phase_vehicle_gets_enough_watts_on_three_phases(monkeypatch):
+    async def scenario():
+        async with switching_station(monkeypatch,
+                configuration={**SWITCHING,'ChargingScheduleAllowedChargingRateUnit':'Power'}) as (box,cp,state):
+            state = await on_one_phase(box,cp,state)
+            await asyncio.to_thread(box.charge,10,await switch(box,cp,3,state))
+            await sampled(box,cp,2300,0,0)
+            monkeypatch.setattr(_ocpp_server,'PHASE_CONFIRM_S',0)
+            state = await sampled(box,cp,2300,0,0)
+            assert state.phases == 1
+            # 3680 W on three phases are less than 6 A each: the vehicle stops.
+            await asyncio.to_thread(box.charge,16,state)
+            await sampled(box,cp,0,0,0)
+            monkeypatch.setattr(_ocpp_server,'PHASE_NO_POWER_S',0)
+            state = await sampled(box,cp,0,0,0)
+            assert state.phases == 3
+            await asyncio.to_thread(box.charge,6,state)
+            assert cp.limits()[-1][0] == {'start_period':0,'limit':4140.,'number_phases':3}
+    asyncio.run(scenario())
+
+
+def test_three_phases_seen_during_a_pause_make_later_single_readings_usable(monkeypatch):
+    from custom_components.eos_energiezentrale.energy.plugins import ocpp as plugin
+    monkeypatch.setattr(plugin,'PHASE_SETTLE_S',0)
+    async def scenario():
+        async with station(configuration=SWITCHING, phase_switching=True) as (box,cp,_,_):
+            await asyncio.to_thread(box.pause,await asyncio.to_thread(read,box))
+            state = await sampled(box,cp,0,0,0)
+            assert await asyncio.to_thread(box.phase,1,state) is False
+            await asyncio.to_thread(box.charge,6,await asyncio.to_thread(read,box))
+            await asyncio.gather(*cp.tasks)
+            assert (await sampled(box,cp,1380,names=('L1',))).watts == 1380
+    asyncio.run(scenario())
+
+
+def test_a_vehicle_that_ignores_the_pause_keeps_its_measured_phase(monkeypatch):
+    from custom_components.eos_energiezentrale.energy.plugins import ocpp as plugin
+    async def scenario():
+        async with station(configuration=SWITCHING, phase_switching=True) as (box,cp,_,_):
+            await cp.status('Charging')
+            await asyncio.to_thread(box.charge,10,await sampled(box,cp,1380,0,0))
+            monkeypatch.setattr(plugin,'PHASE_IDLE_WAIT_S',0)
+            await asyncio.to_thread(box.charge,10,await sampled(box,cp,1380,0,0))
+            assert all(period['number_phases'] == 1 for profile in cp.limits() for period in profile)
+            assert cp.limits()[-1][0]['limit'] > 0
+    asyncio.run(scenario())
+
+
+def test_an_unproven_switch_does_not_repeat_the_profile_of_a_finished_vehicle(monkeypatch):
+    async def scenario():
+        async with switching_station(monkeypatch) as (box,cp,state):
+            await asyncio.to_thread(box.charge,10,await switch(box,cp,1,state))
+            await cp.call(call.StopTransaction(transaction_id=cp.transaction, meter_stop=1,
+                timestamp=datetime.now(timezone.utc).isoformat()))
+            await cp.status('Finishing')
+            count = len(cp.limits())
+            await asyncio.to_thread(box.charge,10,await asyncio.to_thread(read,box))
+            assert len(cp.limits()) == count
+    asyncio.run(scenario())
+
+
+def test_a_reboot_during_the_switch_leaves_the_relay_unknown(monkeypatch):
+    async def scenario():
+        async with switching_station(monkeypatch) as (box,cp,state):
+            assert await asyncio.to_thread(box.phase,1,state) is False
+            state = await sampled(box,cp,0,0,0)
+            send = box.server.request
+            def request(message):
+                result = send(message)
+                with box.server.changed:
+                    box.server.doubt_phases(rebooted=True)
+                return result
+            box.server.request = request
+            assert await asyncio.to_thread(box.phase,1,state) is False
+            box.server.request = send
+            await asyncio.to_thread(box.charge,10,await sampled(box,cp,1380,1380,1380))
+            assert cp.limits()[-1][0]['limit'] == 0
+    asyncio.run(scenario())
+
+
 def test_a_single_phase_vehicle_does_not_confirm_the_switch_for_the_next_one(monkeypatch):
     async def scenario():
         async with switching_station(monkeypatch) as (box,cp,state):

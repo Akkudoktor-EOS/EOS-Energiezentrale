@@ -12,7 +12,7 @@ from datetime import timedelta
 from time import monotonic
 
 from ..sdk import (
-    PluginField, PluginInfo, PluginParameterError, WallboxDriver, WallboxFeatures, WallboxReading,
+    HardwareAPIError, PluginField, PluginInfo, PluginParameterError, WallboxDriver, WallboxFeatures, WallboxReading,
     parameters, plugin_operation, report_plugin_read,
 )
 
@@ -137,7 +137,17 @@ class OCPPWallbox(WallboxDriver):
         server = self.server
         with server.changed:
             requested = phases or server.kept_phases()
-        server.request(server.profile(amps, requested))
+        try:
+            server.request(server.profile(amps, requested))
+        except HardwareAPIError as error:
+            if (amps != 0 or phases is not None or requested == server.phases
+                    or error.reason != 'ocpp_command_rejected'):
+                raise
+            # A charger that refuses one phase must still stop.
+            requested = server.phases
+            server.request(server.profile(amps, requested))
+            with server.changed:
+                server.reject_phases(requested, requested)
         with server.changed:
             server.limit = float(amps)
             if server.can_switch():
@@ -181,10 +191,14 @@ class OCPPWallbox(WallboxDriver):
         with server.changed:
             if not server.can_switch() or server.settled and server.sent == server.target:
                 return True
-        # A vehicle that ignores the pause is regulated all the same after the wait.
-        if not self._idle(state) and not self._idle_expired():
+        idle = self._idle(state)
+        if not idle and not self._idle_expired():
             return False
         with server.changed:
+            if not idle:
+                # A vehicle that ignores the pause is regulated all the same, on the phases it uses.
+                kept = server.kept_phases()
+                server.reject_phases(kept, kept)
             server.settled, server.sent = True, server.target
         return True
 
@@ -199,8 +213,8 @@ class OCPPWallbox(WallboxDriver):
         limited = self._cautious(amps, state)
         repeated, amps = limited < amps, limited
         with server.changed:
-            idle = ((server.transaction is not None if repeated else
-                     server.transaction is None and server.status != 'Preparing') and server.limit == amps
+            idle = ((repeated if server.transaction is not None else server.status != 'Preparing')
+                    and server.limit == amps
                     and monotonic() - self.profile_at < PROFILE_RENEW_S)
         if idle:
             return  # Without a vehicle session, or held at the least current, the profile is already in place.
@@ -259,10 +273,11 @@ class OCPPWallbox(WallboxDriver):
                 with server.changed:
                     server.reject_phases()
             return False
-        from ._transport.ocpp_server import OCPPError
+        with server.changed:
+            doubts = server.doubts
         try:
             self._limit(0, phases)
-        except OCPPError as error:
+        except HardwareAPIError as error:
             if error.reason != 'ocpp_command_rejected':
                 raise
             # The charger refuses these phases: continue with the ones it accepted.
@@ -270,7 +285,8 @@ class OCPPWallbox(WallboxDriver):
                 server.reject_phases()
             return False
         with server.changed:
-            server.settled, server.target, server.used = True, phases, phases
+            # A reboot or reconnect during the command leaves the relay unknown.
+            server.settled, server.target, server.used = server.doubts == doubts, phases, phases
             server.expect_phases()
         self.phase_paused = None
         return False
