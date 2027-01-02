@@ -326,7 +326,7 @@
       },
       "storage_address": {
         "title": "Storage: address",
-        "description": "Where is the storage in your home network? If a matching device was found, its address is already filled in; otherwise enter it here. EOS then asks the device for its size and power.\n\nIf the device is not found or does not answer, \"Modbus TCP\" is usually still switched off there.",
+        "description": "Where is the storage in your home network? If a matching device was found, its address is already filled in; otherwise enter it here. EOS then asks the device for its size and power, as far as it names them.\n\nIf the device is not found or does not answer, \"Modbus TCP\" is usually still switched off there.",
         "data": {
           "host": "Address of the device in your home network"
         },
@@ -522,8 +522,8 @@
           "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
           "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
           "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-          "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-          "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+          "battery_max_charge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: Home Assistant only knows a limit far above it; the value is also set on release.",
+          "battery_max_discharge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: The value is also set on release.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
           "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
         },
@@ -692,8 +692,8 @@
               "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
               "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
               "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-              "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-              "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+              "battery_max_charge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: Home Assistant only knows a limit far above it; the value is also set on release.",
+              "battery_max_discharge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: The value is also set on release.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
               "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
             }
@@ -887,8 +887,8 @@
           "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
           "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
           "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-          "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-          "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+          "battery_max_charge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: Home Assistant only knows a limit far above it; the value is also set on release.",
+          "battery_max_discharge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: The value is also set on release.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
           "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
         },
@@ -1057,8 +1057,8 @@
               "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
               "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
               "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-              "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-              "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+              "battery_max_charge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: Home Assistant only knows a limit far above it; the value is also set on release.",
+              "battery_max_discharge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: The value is also set on release.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
               "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
             }
@@ -1219,8 +1219,8 @@
           "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
           "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
           "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-          "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-          "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+          "battery_max_charge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: Home Assistant only knows a limit far above it; the value is also set on release.",
+          "battery_max_discharge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: The value is also set on release.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
           "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
         },
@@ -1389,8 +1389,8 @@
               "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
               "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
               "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-              "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-              "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+              "battery_max_charge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: Home Assistant only knows a limit far above it; the value is also set on release.",
+              "battery_max_discharge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: The value is also set on release.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
               "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
             }
@@ -1551,8 +1551,8 @@
           "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
           "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
           "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-          "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-          "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+          "battery_max_charge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: Home Assistant only knows a limit far above it; the value is also set on release.",
+          "battery_max_discharge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: The value is also set on release.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
           "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
         },
@@ -1721,8 +1721,8 @@
               "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
               "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
               "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-              "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-              "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+              "battery_max_charge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: Home Assistant only knows a limit far above it; the value is also set on release.",
+              "battery_max_discharge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: The value is also set on release.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
               "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
             }
@@ -1883,8 +1883,8 @@
           "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
           "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
           "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-          "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-          "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+          "battery_max_charge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: Home Assistant only knows a limit far above it; the value is also set on release.",
+          "battery_max_discharge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: The value is also set on release.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
           "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
         },
@@ -2053,8 +2053,8 @@
               "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
               "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
               "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-              "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-              "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+              "battery_max_charge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: Home Assistant only knows a limit far above it; the value is also set on release.",
+              "battery_max_discharge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: The value is also set on release.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
               "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
             }
@@ -2215,8 +2215,8 @@
           "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
           "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
           "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-          "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-          "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+          "battery_max_charge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: Home Assistant only knows a limit far above it; the value is also set on release.",
+          "battery_max_discharge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: The value is also set on release.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
           "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
         },
@@ -2385,8 +2385,8 @@
               "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
               "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
               "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-              "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-              "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+              "battery_max_charge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: Home Assistant only knows a limit far above it; the value is also set on release.",
+              "battery_max_discharge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: The value is also set on release.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
               "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
             }
@@ -2595,8 +2595,8 @@
           "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
           "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
           "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-          "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-          "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+          "battery_max_charge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: Home Assistant only knows a limit far above it; the value is also set on release.",
+          "battery_max_discharge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: The value is also set on release.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
           "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
         },
@@ -2765,8 +2765,8 @@
               "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
               "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
               "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-              "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-              "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+              "battery_max_charge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: Home Assistant only knows a limit far above it; the value is also set on release.",
+              "battery_max_discharge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: The value is also set on release.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
               "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
             }
@@ -4335,6 +4335,7 @@
         "fronius": "Fronius GEN24 with BYD – through the Fronius integration in Home Assistant",
         "fronius_modbus": "Fronius GEN24 – directly at the device (Modbus)",
         "generic": "Another battery through Home Assistant",
+        "growatt_modbus": "Growatt SPH hybrid inverter (Modbus)",
         "huawei_modbus": "Huawei SUN2000/LUNA2000 (Modbus)",
         "sma_modbus": "SMA storage or hybrid inverter (Modbus)",
         "solarassistant": "Deye, Sunsynk, Sol-Ark – through SolarAssistant in Home Assistant",
@@ -4533,6 +4534,7 @@
       "options": {
         "deye": "Deye",
         "fronius": "Fronius",
+        "growatt": "Growatt SPH",
         "huawei": "Huawei",
         "sma": "SMA",
         "victron": "Victron",
@@ -4642,7 +4644,7 @@
         },
         "address": {
           "title": "Storage: address",
-          "description": "Where is the storage in your home network? If a matching device was found, its address is already filled in; otherwise enter it here. EOS then asks the device for its size and power.\n\nIf the device is not found or does not answer, \"Modbus TCP\" is usually still switched off there.",
+          "description": "Where is the storage in your home network? If a matching device was found, its address is already filled in; otherwise enter it here. EOS then asks the device for its size and power, as far as it names them.\n\nIf the device is not found or does not answer, \"Modbus TCP\" is usually still switched off there.",
           "data": {
             "host": "Address of the device in your home network"
           },
@@ -4847,8 +4849,8 @@
             "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
             "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
             "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-            "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-            "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+            "battery_max_charge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: Home Assistant only knows a limit far above it; the value is also set on release.",
+            "battery_max_discharge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: The value is also set on release.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
             "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
           },
@@ -5017,8 +5019,8 @@
                 "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
                 "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
                 "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-                "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-                "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+                "battery_max_charge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: Home Assistant only knows a limit far above it; the value is also set on release.",
+                "battery_max_discharge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: The value is also set on release.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
                 "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
               }
@@ -5212,8 +5214,8 @@
             "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
             "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
             "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-            "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-            "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+            "battery_max_charge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: Home Assistant only knows a limit far above it; the value is also set on release.",
+            "battery_max_discharge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: The value is also set on release.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
             "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
           },
@@ -5382,8 +5384,8 @@
                 "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
                 "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
                 "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-                "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-                "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+                "battery_max_charge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: Home Assistant only knows a limit far above it; the value is also set on release.",
+                "battery_max_discharge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: The value is also set on release.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
                 "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
               }
@@ -5544,8 +5546,8 @@
             "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
             "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
             "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-            "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-            "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+            "battery_max_charge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: Home Assistant only knows a limit far above it; the value is also set on release.",
+            "battery_max_discharge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: The value is also set on release.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
             "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
           },
@@ -5714,8 +5716,8 @@
                 "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
                 "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
                 "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-                "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-                "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+                "battery_max_charge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: Home Assistant only knows a limit far above it; the value is also set on release.",
+                "battery_max_discharge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: The value is also set on release.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
                 "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
               }
@@ -5876,8 +5878,8 @@
             "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
             "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
             "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-            "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-            "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+            "battery_max_charge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: Home Assistant only knows a limit far above it; the value is also set on release.",
+            "battery_max_discharge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: The value is also set on release.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
             "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
           },
@@ -6046,8 +6048,8 @@
                 "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
                 "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
                 "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-                "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-                "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+                "battery_max_charge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: Home Assistant only knows a limit far above it; the value is also set on release.",
+                "battery_max_discharge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: The value is also set on release.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
                 "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
               }
@@ -6208,8 +6210,8 @@
             "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
             "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
             "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-            "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-            "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+            "battery_max_charge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: Home Assistant only knows a limit far above it; the value is also set on release.",
+            "battery_max_discharge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: The value is also set on release.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
             "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
           },
@@ -6378,8 +6380,8 @@
                 "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
                 "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
                 "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-                "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-                "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+                "battery_max_charge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: Home Assistant only knows a limit far above it; the value is also set on release.",
+                "battery_max_discharge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: The value is also set on release.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
                 "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
               }
@@ -6540,8 +6542,8 @@
             "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
             "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
             "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-            "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-            "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+            "battery_max_charge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: Home Assistant only knows a limit far above it; the value is also set on release.",
+            "battery_max_discharge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: The value is also set on release.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
             "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
           },
@@ -6710,8 +6712,8 @@
                 "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
                 "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
                 "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-                "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-                "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+                "battery_max_charge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: Home Assistant only knows a limit far above it; the value is also set on release.",
+                "battery_max_discharge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: The value is also set on release.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
                 "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
               }
@@ -6920,8 +6922,8 @@
             "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
             "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
             "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-            "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-            "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+            "battery_max_charge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: Home Assistant only knows a limit far above it; the value is also set on release.",
+            "battery_max_discharge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: The value is also set on release.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
             "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
           },
@@ -7090,8 +7092,8 @@
                 "grid_power_sign": "What a positive value of the grid power means. SolarEdge counts exporting as positive.",
                 "storage_control_mode": "SolarEdge: the selection \"Storage control mode\". EOS sets it to remote control and, on release, to maximize self-consumption.",
                 "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
-                "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
-                "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+                "battery_max_charge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: Home Assistant only knows a limit far above it; the value is also set on release.",
+                "battery_max_discharge_w": "From the data sheet of the battery; if the inverter is weaker, its value counts. Needed when EOS controls the storage. SolarEdge: The value is also set on release.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
                 "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
               }

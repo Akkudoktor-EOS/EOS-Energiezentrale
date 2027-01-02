@@ -16,6 +16,7 @@ wird die Tabelle angepasst.
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
+| Growatt SPH / Modbus TCP gateway | `growatt_modbus` | Emulator | Steuerung nur mit neuerer Firmware; Hardwaretest steht aus |
 | Sungrow hybrid inverter / Modbus TCP | `sungrow_modbus` | Kurzer Hardwaretest | SH10RT-20 am LAN-Anschluss mit Pylontech-Akku: Messwerte, Einrichtung, Netzladen nach Plan, Entladesperre, Freigabe, Neustart während des Netzladens ([#281](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/281)). Offen: Ende des Netzladens ohne Lebenszeichen, Dauerbetrieb, WiNet-S und andere Bauarten |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
@@ -119,6 +120,11 @@ kein Notstromnachweis.
 - **Victron GX direkt:** Register 826 (`/Ac/ActiveIn/Source`) liefert
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
+- **Growatt SPH:** Der Betriebszustand (Input 1000) meldet Netzbetrieb (5 und 6) oder Notstrom (7 und 8). Beim Warten
+  (0) gilt eine Netzmeldung weiter, denn für Notstrom hat das Gerät eigene Zustände. Hinter einem Selbsttest, einer
+  Störung, einem Update oder einem unbekannten Zustand kann ein Netzausfall stecken: Dauern sie länger als zwei
+  Minuten, wird die letzte Meldung zu „unbekannt“, und die Steuerung pausiert, bis das Gerät wieder Netzbetrieb
+  meldet; Warten genügt dann nicht mehr. Dasselbe gilt nach einer Notstrommeldung.
 - **Sungrow direkt über Modbus:** Der Betriebszustand (Register 13000) meldet Netzbetrieb
   (0x0000, 0x0040, 0x8200) oder Notstrom (0x1000, 0x0041). Andere Zustände wie Bereitschaft,
   Warnung, Störung oder externes EMS (auch beim Netzladen des Plugins) sagen dazu nichts aus; dann
@@ -561,6 +567,222 @@ SoC-Verhalten, Watchdog und Rückgabe am Gerät zu bestätigen.
 
 Quellen: [Deye-Betriebshandbuch V3.3](https://www.deyeinverter.com/deyeinverter/2026/03/19/BManualSUN-5-12K-SG04LP3-EU20260319en.pdf),
 [Deye-Dreiphasenprotokoll V105.4, insbesondere S. 3–5, 33–38 und 41](https://github.com/user-attachments/files/22990113/MODBUS.RTU.V105.4-20240814.pdf).
+
+## Growatt SPH über Modbus TCP
+
+Das Plugin `growatt_modbus` liest Growatt-Hybridwechselrichter der Baureihe SPH mit Akku direkt vom Gerät: SPH
+3000–6000TL BL/BL-UP (einphasig) und SPH 4000–10000TL3 BH/BH-UP (dreiphasig). Auf Wunsch begrenzt es Laden und
+Entladen des Akkus; ab Werk ist das aus.
+
+**Stand:** Bisher nur mit einem Geräteemulator geprüft, noch an keinem echten Gerät. Bitte zuerst **Nur anzeigen**
+wählen und die Messwerte mit der Anzeige des Wechselrichters vergleichen. Den Weg zum Steuern beschreibt Growatt für
+mehrere Baureihen gemeinsam. Für den SPH ist er bisher nur durch einen Nutzerbericht belegt (SPH 5000, nächtliches
+Laden aus dem Netz); Grenzen für Laden und Entladen hat dort noch niemand damit ausprobiert.
+
+**Voraussetzungen**
+
+- Ein SPH. Das Plugin erkennt ihn an der Firmware (Holding 9 bis 11: `RAA`, `RA1`, `YA1` oder `SPH`), sonst am
+  Gerätecode neuerer Firmware (Holding 30000: 3501 bis 3504 oder 3601). Andere Baureihen (MIN, MOD, MID, SPA, SPF,
+  WIT, SPH/SPM 8000–10000 HU) liest es nicht (`device_identity`).
+- RS485 am Wechselrichter (Vorgabe 9600 Baud, 8N1) mit einem Gateway, das Modbus TCP spricht. Growatts Cloud-Sticks
+  bieten in der Regel kein Modbus TCP an.
+- Nur ein Programm am Anschluss. Ein zweites würde die Pause stören, die der Wechselrichter zwischen zwei Anfragen
+  braucht.
+- Ein Growatt-Zähler oder Stromwandler am Netzanschluss. Ohne ihn fehlen Netz-, Haus- und AC-Leistung, und eine
+  eingeschaltete Steuerung schaltet sich ab (`telemetry_missing`). Fehlen Akkuleistung oder Zählerwerte nur
+  vorübergehend, pausiert die Steuerung (`invalid_response`) und macht von selbst weiter.
+- **Zum Steuern** außerdem:
+  - Firmware mit Growatts Fernsteuerung („VPP“, Holding 30099 zeigt 200 bis 299). Fehlt sie, liest das Plugin
+    weiter, und eine eingeschaltete Steuerung schaltet sich ab (`remote_control_missing`). Ein Nutzer berichtet von
+    einem SPH 3600 ohne sie.
+  - Die Vorrangart **Load First** und kein gespeicherter Zeitplan, weder „Battery First“ noch „Grid First“. Sonst
+    schaltet sich die Steuerung ab (`storage_mode`). Zeitpläne aus der App sind nicht bei jeder Firmware über Modbus
+    sichtbar; bitte dort nachsehen.
+  - Keine zweite Steuerung (Growatt-Cloud, andere Integration), die den Akku ebenfalls führt.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Gateways. |
+| `port` | Modbus-TCP-Port, Vorgabe 502. |
+| `unit_id` | Modbus-Adresse des Wechselrichters, Vorgabe 1. |
+| `grid_meter_enabled` | Netz- und Hauswerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
+| `remote_control` | Steuerung einschalten, ab Werk aus. |
+| `battery_max_charge_w`, `battery_max_discharge_w` | Größte Lade- und Entladeleistung des Akkus in W (500 bis 50000), zum Steuern nötig. Sie stehen in den Datenblättern von Akku und Wechselrichter; der kleinere Wert gilt. |
+| `grid_charge_supported` | Laden aus dem Netz erlauben, ab Werk aus. |
+
+**Die beiden Leistungen müssen stimmen:** Das Gerät nimmt nur Prozentwerte an, und das Plugin rechnet sie aus diesen
+Angaben aus. Sind sie zu klein eingetragen, lädt oder entlädt der Akku stärker als gewollt. Ab 20 % Abweichung
+(mindestens 300 W) schaltet sich die Steuerung nach rund 10 Minuten ab (`readback_mismatch`), bei einem Regeltakt von
+60 s nach etwa 16. Solange die Leistung sinkt (um je 500 W), wartet das Plugin weiter.
+
+Die Einrichtung fragt zuerst die Adresse und dann das Gerät, ob es den Netzanschluss misst. Fließt gerade Strom über
+den Zähler, passt er zum Hausverbrauch und hat das Haus noch keine Netzquelle, übernimmt sie ihn. Bei genau 0 W oder
+wenn das Gerät nicht antwortet, bitte **Misst den Netzanschluss** unter **Messwerte** selbst einschalten. Größe,
+Lade- und Entladeleistung des Akkus liest das Plugin nicht vom Gerät; danach fragt die Einrichtung. Mit den beiden
+Leistungen für die Steuerung plant EOS dann auch, statt sie aus der Größe zu schätzen; selbst eingetragene Werte für die
+Planung bleiben. Einen Speicher aus der Home-Assistant-Integration `growatt_server` (Cloud) bietet die Einrichtung
+weiterhin als „Speicher über Home Assistant“ an. Für die direkte Verbindung in der Herstellerliste **Growatt SPH**
+wählen.
+
+**Messwerte** (Input-Register)
+
+| Wert | Register |
+| --- | --- |
+| PV-Leistung | 1 und 2 |
+| Akkuleistung | 1011 (Laden) minus 1009 (Entladen) |
+| Ladestand | 1014 |
+| Netzleistung | 1021 (Bezug) minus 1029 (Einspeisung) |
+| Hausverbrauch | 1037 |
+| AC-Leistung | Hausverbrauch plus Einspeisung minus Bezug |
+| Betriebszustand | 1000; 5 und 6 gelten als Netzbetrieb, 7 und 8 als Notstrombetrieb |
+
+- Growatt verlangt mindestens 850 ms Pause zwischen zwei Anfragen. Das Plugin hält sie ein und braucht je Abruf nur
+  zwei Anfragen; Akku, Netz und Haus stammen aus derselben.
+- Sind Bezug, Einspeisung und Hausverbrauch alle genau 0, geht das Plugin von einem fehlenden Zähler aus. Dann sind
+  Netz-, Haus- und AC-Leistung unbekannt und nicht 0 W. Ebenso fehlen Ladestand und Akkuleistung, wenn Ladestand und
+  Akkuspannung (1013) beide 0 sind.
+- Meldet das Gerät Laden und Entladen zugleich, je ab 100 W, ist die Richtung unklar und die Akkuleistung fehlt.
+- Das Vorzeichen der AC-Leistung (35 und 36) beim Laden aus dem Netz ist nicht dokumentiert. Das Plugin rechnet sie
+  deshalb aus der Hausbilanz.
+
+**Steuerung** (nur mit `remote_control`)
+
+Growatt kennt für den Eigenverbrauch keine Lade- und Entladegrenze, nur eine feste Akkuleistung auf Zeit (Holding
+30407 bis 30409). Das Plugin greift deshalb nur ein, wenn es nötig ist:
+
+| Befehl | Was das Plugin tut |
+| --- | --- |
+| Volle Leistung in beide Richtungen | Nichts: Der Wechselrichter regelt selbst. Ein laufender Befehl endet. |
+| Laden oder Entladen begrenzt oder gesperrt | Hält der Akku die Grenze von selbst ein, nichts. Sonst gibt das Plugin in jedem Regeltakt die Akkuleistung vor, die der Bedarf des Hauses innerhalb der Grenzen verlangt. Passt der Bedarf 60 s lang wieder hinein, regelt der Wechselrichter selbst weiter. |
+| Netzladen | Nur mit `grid_charge_supported`: feste Ladeleistung, zuerst aus PV. Unter 100 W sperrt es nur das Entladen. |
+
+- Zwischen zwei Regeltakten bleibt die Akkuleistung fest. Schwankt der Verbrauch, fließt so lange der Rest aus dem
+  Netz oder ins Netz. Ein kurzer Regeltakt verkleinert das.
+- Jeder Beginn läuft gleich ab, auch nach einem Aussetzer und beim Wechsel zum Netzladen: Gerät und Voraussetzungen
+  prüfen, Akkuleistung 0 schreiben, eine neue Dauer schreiben und erst dann die Fernsteuerung einschalten. Das Gerät
+  muss vorher 0 % und die neue Dauer zeigen. Sie ist deshalb immer eine andere als die zuletzt gezeigte (7 oder 8
+  Minuten). Danach folgt beim Netzladen der Schalter „Laden aus dem Netz“ und zuletzt die eigentliche Leistung. So
+  wirkt weder eine ältere Vorgabe noch eine ohne Ende, und eine Vorgabe für PV wird nie zum Netzladen.
+- Mit den Pausen, die Growatt verlangt, dauert der erste Befehl rund 10 Sekunden, ein späterer Beginn 7, der Wechsel
+  zum Netzladen 9, eine Erneuerung 5 und eine geänderte Leistung 1 bis 2.
+- Zeigt das Gateway Einstellungen verspätet, geht der Beginn über mehrere Regeltakte. Bis dahin ruht der Akku, oder
+  der Wechselrichter regelt noch selbst; in der Anzeige gilt der Befehl dann schon als gesendet. Zeigt das Gateway
+  die 0 % oder die Dauer nach 2 Minuten noch nicht, schaltet sich die Steuerung rund 30 Sekunden später ab
+  (`readback_mismatch`).
+- Nach einem Neustart von Home Assistant beendet das Plugin einmal seinen früheren Befehl, auch wenn das Gerät keinen
+  zeigt: Ein träges Gateway könnte ihn nur noch nicht anzeigen.
+- Bevor der Akku mit einer Ladegrenze aus PV lädt, muss das Gerät „Laden aus dem Netz“ (30410) als ausgeschaltet
+  zeigen. Bis dahin ruht der Akku, nach einem Neustart von Home Assistant bis zu 6 Minuten.
+- Prozentwerte rundet das Plugin ab: Eine Grenze unter 1 % der größten Leistung heißt Ruhe.
+- Änderungen unter 100 W warten außerhalb einer Speichergruppe bis zur nächsten Erneuerung (alle 2 Minuten).
+  Eine kleinere Leistung beim Netzladen sendet das Plugin sofort.
+- **In einer Speichergruppe** bekommt jeder Speicher seinen Anteil am gemeinsamen Bedarf:
+  - Ein Speicher erhält vom PV-Überschuss höchstens, was die PV am eigenen Wechselrichter liefert, denn ohne Netzladen
+    kann er nur daraus laden. Den Rest bekommen die anderen.
+  - Leistet ein Akku seinen Anteil 60 s lang nicht von selbst, etwa weil sein Wechselrichter keinen Zähler hat, gibt
+    das Plugin die Leistung vor.
+  - Den Anteil rundet das Plugin auf das nächste Prozent, bei 5000 W also auf bis zu 25 W genau.
+  - **Schwankt der Bedarf schneller als der Regeltakt, ist die Gruppe schlechter als Geräte, die sich ohne Steuerung
+    selbst abstimmen:** Bis zum nächsten Takt fließt der Unterschied ins Netz oder aus dem Netz. Ein kurzer Regeltakt
+    verkleinert das: An einem simulierten Tag, an dem Verbrauch und Sonne alle 45 s sprangen, waren es bei 60 s Takt
+    je 8,4 kWh in beide Richtungen, bei 20 s Takt 3,5 und 3,8 kWh, ohne Steuerung nichts. Auch eine Autoladung mit
+    Unterstützung aus dem Akku kann dann unterbrochen werden.
+- Lehnt das Gerät eine Leistung ab, gilt die größte, die es bisher angenommen hat, sonst ruht der Akku. Beim
+  nächsten Regeltakt versucht das Plugin es erneut, nach jeder weiteren Ablehnung etwas später, höchstens nach 60 s.
+  Nimmt das Gerät auch die Ruhe nicht an, schaltet sich die Steuerung ab.
+- Ob ein Befehl wirkt, prüft das Plugin an der Akkuleistung. Liegt sie 150 s lang außerhalb der Vorgabe, sendet es
+  alles noch einmal, höchstens zweimal in einer Stunde; danach schaltet sich die Steuerung ab. Lädt der Akku beim
+  Netzladen 180 s lang nicht (unter 95 % Ladestand) oder entlädt er 150 s lang mit mehr als 300 W (bei jedem
+  Ladestand), gilt der Versuch als fehlgeschlagen: Die Steuerung hält dann den Ladestand und meldet das. Als Laden
+  zählt eine Leistung ab 100 W, bei kleineren Vorgaben ab der halben. Ein neuer Versuch folgt nach 15 Minuten, nach drei
+  Fehlschlägen in Folge mit mehr als 300 W nur noch alle 6 Stunden. Ein leerer Akku in Bereitschaft nimmt manchmal
+  lange nichts an; ob er gerade laden darf, nennt das Gerät nicht verlässlich.
+- Ob eine andere Steuerung den Akku führt, prüft das Plugin vor jeder neuen Vorgabe, vor dem Beenden und sonst alle
+  2 Minuten. Zeigt das Gerät eine fremde Leistung, schreibt es nichts mehr, und die Steuerung schaltet sich ab
+  (`forcible_foreign`). Eine fremde Leistung mit einer Dauer von 6 bis 8 Minuten fällt erst 6 Minuten nach dem Start
+  der Integration auf.
+- Eine fremde Dauer allein ist noch keine andere Steuerung: Passt die Leistung zu einem laufenden Befehl des Plugins,
+  beginnt es ihn mit der nächsten Erneuerung von vorn, und die Freigabe beendet ihn. Übergeht das Gerät dabei das
+  Einschalten, gilt die fremde Dauer noch 2 Minuten weiter. Nach einem Neustart von Home Assistant kennt das Plugin die
+  gesendeten Leistungen nicht mehr. Dann gilt eine Dauer von mehr als 8 Minuten oder ohne Ende als fremd; so ein Befehl
+  läuft weiter, bis er abläuft oder am Gerät beendet wird.
+- Alle 2 Minuten prüft das Plugin außerdem Seriennummer, Vorrangart und Zeitplan und ob das Gerät den Befehl noch hat.
+  Einen verlorenen Befehl beginnt es von vorn, beim dritten Mal innerhalb einer Stunde schaltet sich die Steuerung ab
+  (`readback_mismatch`).
+- Antwortet das Gateway nur mit Nullen, fragt das Plugin noch einmal nach und glaubt der Antwort nur, wenn das Gerät
+  auch die Fassung der Fernsteuerung (30099) nennt. Aus Antworten ohne Inhalt (nur 0 oder 65535) schließt es weder auf
+  ein anderes Gerät noch auf eine andere Betriebsart oder eine fehlende Fernsteuerung; so lange sendet es nichts
+  (`invalid_response`).
+- **Störung:** Meldet der Wechselrichter eine Störung (Input 1000 = 3), sendet das Plugin keine Befehle; die Steuerung
+  pausiert mit `storage_fault`. Nennt das Gerät seinen Zustand nicht (65535), sendet es ebenfalls keinen Befehl
+  (`invalid_response`). Freigeben geht in beiden Fällen weiterhin.
+- Einen eigenen Befehl aus der Zeit vor dem Start erkennt es an der Dauer von 6 bis 8 Minuten, etwa wenn das Gateway
+  eine neue Adresse bekommen hat; den übernimmt es, und die Freigabe beendet ihn. Hat inzwischen ein anderes Programm
+  übernommen, lässt die Freigabe alles, wie es ist. Sind dabei noch Schalter des Plugins verändert, bleibt sie
+  unbestätigt (`forcible_foreign`), bis das andere Programm fertig ist, und gibt sie dann zurück.
+
+- **Neue Adresse oder verlorene Merkdatei während eines Befehls:** Bleibt die Steuerung ausgeschaltet, läuft der
+  Befehl nach 6 bis 8 Minuten von selbst ab (bei einem anderen Growatt-Gerät dauerte das bis zu einem Drittel länger).
+  Die beiden gespeicherten Schalter (30100, 30410) bleiben dann eingeschaltet; einmal einschalten und wieder
+  ausschalten stellt beide auf „aus“. Zeigt das Gerät den alten Befehl nicht mehr als eingeschaltet, etwa nach einem
+  Neustart des Wechselrichters, kann das Plugin die Schalter nicht von denen des Nutzers unterscheiden: Es lässt sie
+  dann, wie sie sind. In dem Fall bitte 30100 und 30410 am Gerät selbst auf 0 stellen.
+
+**Was das Plugin im Gerät speichert**
+
+Growatt schreibt: Alles, was nicht als „Not storage“ gekennzeichnet ist, liegt im EEPROM, und häufiges Schreiben ist
+nicht vorgesehen.
+
+| Holding | Bedeutung | Dauerhaft gespeichert |
+| --- | --- | --- |
+| 30407, 30408, 30409 | Akkuleistung ein und aus, Dauer, Prozentwert | nein |
+| 30100 | Fernsteuerung erlauben | **ja** |
+| 30410 | Laden aus dem Netz erlauben | **ja** |
+
+- Die beiden gespeicherten Schalter schreibt das Plugin nur bei Bedarf und **zusammen höchstens zehnmal in 24
+  Stunden** (nach einem Neustart von Home Assistant zählt es neu). Laut einem Nutzer hält Growatts Kundendienst 5
+  bis 10 Schreibvorgänge am Tag für unbedenklich; eine Zahl für die Lebensdauer nennt Growatt nicht.
+- Reißt beim Schreiben eines Schalters die Verbindung ab, sendet ihn das Plugin nicht von selbst ein zweites Mal. Ein
+  neuer Versuch mit dem nächsten Befehl zählt mit.
+- Das reicht für das Einschalten, mehrere Netzladungen und die Freigabe am Tag. Ist es ausgeschöpft, hält die
+  Steuerung beim Netzladen den Ladestand. Eine Freigabe beendet dann nur den Befehl und bleibt unbestätigt, bis die
+  Schalter wieder geschrieben werden dürfen; das Plugin holt es von selbst nach.
+- 30410 bleibt nach einer Netzladung an, bis eine Ladegrenze für PV nötig wird oder die Freigabe kommt. Ohne
+  Ladebefehl versorgt das Gerät zuerst das Haus; der Schalter sollte dann nichts bewirken. Am Gerät bestätigt ist
+  das noch nicht.
+- Vor der ersten Änderung merkt sich das Plugin den alten Wert über einen Neustart hinweg und schreibt ihn bei der
+  Freigabe zurück. War die Merkdatei nicht lesbar, ist er unbekannt: Dann stellt die Freigabe beide auf Growatts
+  Vorgabe „aus“.
+- Dazu merkt es sich, von welchem Gerät die Werte sind (Prüfsumme der Seriennummer). Antwortet unter der Adresse
+  inzwischen ein anderes, schreibt die Freigabe dort nichts und bleibt unbestätigt (`device_identity`). Ebenso wartet
+  sie, solange das Gerät seine Seriennummer nicht nennt (`invalid_response`). Schaltet man die Steuerung mit dem neuen
+  Gerät ein, beginnt das Plugin dort von vorn, aber erst nach dem ersten vollständigen Abruf: Mit den Messwerten des
+  alten Geräts sendet es keinen Befehl. Am alten Gerät dann bitte 30100 und 30410 selbst prüfen.
+- Die Freigabe beendet zuerst den Befehl. Erst wenn das Gerät das zeigt, stellt sie die beiden Schalter zurück: Sonst
+  könnte ein „Laden aus dem Netz“ des Nutzers eine laufende Vorgabe für PV aus dem Netz bedienen. Zeigt das Gerät das
+  Ende nie, bleiben die Schalter, wie sie sind, und die Freigabe unbestätigt.
+- Sie gilt erst als bestätigt, wenn das Gerät die alten Werte zeigt. Zeigt es sie nach 6 Minuten nicht,
+  schreibt das Plugin sie erneut, höchstens zweimal. Danach meldet es das nur noch: Vielleicht wurde ein Schalter
+  inzwischen am Gerät geändert. Ein Gateway, das Werte verspätet zeigt, kann die Bestätigung um Minuten verzögern.
+  Lehnt das Gerät einen alten Wert ab, bietet das Plugin ihn weiter an, höchstens dreimal in einer Stunde. Stellt man
+  ihn am Gerät selbst ein, ist die Freigabe damit bestätigt.
+- Mit 30100 gelten auch Growatts übrige „VPP“-Einstellungen, etwa die Einspeisebegrenzung (30200 und 30201). Das
+  Gerät übernimmt sie laut Growatt nur beim allerersten Einschalten aus den normalen Einstellungen. Wer eine
+  Einspeisebegrenzung braucht, prüft sie bitte bei eingeschalteter Steuerung.
+
+**Bei einem Ausfall**
+
+- Jeder Befehl gilt 7 oder 8 Minuten und wird alle 2 Minuten für weitere 6 erneuert. Fällt Home Assistant oder das
+  Netzwerk aus, kehrt der Wechselrichter danach zum Eigenverbrauch zurück. Nach mehr als 5 Minuten Aussetzer beginnt
+  das Plugin den Befehl von vorn. Der Zeitgeber ist ungenau: Bei einem anderen Growatt-Gerät
+  lief er bis zu einem Drittel länger. Das gilt auch für das Netzladen.
+- Das Gerät zeigt die Fernsteuerung nach Ablauf weiter als eingeschaltet. Die beiden gespeicherten Schalter bleiben
+  an, bis Home Assistant wieder da ist und sie zurückgibt.
+- Bei Netzausfall beendet das Plugin seinen Befehl; der Wechselrichter versorgt das Haus allein.
+
+Quellen: Growatt „Inverter Modbus RTU Protocol II“ (V1.24 und V1.39) und „VPP Communication Protocol“ (V2.03),
+[homeassistant-solax-modbus](https://github.com/wills106/homeassistant-solax-modbus) (Apache 2.0),
+[Growatt_ModbusTCP](https://github.com/0xAHA/Growatt_ModbusTCP) (MIT) und [evcc](https://github.com/evcc-io/evcc) (MIT).
 
 ## Huawei SUN2000 mit LUNA2000 über Modbus TCP
 
@@ -1934,6 +2156,20 @@ Die Regelung speichert nur Änderungen, sofort auf den Datenträger (`held_limit
 offene Rückgabe nach dem Start nach. Derzeit nutzen das `victron_modbus` und
 `sungrow_modbus`.
 
+**Grenzen, die dauerhaft im Gerät stehen.** Begrenzt ein Plugin den Speicher über Einstellungen ohne
+Zeitlimit, übernimmt `KeptSettings` (`energy/plugins/_transport/kept_settings.py`) das Merken, Bestätigen,
+Wiederholen und Zurückstellen, für jede Einstellung einzeln. Das Plugin leitet eine Klasse ab, nennt
+Register und mögliche Werte und liefert `read`, `write`, `refused` und `possible`; `device` erkennt auf
+Wunsch ein ausgetauschtes Gerät, `valid` Werte, die einzeln möglich sind, aber nicht zusammen passen. Der
+Treiber ruft `confirm` bei jeder Messung, auch einer gescheiterten, `command` für einen Befehl und `give_back`
+für die Freigabe auf. Vor jedem Schreiben werden Gerät und Einstellungen neu gelesen; die Funktion, die `command`
+die Grenzen nennt, läuft danach und rechnet mit der Messung, die dann gilt. Ein Befehl endet mit der ersten
+Anfrage, die scheitert; die Rückgabe macht mit den übrigen Einstellungen weiter. Ein Wert ohne Antwort wird
+höchstens dreimal hintereinander gesendet, dann entscheidet nach `SETTLE_S`, was das Gerät zeigt. Sind die
+gemerkten Werte nicht brauchbar, schreibt die Freigabe nichts und scheitert; der nächste Befehl nimmt die Werte
+im Gerät als die des Nutzers. Ausgenommen sind Werte in `BLOCKS`, die den Speicher sperren: Dann muss der Nutzer
+sie zuerst am Gerät ändern.
+
 Ein Plugin mit eigenem Transport kann den Probebetrieb trotzdem anbieten, wenn es `shadow_capable = True`
 setzt (Klassenattribut von `WallboxDriver`). Es übergibt dann **jeden** Schreibzugriff zuerst an
 `self.ha.hold(schlüssel, wert)` (der Schlüssel ist der eigene Name der Einstellung, etwa `goe.amp`) und
@@ -2100,6 +2336,9 @@ und Wechselrichterleistung abgeleitete Messung nicht als Standortsumme verwendet
 Speicher können `nameplate(self)` implementieren und ein `BatteryNameplate` liefern (Größe, größte
 Lade- und Entladeleistung, Hybrid, misst den Netzanschluss; `None`, wo das Gerät nichts sagt). Die
 Einrichtung fragt es einmal, nachdem die Adresse feststeht, nur lesend, und schlägt die Werte vor.
+Ein Passwortfeld mit `required=True` steht mit auf der Adressseite. Braucht das Plugin weitere Pflichtangaben,
+z. B. eine Zählrichtung, fragt die geführte Einrichtung erst beim Speichern und übernimmt dann nur noch,
+ob das Gerät den Netzanschluss misst.
 
 Speicher können `power_limits(self, states)` implementieren und aktuelle
 Hardwaregrenzen als Tupel `(max_charge_w, max_discharge_w)` melden. `None` verwendet

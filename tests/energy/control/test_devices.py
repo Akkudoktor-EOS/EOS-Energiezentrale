@@ -186,7 +186,7 @@ def test_storage_group_reports_summed_power_limits_to_control_and_eos(tmp_path):
 
 
 @pytest.mark.parametrize('kind,plugin',[('battery','fronius_modbus'),('inverter','fronius_modbus'),
-                                        ('battery','deye_modbus'),('inverter','deye_modbus'),
+                                        ('battery','deye_modbus'),('inverter','deye_modbus'),('battery','growatt_modbus'),
                                         ('battery','huawei_modbus'),('inverter','huawei_modbus'),('battery','victron_modbus')])
 def test_every_modbus_plugin_closes_its_connections(kind,plugin):
     from custom_components.eos_energiezentrale.energy.control.devices import REGISTRIES
