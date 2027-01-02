@@ -135,7 +135,6 @@ onBeforeUnmount(() => {
           <DevicePageView v-if="app.viewFailure.value !== 'device'" />
         </section>
         <section v-else-if="page.name === 'pv'" id="pv">
-          <div class="d-head"><a class="back" href="#overview">{{ host.t('nav.back') }}</a></div>
           <div id="pv-view"><PvWeatherView v-if="app.viewFailure.value !== 'pv'" /></div>
         </section>
         <section v-else-if="page.name === 'forecasts'" id="forecasts">

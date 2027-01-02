@@ -130,7 +130,6 @@ function pick(event: Event) {
 
 <template>
   <section id="writes">
-    <a class="back" href="#overview">{{ t('nav.back') }}</a>
     <div class="page-top">
       <div><p class="eyebrow">{{ t('writes.eyebrow') }}</p><h1>{{ t('writes.title') }}</h1></div>
       <label v-if="devices.length" class="write-device">{{ t('writes.device') }}

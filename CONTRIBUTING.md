@@ -96,7 +96,7 @@ views/          Seiten, je eine pro Route (Overview, Forecasts, Device/Car, Appl
   __tests__/    Komponententests der Seiten (Vitest)
 components/     UI-Bausteine, nach Bereich gruppiert (app/, car/, device/, forecasts/, overview/, settings/, status/, usage/, weather/)
 composables/    Wiederverwendbare Composition-API-Logik (useForecastOverview, useGoalDraft, usePvForecast, useViewport, …)
-layouts/        Seitenrahmen (DeviceLayout: Zurück, Titel, Einstellungen)
+layouts/        Seitenrahmen (DeviceLayout: Titel, Einstellungen)
 stores/         Zustand per provide/inject: app (Verbindung, Sprache, Aktualisierung) und je Bereich
 utils/          Framework-unabhängige Hilfen: Brücke, Formatierung, Texte, Diagrammmodelle
 types/          TypeScript-Typen des Backend-Vertrags und der Host-Schnittstelle

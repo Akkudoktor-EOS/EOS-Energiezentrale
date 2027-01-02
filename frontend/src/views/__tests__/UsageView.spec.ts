@@ -213,7 +213,6 @@ describe('report pages', () => {
       await flush()
       expect(page.request).toHaveBeenCalledWith('accounting', { period, date: '2026-11-18' })
       expect(page.text('#usage h1')).toBe(de['usage.total_title'])
-      expect(page.$<HTMLAnchorElement>('.d-head .back')?.getAttribute('href')).toBe('#overview')
       expect(page.kpis()[0]?.[1]).toBe('4 kWh')
       expect(page.text('#usage-charts title')).toMatch(/4 kWh.*Ø 25 ct\/kWh/)
       expect(page.text('.usage-two')).toContain(de['usage.net'])
@@ -242,7 +241,6 @@ describe('report pages', () => {
       expect(page.kpis()[2]?.[1]).toMatch(/1,00/)
       expect(page.kpis()[2]?.[2]).toBe('Ø 25 ct/kWh')
       expect(page.text('#usage-table')).toContain('25 ct/kWh')
-      expect(page.$('.d-head .back')?.getAttribute('href')).toBe(key.startsWith('car') ? '#car' : '#overview')
       if (key === 'car/one') expect(page.text('#usage h1')).toBe('Auto One')
       reset()
     }

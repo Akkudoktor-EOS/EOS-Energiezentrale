@@ -1,0 +1,1 @@
+Panel, Weg zurück zur Übersicht: Den Link **← Übersicht** über dem Inhalt hatten nur manche Seiten, und bei Verbrauch und Kosten des Autos führte er zur Autoseite. Er entfällt jetzt überall: Zur Übersicht führt auf jeder Seite der Eintrag **Übersicht** in der Navigation, die immer sichtbar ist (oben, auf schmalen Bildschirmen unten).

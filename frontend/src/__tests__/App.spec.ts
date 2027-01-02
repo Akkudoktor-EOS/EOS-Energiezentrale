@@ -197,4 +197,20 @@ describe('panel app', () => {
     await flush()
     expect(target.querySelector('#overview')).not.toBeNull()
   })
+
+  it('leads back to the overview by the navigation on every page, without a second link above the content', async () => {
+    const missing = Object.fromEntries(['plant_check', 'what_if', 'writes', 'accounting', 'forecast_overview'].map(action => [action, { error: 'timeout' }]))
+    start(backend(missing))
+    await flush()
+    for (const hash of ['#forecasts', '#car', '#appliances', '#check', '#notices', '#settings', '#writes', '#pv', '#battery', '#usage/house', '#usage/car']) {
+      window.location.hash = hash
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+      await flush()
+      expect(target.querySelector('#overview'), hash).toBeNull()
+      expect(target.querySelector('header nav [data-route="overview"]')?.getAttribute('href'), hash).toBe('#overview')
+      const back = [...target.querySelectorAll('main .back')].filter(link => link.textContent?.startsWith('←')).map(link => link.getAttribute('href'))
+      // All notices have no entry of their own in the navigation, so they keep the way to the check.
+      expect(back, hash).toEqual(hash === '#notices' ? ['#check'] : [])
+    }
+  })
 })
