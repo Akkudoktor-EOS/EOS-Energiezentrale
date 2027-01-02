@@ -1666,7 +1666,9 @@ das Plugin den Ladevorgang deshalb schon beim Anstecken **mit 0 A**; später heb
 Strom an. Das geschieht einmal je Anstecken (nach einem Verbindungsabbruch erneut) und nur, wenn die Steuerung des E-Autos an ist. Lehnt
 die Wallbox ab, startet das Plugin erst beim Laden. Wartet die Wallbox nicht mehr (`Finishing`
 ohne Ladevorgang seit dem Anstecken), obwohl geladen werden soll, erscheint nach drei Minuten der
-Hinweis `vehicle_idle` mit der Ursache `replug_needed`: Fahrzeug ab- und wieder anstecken.
+Hinweis `vehicle_idle` mit der Ursache `replug_needed`: Fahrzeug ab- und wieder anstecken. Stand die
+Wallbox schon beim Start der Energiezentrale auf `Finishing`, fehlt der Hinweis: Das Fahrzeug kann
+dann auch fertig geladen sein.
 
 ### Karten und Kennungen
 

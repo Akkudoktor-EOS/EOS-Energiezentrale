@@ -151,7 +151,7 @@ class OCPPWallbox(WallboxDriver):
         with server.changed:
             requested = phases or server.kept_phases()
             # No current so far, but without a reading of it (see ``Server.power``).
-            assumed = server.status in ('SuspendedEV', 'SuspendedEVSE') and not server.fresh() and server.power()[0] == 0
+            assumed = not server.fresh() and server.power()[0] == 0
         try:
             server.request(server.profile(amps, requested))
         except HardwareAPIError as error:

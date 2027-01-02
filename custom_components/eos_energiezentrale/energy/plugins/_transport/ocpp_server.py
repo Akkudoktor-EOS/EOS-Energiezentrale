@@ -271,7 +271,7 @@ class Server:
         self.prepared = False
         self.prepare_tried = False  # since the vehicle was plugged in
         self.had_session = None  # likewise; unknown for a vehicle found at the start
-        self.unanswered = False  # the last command got no answer, and nothing arrived since
+        self.unanswered = False  # the last command got no answer, and no message arrived since
         tags = {tag.strip().casefold() for tag in settings.get('allowed_tags', '').split(',') if tag.strip()}
         self.allowed_tags = tags | {settings['id_tag'].casefold()} if tags else None
         self.transaction_tag = None  # the tag that started the running transaction, if known
@@ -451,8 +451,8 @@ class Server:
             return self.watts, self.watts_time
         if self.transaction is None and self.status in ('Available', 'Preparing', 'Finishing'):
             return 0., self.seen_at
-        if (self.limit == 0 and self.status in ('SuspendedEV', 'SuspendedEVSE')
-                and (self.prepared or self.watts_at is None)):
+        if self.limit == 0 and (self.status in ('SuspendedEV', 'SuspendedEVSE') and self.watts_at is None
+                                or self.status in ('Preparing', 'SuspendedEV', 'SuspendedEVSE') and self.prepared):
             # Paused by the own 0 A, and the charger reports that nothing flows. Some send no
             # readings then: not in a session opened ahead, nor after a reconnect or restart.
             return 0., self.seen_at
@@ -591,7 +591,8 @@ class Server:
                 self.session = None
                 self.status = 'unavailable'
                 self.watts = self.watts_at = self.offered = self.limit = None
-                self.prepared = self.prepare_tried = False
+                # A session opened ahead stays at 0 A (``prepared``); an open start is lost.
+                self.start_at, self.prepare_tried = None, False
                 self.changed.notify_all()
             await websocket.close()
         return websocket
@@ -750,6 +751,8 @@ class Server:
             if unsafe:
                 raise OCPPError('OCPP command requires healthy status and fresh measurements', reason='ocpp_unsafe_state')
             sent.append(True)
+            with self.changed:
+                self.unanswered = False
             result = await self.session.call(message, suppress=False)
             if getattr(result, 'status', None) != 'Accepted':
                 raise OCPPError('OCPP command was rejected', reason='ocpp_command_rejected')

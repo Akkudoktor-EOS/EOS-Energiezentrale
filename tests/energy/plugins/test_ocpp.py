@@ -419,6 +419,61 @@ def test_a_finished_vehicle_found_at_the_start_is_not_told_to_plug_in_again():
     asyncio.run(scenario())
 
 
+def test_a_session_that_stays_preparing_without_readings_can_still_charge():
+    async def scenario():
+        async with station() as (box,cp,_,_):
+            await waiting(box,cp)
+            await asyncio.gather(*cp.tasks)
+            await cp.status('Preparing')
+            with box.server.changed:
+                box.server.watts_at-=121
+            state=await asyncio.to_thread(read,box)
+            assert box.server.transaction and state.watts==0
+            await asyncio.to_thread(box.charge,10,state)
+            assert cp.limits()[-1][0]['limit']==10
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize('early',[False,True])
+def test_a_charge_released_before_the_transaction_arrives_has_a_known_power(early):
+    async def scenario():
+        async with station() as (box,cp,_,_):
+            cp.confirm_start=False
+            with box.server.changed:
+                box.server.watts_at-=121
+            if early:
+                await waiting(box,cp)
+            await asyncio.to_thread(box.charge,10,await asyncio.to_thread(read,box))
+            await cp.started('EOS')
+            state=await asyncio.to_thread(read,box)
+            assert state.enabled and state.watts==0
+    asyncio.run(scenario())
+
+
+def test_a_lost_connection_ends_the_open_start_but_keeps_the_session_at_zero():
+    async def scenario():
+        async with station() as (box,cp,_,_):
+            cp.confirm_start=False
+            await waiting(box,cp)
+            await cp._connection.websocket.close()
+            await until(lambda: box.server.session is None)
+            assert box.server.start_at is None and not box.server.prepare_tried and box.server.prepared
+    asyncio.run(scenario())
+
+
+def test_a_refused_stop_after_a_timeout_is_an_answer():
+    async def scenario():
+        async with station() as (box,cp,_,_):
+            state=await asyncio.to_thread(read,box)
+            with box.server.changed:
+                box.server.unanswered=True
+            cp.profile_status='Rejected'
+            with pytest.raises(OCPPError):
+                await asyncio.to_thread(box.pause,state)
+            assert not box.stops_by_itself()
+    asyncio.run(scenario())
+
+
 async def authorized(cp,tag):
     return (await cp.call(call.Authorize(id_tag=tag))).id_tag_info['status']
 
