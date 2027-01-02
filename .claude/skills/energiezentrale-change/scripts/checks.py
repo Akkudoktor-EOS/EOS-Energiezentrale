@@ -10,7 +10,7 @@ energy/<area> and the folders of AREA_TESTS, tests/integration for the HA layer,
 for tools/, and the tests of documentation, texts, workflows and the frontend changed along with
 the code), without coverage. The full suite with coverage, as in the CI, runs with --all or when
 a change cannot be narrowed down (energy/sdk, model, control, adapters, eos, views and
-measurements, conftest.py, tests/helpers, tests/fixtures, requirements, pytest.ini, other Python
+measurements, conftest.py, tests/helpers, tests/fixtures, pyproject.toml, uv.lock, pytest.ini, other Python
 files). The CI runs the full suite on every push anyway.
 """
 import argparse
@@ -45,7 +45,7 @@ def changed(base):
 
 
 # Used by the tests of other areas as well: a fault there shows outside the tests of its own area.
-FULL_SUITE = re.compile(r'(^|/)conftest\.py$|^tests/(helpers|fixtures)/|^requirements|^pytest\.ini$|'
+FULL_SUITE = re.compile(r'(^|/)conftest\.py$|^tests/(helpers|fixtures)/|^(pyproject\.toml|uv\.lock|pytest\.ini)$|'
                         rf'^{INTEGRATION}/energy/(sdk|model|control|adapters|eos|views|measurements)/.*\.py$')
 # Folders besides tests/energy/<area> that run code of the area its own tests do not reach
 # (measured with the coverage per test folder).
@@ -105,7 +105,7 @@ def pytest_targets(files):
 def plan(files, everything):
     def any_(pattern):
         return everything or any(re.search(pattern, f) for f in files)
-    python = any_(r'\.py$|^requirements|^pytest\.ini$|^ruff\.toml$|^mypy\.ini$')
+    python = any_(r'\.py$|^pyproject\.toml$|^uv\.lock$|^pytest\.ini$|^ruff\.toml$|^mypy\.ini$')
     backend = any_(rf'^{INTEGRATION}/.*\.py$|^{INTEGRATION}/energy/i18n/')
     npm = shutil.which('npm') or 'npm'
     head = git('rev-parse', 'HEAD').strip()
@@ -128,9 +128,15 @@ def plan(files, everything):
             ('mypy', [PY, '-m', 'mypy'], ROOT),
             ('bandit', [PY, '-m', 'bandit', '-q', '-r', 'custom_components', 'tools', '-ll'], ROOT),
         ]
-    if any_(r'^requirements'):
-        checks.append(('pip-audit (network)', [PY, '-m', 'pip_audit', '-r', 'requirements-dev.txt', '-r',
-                                               'requirements-test.txt', '--strict'], ROOT))
+    if any_(r'^(pyproject\.toml|uv\.lock)$'):
+        uv, exported = shutil.which('uv') or 'uv', '.security-results/requirements.txt'
+        checks += [
+            ('uv.lock (network)', [uv, 'lock', '--check'], ROOT),
+            ('uv export', [uv, 'export', '--locked', '--all-groups', '--no-emit-project', '--quiet',
+                           '--output-file', exported], ROOT),
+            ('pip-audit (network)', [PY, '-m', 'pip_audit', '-r', exported, '--require-hashes', '--disable-pip',
+                                     '--strict'], ROOT),
+        ]
     # tests/js/release_workflow.test.cjs also checks the CI workflow.
     if backend or any_(r'panel/web/.*\.js$|^tests/js/|^tools/.*\.cjs$|^\.github/workflows/'):
         checks += [

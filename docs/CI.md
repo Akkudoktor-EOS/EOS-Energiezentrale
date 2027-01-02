@@ -6,14 +6,15 @@
 Verpflichtender Sammelstatus: **Required checks**. Er hängt ab von:
 
 - Job „Tests Home Assistant 2026.12“: fachliche Tests und HA-Schnittstellentests mit
-  Python 3.14 / HA 2026.12.3, parallel über pytest-xdist (`-n auto`), mit pip-Cache.
+  Python 3.14 / HA 2026.12.3, parallel über pytest-xdist (`-n auto`). uv installiert die Versionen aus `uv.lock`;
+  passt die Datei nicht zu `pyproject.toml`, schlägt der Job fehl (`uv sync --locked`).
 - Job „Lint and types“: Ruff (`ruff.toml`) für `custom_components` und `tools` sucht nach Fehlern,
   blockierenden Aufrufen in async-Funktionen und Zeitangaben ohne Zeitzone; mypy (`mypy.ini`)
   prüft die Typen der Integration. Formatierung und Importreihenfolge werden nicht geprüft.
 - Job „Panel and frontend“, parallel zu den Python-Tests: JavaScript-Syntax, Tests der
   authentifizierten Panel-Kommunikation und das Frontend unter `frontend/`. Panel- und
   Komponententests nutzen den echten Python-Backend-Vertrag (`tests/js/backend.cjs`); der
-  Job installiert dafür `requirements-test.txt` mit pip-Cache. Frontend:
+  Job installiert dafür die Gruppe `test` aus `pyproject.toml`. Frontend:
   `npm ci --ignore-scripts`, Typprüfung (`vue-tsc`), Komponententests (Vitest) und
   Build des Vue-Bundles; `npm audit --audit-level=moderate` im Sicherheitsjob.
 - Bandit, Semgrep CE für Python/JavaScript (Regeltests und Scan), pip-audit für
@@ -98,7 +99,8 @@ nur die Historie der letzten Releases, die Versionsplanung bleibt richtig.
 
 Die Versionsplanung vergleicht außerdem die gepinnten Abhängigkeiten mit dem
 zuletzt stabil veröffentlichten Quellcommit: exakte Pins (`name==version`) in
-`requirements-dev.txt` und `requirements-test.txt`, exakte Versionen in
+`pyproject.toml` (bei älteren Releases in `requirements-dev.txt` und `requirements-test.txt`;
+Änderungen nur in `uv.lock` zählen nicht), exakte Versionen in
 `dependencies`/`devDependencies` von `frontend/package.json` (auch npm-Aliase mit
 exakter Zielversion wie `npm:@typescript/typescript6@6.0.2`) sowie Actions mit vollständigem
 Commit-SHA in `.github/workflows/*.yml` und `*.yaml`. Versionskommentare
@@ -108,7 +110,7 @@ keinem neuen Stichpunkt namentlich genannt ist, ergänzt sie in den Release-Note
 einen `Bugfixes`-Eintrag, zum Beispiel:
 
 ```markdown
-- Abhängigkeit `homeassistant` von 2026.11.1 auf 2026.11.2 aktualisiert (`requirements-test.txt`); automatisch erfasst.
+- Abhängigkeit `homeassistant` von 2026.11.1 auf 2026.11.2 aktualisiert (`pyproject.toml`); automatisch erfasst.
 ```
 
 Ein reiner Dependabot-PR für ein solches Update braucht damit keinen eigenen
@@ -370,9 +372,9 @@ GitHub wie bei jedem fehlgeschlagenen Lauf benachrichtigt.
 
 `tools/security_sarif.py` konvertiert die JSON-Reports, ordnet Fundstellen zu und
 schreibt auch bei einem erfolgreichen Scan ohne Findings einen leeren SARIF-Report,
-damit GitHub behobene Befunde schließen kann. Direkte Abhängigkeiten werden ihrer
-Requirements-Zeile zugeordnet; transitive Abhängigkeiten erscheinen am Anfang von
-`requirements-test.txt` und werden ausdrücklich als transitiv gekennzeichnet.
+damit GitHub behobene Befunde schließen kann. pip-audit prüft die Versionen aus
+`uv.lock` (`uv export`). Direkte Abhängigkeiten werden ihrer Zeile in `pyproject.toml`
+zugeordnet; transitive Abhängigkeiten erscheinen am Anfang der Datei und werden ausdrücklich als transitiv gekennzeichnet.
 pip-audit liefert keinen CVSS-Wert; die Konvertierung erfindet keine Schweregrade.
 npm-Advisories stehen an der Zeile der Abhängigkeit in `frontend/package.json`,
 transitive am Anfang der Datei; ihr Level folgt dem npm-Schweregrad (critical/high
@@ -510,14 +512,9 @@ Es werden keine Python-Pakete installiert; Home-Assistant-Laufzeit- und
 Testabhängigkeiten bleiben unverändert. `PyYAML` ist eine explizite
 Entwicklungsabhängigkeit für den versionierten Regelkatalog.
 
-Home Assistant pinnt `PyYAML` exakt. Da CI und `pip-audit` `requirements-dev.txt`
-und `requirements-test.txt` gemeinsam installieren, muss `PyYAML` in
-`requirements-dev.txt` genau der Version entsprechen, die die gepinnte
-`homeassistant`-Version verlangt. Dependabot schlägt `PyYAML` deshalb nicht einzeln
-vor (`ignore` in `.github/dependabot.yml`). Ändert ein `homeassistant`-Update den
-PyYAML-Pin, schlägt dessen Installation fehl, bis `PyYAML` im selben PR auf die neue
-HA-Version angehoben ist; die verlangte Version steht in den Paketmetadaten unter
-`https://pypi.org/pypi/homeassistant/<version>/json` (`requires_dist`).
+Home Assistant pinnt `PyYAML` exakt. `PyYAML` steht deshalb ohne Version in
+`pyproject.toml`; `uv.lock` übernimmt die Version, die die gepinnte
+`homeassistant`-Version verlangt, auch bei einem Update von Home Assistant.
 
 Alle Schritte von `github/codeql-action` (`init` und `analyze` in `codeql.yml`,
 `upload-sarif` in `ci.yml`) müssen dieselbe Version verwenden; sonst bricht CodeQL mit

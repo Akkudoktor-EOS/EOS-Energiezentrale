@@ -1,5 +1,6 @@
 """CI-generated versions, immutable source snapshots and safe publication retries."""
 import json
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -277,7 +278,7 @@ def test_malformed_draft_is_rejected(text):
 WORKFLOW = 'steps:\n  - uses: actions/checkout@{sha} # v{version}\n'
 
 
-def dependencies(root, github, old, new, path='requirements-test.txt'):
+def dependencies(root, github, old, new, path=release.PYPROJECT):
     github.files[(BASE, path)] = old
     target = root/path
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -299,13 +300,33 @@ def test_dependency_patch_update_without_entry_gets_an_automatic_bugfix_note(pro
     result = plan(project, github, 'stable', bump='patch')
     assert result['version'] == '0.19.1'
     assert ('- Abhängigkeit `homeassistant` von 2026.11.1 auf 2026.11.2 aktualisiert '
-            '(`requirements-test.txt`); automatisch erfasst.') in result['notes']
+            '(`pyproject.toml`); automatisch erfasst.') in result['notes']
+
+
+def test_the_first_release_with_pyproject_compares_with_the_old_requirements_files(project):
+    github = Repository()
+    only_released_draft(project)
+    github.files[(BASE, 'requirements-dev.txt')] = 'pytest==9.2.0\nPyYAML==6.0.3\n'
+    github.files[(BASE, 'requirements-test.txt')] = 'homeassistant==2026.11.1\nocpp==2.2.0\n'
+    (project/'pyproject.toml').write_text('[dependency-groups]\ndev = [\n    "pytest==9.2.1",\n    "PyYAML",\n]\n'
+                                          'test = [\n    "homeassistant==2026.11.2",  # Comment\n    "ocpp==2.2.0",\n]\n',
+                                          encoding='utf-8')
+    notes = plan(project, github)['notes']
+    assert '`pytest` von 9.2.0 auf 9.2.1' in notes and '`homeassistant` von 2026.11.1 auf 2026.11.2' in notes
+    assert notes.count('automatisch erfasst') == 2
+
+
+def test_every_pin_in_pyproject_is_read():
+    text = (ROOT/release.PYPROJECT).read_text(encoding='utf-8')
+    groups = tomllib.loads(text)['dependency-groups']
+    pins = dict(item.split('==') for group in groups.values() for item in group if '==' in item)
+    assert release._pins(text) == {name.lower(): version for name, version in pins.items()}
 
 
 def test_own_entry_wins_and_minor_updates_and_actions_are_covered_once(project):
     github = Repository()
     only_released_draft(project)
-    dependencies(project, github, 'bandit==1.9.4\npip-audit==2.10.1\n', 'bandit==1.10.0\npip-audit==2.10.1\n', 'requirements-dev.txt')
+    dependencies(project, github, 'bandit==1.9.4\npip-audit==2.10.1\n', 'bandit==1.10.0\npip-audit==2.10.1\n')
     old, new = WORKFLOW.format(sha='1'*40, version='7.0.1'), WORKFLOW.format(sha='2'*40, version='7.0.2')
     for name in ('ci.yml', 'other.yml'):
         dependencies(project, github, old, new, '.github/workflows/'+name)
@@ -424,8 +445,8 @@ def test_major_or_unreadable_dependency_updates_need_an_own_entry(project, old, 
 
 
 def test_added_removed_or_unchanged_dependencies_create_no_entry():
-    previous = {'requirements-test.txt': 'pytest==9.2.0\nold==1.0\n', '.github/workflows/ci.yml': WORKFLOW.format(sha='1'*40, version='7.0.1')}
-    current = {'requirements-test.txt': 'pytest==9.2.0\nnew==2.0\n', '.github/workflows/ci.yml': WORKFLOW.format(sha='1'*40, version='7.0.1')}
+    previous = {'pyproject.toml': 'pytest==9.2.0\nold==1.0\n', '.github/workflows/ci.yml': WORKFLOW.format(sha='1'*40, version='7.0.1')}
+    current = {'pyproject.toml': 'pytest==9.2.0\nnew==2.0\n', '.github/workflows/ci.yml': WORKFLOW.format(sha='1'*40, version='7.0.1')}
     assert release.dependency_changes(current, previous) == []
 
 

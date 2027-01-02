@@ -166,10 +166,11 @@ def bandit(data):
 
 
 def requirement_locations(paths):
+    """Lines of the requirements in pyproject.toml, one quoted requirement per line."""
     result = {}
     for path in paths:
         for line, text in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), 1):
-            match = re.match(r"\s*([A-Za-z0-9][A-Za-z0-9_.-]*)(?:\[[^]]+\])?\s*(?:[<>=!~;]|$)", text)
+            match = re.match(r'\s*"([A-Za-z0-9][A-Za-z0-9_.-]*)(?:\[[^]]+\])?\s*[<>=!~;"]', text)
             if match:
                 name = re.sub(r"[-_.]+", "-", match[1]).lower()
                 result.setdefault(name, []).append(location(path, line))
@@ -284,7 +285,7 @@ def main():
     failed = False
     for name, source, convert in (("bandit", args.bandit, bandit),
                                   ("pip-audit", args.pip_audit,
-                                   lambda data: pip_audit(data, ["requirements-dev.txt", "requirements-test.txt"])),
+                                   lambda data: pip_audit(data, ["pyproject.toml"])),
                                   ("npm-audit", args.npm_audit,
                                    lambda data: npm_audit(data, "frontend/package.json")),
                                   ("trivy-secrets", args.trivy, trivy),

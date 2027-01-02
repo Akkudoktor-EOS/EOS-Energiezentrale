@@ -14,7 +14,8 @@ updates:
       codeql-action:
         patterns:
           - "github/codeql-action*"
-  - package-ecosystem: "pip"
+  # Updates pyproject.toml together with uv.lock; the CI installs with --locked.
+  - package-ecosystem: "uv"
     directory: "/"
     schedule:
       interval: "weekly"
@@ -22,11 +23,6 @@ updates:
       time: "08:00"
       timezone: "Europe/Berlin"
     open-pull-requests-limit: 5
-    ignore:
-      # Home Assistant pins PyYAML exactly; requirements-dev.txt must use the same
-      # version or both files cannot be installed together. PyYAML is raised in the
-      # PR that updates homeassistant in requirements-test.txt (see docs/CI.md).
-      - dependency-name: "pyyaml"
   - package-ecosystem: "npm"
     directory: "/frontend"
     schedule:

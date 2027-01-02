@@ -4,15 +4,10 @@
     {
       "label": "Tests: Abhängigkeiten installieren",
       "type": "process",
-      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "command": "uv",
       "args": [
-        "-m",
-        "pip",
-        "install",
-        "-r",
-        "requirements-dev.txt",
-        "-r",
-        "requirements-test.txt"
+        "sync",
+        "--locked"
       ],
       "options": {
         "cwd": "${workspaceFolder}"

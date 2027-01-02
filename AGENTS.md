@@ -76,13 +76,14 @@ Die folgenden Aufgaben übernimmt der Agent, der einen Dependabot-PR fertigstell
   notwendige zusammenhängende Anpassungen einschließen.
 - Bei npm-Updates `frontend/package.json` und `package-lock.json` gemeinsam prüfen und
   Typprüfung, Vitest, Build und `npm audit` ausführen.
-- Bei Python-Updates beide Requirements-Dateien, die Home-Assistant-Testversion
-  und die verwendete Python-Version berücksichtigen. Keine zusätzlichen
-  Laufzeitabhängigkeiten oder Lockdatei-Formate ohne konkreten Bedarf einführen.
+- Bei Python-Updates `pyproject.toml` und `uv.lock` gemeinsam ändern (`uv lock`) und die
+  Home-Assistant-Testversion sowie die verwendete Python-Version berücksichtigen.
+  Laufzeitabhängigkeiten stehen nur in `manifest.json`; keine zusätzlichen ohne
+  konkreten Bedarf einführen.
 - Erforderliche Code-, Konfigurations-, Dokumentations- und Testanpassungen sowie
   den Eintrag in `changelog.d/` im selben PR ergänzen. Unterschiedliche Updates nicht
   beiläufig bündeln. Für ein reines Patch- oder Minor-Update gepinnter
-  Requirements oder Actions ergänzt die Versionsplanung automatisch einen
+  Abhängigkeiten oder Actions ergänzt die Versionsplanung automatisch einen
   `Bugfixes`-Eintrag (siehe `docs/CI.md`). Für unversionierte Action-Pins ohne
   Versionskommentar erfasst sie stattdessen die alten und neuen vollständigen
   Commit-SHAs, ohne einen Versionssprung oder Kompatibilität zu behaupten.
@@ -177,7 +178,7 @@ als eigenen Lauf.
 Die Prüfungen der CI, etwa zum Nachstellen eines CI-Fehlers:
 
 ```sh
-python -m pip install -r requirements-dev.txt -r requirements-test.txt
+uv sync --locked
 python -m pytest -q -n auto --cov=custom_components.eos_energiezentrale --cov-branch --cov-report=term-missing
 node --check custom_components/eos_energiezentrale/panel/web/loader.js
 node --check custom_components/eos_energiezentrale/panel/web/panel.js
@@ -185,7 +186,8 @@ node --test tests/js/*.test.cjs
 python -m ruff check custom_components tools
 python -m mypy
 python -m bandit -r custom_components tools -ll
-python -m pip_audit -r requirements-dev.txt -r requirements-test.txt --strict
+uv export --locked --all-groups --no-emit-project --quiet --output-file .security-results/requirements.txt
+python -m pip_audit -r .security-results/requirements.txt --require-hashes --disable-pip --strict
 cd frontend
 npm ci
 npm run typecheck

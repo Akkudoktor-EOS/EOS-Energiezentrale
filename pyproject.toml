@@ -1,0 +1,30 @@
+# Development and CI environment only. Home Assistant installs the runtime dependencies
+# from "requirements" in custom_components/eos_energiezentrale/manifest.json.
+[project]
+name = "eos-energiezentrale"
+version = "0.0.0"  # Not used; the CI sets the release version in manifest.json.
+requires-python = ">=3.14.2"
+
+# One requirement per line: tools/release.py and tools/security_sarif.py read the lines.
+[dependency-groups]
+# Test runner, linters and security tools.
+dev = [
+    "pytest==9.2.0",
+    "pytest-cov==7.1.0",
+    "pytest-xdist==3.9.0",
+    "bandit==1.9.4",
+    "pip-audit==2.10.1",
+    "PyYAML",  # Home Assistant pins the exact version; uv.lock follows it.
+    "ruff==0.17.8",
+    "mypy==2.5.0",
+]
+# Home Assistant and the runtime dependencies of manifest.json.
+test = [
+    "homeassistant==2026.12.3",
+    "holidays==0.111",
+    "ocpp==2.2.0",
+]
+
+[tool.uv]
+package = false
+default-groups = ["dev", "test"]

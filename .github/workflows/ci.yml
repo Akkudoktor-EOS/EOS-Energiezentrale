@@ -35,16 +35,16 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-          # Only downloaded wheels are cached; the pinned requirements are installed as before.
-          cache: pip
-          cache-dependency-path: |
-            requirements-dev.txt
-            requirements-test.txt
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.12"
+          require-checksums: "true"
+      # --locked fails if uv.lock does not match pyproject.toml.
       - name: Install test dependencies
-        run: python -m pip install -r requirements-dev.txt -r requirements-test.txt
+        run: uv sync --locked
       # Independent tests run on all runner cores; coverage is combined across the workers.
       - name: Behavioral and native Home Assistant tests
-        run: python -m pytest -q -n auto --cov=custom_components.eos_energiezentrale --cov-branch --cov-report=term-missing
+        run: uv run --no-sync python -m pytest -q -n auto --cov=custom_components.eos_energiezentrale --cov-branch --cov-report=term-missing
 
   lint:
     name: Lint and types
@@ -58,18 +58,18 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-          cache: pip
-          cache-dependency-path: |
-            requirements-dev.txt
-            requirements-test.txt
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.12"
+          require-checksums: "true"
       # mypy reads the types of Home Assistant.
       - name: Install linters and Home Assistant
-        run: python -m pip install -r requirements-dev.txt -r requirements-test.txt
+        run: uv sync --locked
       - name: Ruff
-        run: python -m ruff check --output-format github custom_components tools
+        run: uv run --no-sync python -m ruff check --output-format github custom_components tools
       - name: Mypy
         if: ${{ !cancelled() }}
-        run: python -m mypy
+        run: uv run --no-sync python -m mypy
 
   frontend:
     name: Panel and frontend
@@ -89,10 +89,13 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-          cache: pip
-          cache-dependency-path: requirements-test.txt
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.12"
+          require-checksums: "true"
+      # The tests use .venv/bin/python (tests/js/backend.cjs).
       - name: Install backend dependencies
-        run: python -m pip install -r requirements-test.txt
+        run: uv sync --locked --only-group test
       - name: Browser syntax and authenticated panel bridge
         run: |
           node --check custom_components/eos_energiezentrale/panel/web/loader.js
@@ -129,19 +132,25 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.12"
+          require-checksums: "true"
       - name: Install security tools
         id: tools
-        run: python -m pip install -r requirements-dev.txt
+        run: uv sync --locked --only-group dev
       # Preserve scanner failures, but let every scanner and the SARIF upload run.
       - name: Python static security analysis
         id: bandit
         continue-on-error: true
-        run: python -m bandit -r custom_components tools -ll --format json --output "$RUNNER_TEMP/bandit.json"
+        run: uv run --no-sync python -m bandit -r custom_components tools -ll --format json --output "$RUNNER_TEMP/bandit.json"
       - name: Audit development and Home Assistant test dependencies
         id: audit
         continue-on-error: true
         timeout-minutes: 4
-        run: python -m pip_audit -r requirements-dev.txt -r requirements-test.txt --strict --format json --output "$RUNNER_TEMP/pip-audit.json"
+        run: |
+          uv export --locked --all-groups --no-emit-project --quiet --output-file "$RUNNER_TEMP/requirements.txt"
+          uv run --no-sync python -m pip_audit -r "$RUNNER_TEMP/requirements.txt" --require-hashes --disable-pip --strict --format json --output "$RUNNER_TEMP/pip-audit.json"
       - name: Audit frontend dependencies
         id: npm_audit
         continue-on-error: true
@@ -158,14 +167,14 @@ jobs:
         continue-on-error: true
         env:
           SEMGREP: ${{ steps.semgrep_tools.outputs.executable }}
-        run: python tools/semgrep_scan.py --executable "$SEMGREP" --test
+        run: uv run --no-sync python tools/semgrep_scan.py --executable "$SEMGREP" --test
       - name: Semgrep Python and JavaScript security analysis
         id: semgrep
         if: ${{ !cancelled() && steps.semgrep_tools.outcome == 'success' && steps.semgrep_rules.outcome == 'success' }}
         continue-on-error: true
         env:
           SEMGREP: ${{ steps.semgrep_tools.outputs.executable }}
-        run: python tools/semgrep_scan.py --executable "$SEMGREP" --output "$RUNNER_TEMP/semgrep.json"
+        run: uv run --no-sync python tools/semgrep_scan.py --executable "$SEMGREP" --output "$RUNNER_TEMP/semgrep.json"
       - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
         with:
           version: v0.76.2
@@ -178,7 +187,7 @@ jobs:
         id: reports
         if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         run: >-
-          python tools/security_sarif.py
+          uv run --no-sync python tools/security_sarif.py
           --bandit "$RUNNER_TEMP/bandit.json"
           --pip-audit "$RUNNER_TEMP/pip-audit.json"
           --npm-audit "$RUNNER_TEMP/npm-audit.json"
