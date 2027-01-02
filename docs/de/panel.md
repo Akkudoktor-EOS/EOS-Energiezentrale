@@ -326,9 +326,12 @@ Die angezeigten Grenzen beziehen sich auf 230 V und 50 Hz. Die Linien für EN 50
 Die konfigurierte Netzleistung muss die Gesamtwirkleistung dieses Zählers sein.
 Aktiviere seine Spannungssensoren A, B und C in Home Assistant. Alle vier Sensoren
 müssen Werte liefern. Die Zuordnung über die Shelly-Integration ist unabhängig von
-Sprache und Entitätsnamen. Erforderlich ist lokaler HTTP-Lesezugriff über eine
-private IPv4-Adresse auf Port 80 ohne Anmeldung. Ist das nicht möglich,
-bleibt der 5-Minuten-Verlauf verfügbar. Der erste Wochenabruf kann einige Minuten dauern.
+Sprache und Entitätsnamen. Erforderlich ist lokaler HTTP-Lesezugriff auf Port 80 ohne
+Anmeldung. Die Energiezentrale nimmt dafür die Adresse, die die Shelly-Integration beim
+Gerät in Home Assistant einträgt: eine private IPv4-Adresse oder einen Namen auf `.local`.
+Ist das nicht möglich, bleibt der 5-Minuten-Verlauf verfügbar. Verlangt der Zähler ein
+Passwort, bietet der Netzmonitor die Minutensuche bis zum nächsten Neuladen der
+Integration nicht mehr an. Der erste Wochenabruf kann einige Minuten dauern.
 
 Das separate Messbeispiel unter **Index & KIT** stammt von
 [Marvin Dorn et al., KIT, 2026](https://doi.org/10.5281/zenodo.22826984), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

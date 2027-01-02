@@ -462,6 +462,9 @@ als INFO. Bei optionalen Abfragen gibt es folgende DEBUG-Meldungen.
 - `grid_observation minutes unavailable (<Ausnahmetyp>)` (Shelly-Minutenfenster)
   oder `grid_observation week unavailable (<Ausnahmetyp>)` (Shelly-Wochensuche).
 
+Verlangt der Zähler ein Passwort, erscheint einmal `grid_observation meter needs a password; no
+minute data until the next reload` als INFO; die Minutensuche wird bis dahin nicht mehr angeboten.
+
 Die 5-Minuten-Spannungswerte bleiben bei diesen optionalen Fehlern verfügbar.
 Messlücken und Indexstufen erzeugen keine Warnung. Die Meldungen enthalten weder
 Messwerte noch Sensornamen oder Geräteadressen.
@@ -868,6 +871,9 @@ the following DEBUG messages.
   `grid_observation price history unavailable` (price).
 - `grid_observation minutes unavailable (<exception type>)` (Shelly minute window)
   or `grid_observation week unavailable (<exception type>)` (Shelly weekly scan).
+
+If the meter asks for a password, `grid_observation meter needs a password; no minute data until
+the next reload` appears once at INFO level, and the minute search is no longer offered until then.
 
 Five-minute voltage readings remain available if these optional queries fail.
 Gaps and index levels do not trigger warnings. These messages omit readings,
