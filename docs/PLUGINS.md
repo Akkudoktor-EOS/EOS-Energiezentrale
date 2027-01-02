@@ -15,6 +15,7 @@ wird die Tabelle angepasst.
 | Huawei SUN2000 with LUNA2000 / Modbus TCP | `huawei_modbus` | 🧪 Im Praxistest | SUN2000 mit LUNA2000 über SDongle; Steuerung stabil, vereinzelte Timeouts des SDongle ([#98](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/98)). Zweite Anlage im Aufbau: SUN2000 10 kWp mit 10-kWh-Akku |
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
+| Anker SOLIX / Modbus TCP | `anker_modbus` | Emulator | Hardwaretest steht aus |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
 | Sungrow hybrid inverter / Modbus TCP | `sungrow_modbus` | Kurzer Hardwaretest | SH10RT-20 am LAN-Anschluss mit Pylontech-Akku: Messwerte, Einrichtung, Netzladen nach Plan, Entladesperre, Freigabe, Neustart während des Netzladens ([#281](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/281)). Offen: Ende des Netzladens ohne Lebenszeichen, Dauerbetrieb, WiNet-S und andere Bauarten |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
@@ -463,6 +464,144 @@ unbeaufsichtigtem Betrieb erforderlich.
 Referenzen: [Fronius GEN24 Modbus-Handbuch](https://manuals.fronius.com/html/4204102649/en-US.html),
 [SunSpec-Modell 124](https://github.com/sunspec/models/blob/master/json/model_124.json),
 [SunSpec-Modell 160](https://github.com/sunspec/models/blob/master/json/model_160.json).
+
+## Anker SOLIX über Modbus TCP
+
+Das Plugin `anker_modbus` liest Anker-Speicher direkt vom Gerät. Auf Wunsch lässt es den Akku ruhen,
+wenn EOS das Laden oder Entladen begrenzt. Ab Werk ist das aus, dann schreibt es keine Register.
+
+**Stand:** Bisher nur mit einem Geräteemulator geprüft, noch an keinem echten Gerät. Die Steuerung
+erst einschalten, wenn Ladestand und Leistungen mit der Anzeige der Anker-App übereinstimmen.
+
+| Gerät | Lesen | Steuern |
+| --- | --- | --- |
+| Solarbank Max AC, Solarbank 4 E5000 Pro, X1 (nur ein einzelnes Gerät) | ja | ja; die Register sind von Anker beschrieben und laut Nutzerberichten in Betrieb |
+| Solarbank Max, XE, XE AC | ja | ja; die Register sind von Anker beschrieben, Nutzerberichte fehlen |
+| Power Dock ab Firmware 1.0.3.0 mit Solarbank 1, 2 oder 3 | ja | nein |
+| Solarbank E1600, 2 und 3 ohne Power Dock | nein, laut Anker kein lokales Modbus | nein |
+
+Das Plugin erkennt das Gerät an Modellname und Seriennummer. Bei einem anderen Gerät liest und
+schreibt es nichts.
+
+**Vorbereitung**
+
+- **Modbus TCP einschalten:** Solarbank in der Anker-App unter „Three-Party Control Settings“, X1 in der App
+  „Anker SOLIX Professional“ unter „Communication Settings“ (Installateur).
+- **Zähler:** Einen von Anker unterstützten Zähler in der App koppeln, im selben Netz wie der Speicher. Ohne ihn
+  regelt der Speicher den Eigenverbrauch nicht, und mehrere Solarbanks entluden sich gar nicht.
+- **In der App den Betriebsmodus Eigenverbrauch wählen.** Bei Zeitplan, dynamischem Tarif oder KI-Modus schaltet sich
+  die Steuerung ab (`storage_mode`).
+- **Andere Steuerungen ausschalten,** auch evcc und Automationen. Die Integration „Anker SOLIX Official“ schaltet
+  den Speicher beim Verbinden selbst auf Steuerung von außen; die Steuerung durch EOS schaltet sich dann ab
+  (`forcible_foreign`). Vor dem Entfernen dort 0 W einstellen, danach in der App wieder den Eigenverbrauch wählen.
+- **Keine alte Leistung stehen lassen:** Steht an einer Solarbank noch eine Leistung einer früheren Steuerung, lässt
+  das Plugin sie nicht ruhen, und die Steuerung schaltet sich ab (`forcible_foreign`). Der Moduswechsel würde diese
+  Leistung sofort wirksam machen, und vorher auf 0 W setzen lässt sie sich im Eigenverbrauch nicht. Abhilfe: mit der früheren Steuerung 0 W einstellen.
+  Der X1 nimmt die 0 W vorher an.
+
+**Einstellungen**
+
+| Feld | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Speichers. |
+| `port`, `unit_id` | Modbus-TCP-Port und Modbus-Adresse, Vorgabe 502 und 1. |
+| `remote_control` | Steuerung erlauben, Vorgabe aus. |
+| `battery_max_charge_w`, `battery_max_discharge_w` | Größte Lade- und Entladeleistung, Pflicht für die Steuerung, ohne Vorgabe. EOS plant mit diesen Werten. Das Gerät selbst nennt nur, was gerade möglich ist. |
+
+Die Einrichtung fragt zuerst nach der Adresse und füllt die Größe des Akkus aus.
+
+**Messwerte** (Funktion 04)
+
+| Wert | Adresse |
+| --- | --- |
+| Betriebszustand, Ladestand | 10000, 10014 |
+| Akkuleistung (positiv = Entladen) | 10008 |
+| AC-Leistung (positiv = Abgabe), Netzleistung (positiv = Bezug) | 10006, 10012 |
+| PV-Leistung der eigenen Eingänge | 10002, X1: 10183 |
+
+- Die Zahlen des X1 haben das niedrige Wort zuerst, alle anderen das hohe.
+- Zeigt das Gerät seit dem Verbinden als Netzleistung nur 0 W, gilt sie als fehlend: So sieht ein Gerät
+  ohne Zähler aus.
+- Meldet das Gerät Inselbetrieb (10000 = 2), gilt das als Notstrom, bis es wieder Netzbetrieb meldet (1).
+  Bereitschaft (3) und Störung (4) sagen nichts über das Netz. Bereitschaft hält einen gemeldeten Netzbetrieb aktuell,
+  solange das Gerät ihn zuletzt vor weniger als 120 s bestätigt hat; eine Störung tut das nie. Danach pausiert die
+  Steuerung, bis das Gerät wieder Netzbetrieb meldet. Bei jedem anderen Wert, den Anker nicht beschreibt, gilt der
+  Netzstatus als unbekannt, und der Speicher bekommt keinen Befehl.
+- Eine Solarbank mit Firmware 1.0.3.13 meldet laut Anker Laden und Entladen falsch.
+
+**Steuerung** (`remote_control`)
+
+Anker-Speicher kennen keine Lade- oder Entladegrenze, nur eine feste Leistung im Modus „Steuerung von außen“
+(10064 = 3, Leistung in 10071). Die Steuerung hat deshalb nur zwei Zustände: Der Speicher **regelt selbst**
+auf Eigenverbrauch, oder er **ruht** mit 0 W.
+
+| Befehl | Wirkung |
+| --- | --- |
+| Volle Leistung in beide Richtungen, Freigabe | Speicher regelt selbst |
+| Entladen sperren | Bei PV-Überschuss regelt der Speicher selbst und lädt, sonst ruht er |
+| Laden sperren | Braucht das Haus mehr, als die PV liefert, regelt der Speicher selbst und entlädt, sonst ruht er |
+| Grenze dazwischen | Speicher regelt selbst, solange er die Grenze dabei höchstens um 100 W überschreitet, sonst ruht er |
+| Laden aus dem Netz | Nicht angeboten, siehe unten |
+
+- **Ruhen beginnt sofort.** Solange das Entladen begrenzt ist, endet es höchstens alle 10 Minuten, und bei einer Sperre
+  erst ab 200 W Überschuss oder Bedarf. Darf der Akku frei entladen, endet es sofort.
+  Wie oft der Speicher den Wechsel verträgt, sagt Anker nicht. Zieht eine Wolke
+  durch, bleibt deshalb kurz PV-Überschuss ungenutzt. Bis zum nächsten Befehl kann der Akku auch bei gesperrtem
+  Entladen kurz entladen.
+- **Solarbank mit eigenen PV-Eingängen:** Die 0 W gelten laut Anker für den Netzanschluss des Geräts. Der PV-Strom
+  dieser Eingänge lädt beim Ruhen den Akku, statt das Haus zu versorgen, auch wenn EOS das Laden begrenzt.
+- **In Gruppen** mit anderen Speichern folgt der Speicher seinem Zähler und damit dem ganzen Haus. Seinen Anteil kann er
+  nicht einhalten, und den Gesamtbedarf kennt er nicht. Er regelt deshalb selbst, sobald er laden oder entladen darf,
+  und ruht nur bei einer Sperre. Eine Teilgrenze beim Entladen wirkt in der Gruppe also nicht.
+- **Akku hilft beim Autoladen:** Der Speicher regelt dabei selbst und gleicht aus, was der PV fehlt. Sein eigenes
+  Laden lässt sich nicht zugleich sperren: Bleibt kurz Überschuss, etwa bis das Auto anläuft, lädt er damit. Verlangt
+  die Steuerung mehr als die eingetragene Entladeleistung, lehnt das Plugin den Befehl ab (`not_acknowledged`).
+- **Störung am Gerät** (10000 = 4): Der Speicher bekommt keinen Befehl, und die Steuerung pausiert, bis das Gerät wieder
+  Netzbetrieb meldet. Dann macht sie von selbst weiter.
+- **Freigabe:** Das Plugin setzt die Leistung auf 0 W und wählt den Eigenverbrauch. Beim X1 endet dabei ein in
+  der App gewählter Modus; er muss dort neu gewählt werden.
+- **Bestätigung:** Zeigt der Speicher den Befehl nach 6 Minuten nicht an, schreibt das Plugin ihn noch bis zu dreimal
+  und meldet dann `settings_unconfirmed`. Danach versucht es das bei eingeschalteter Steuerung alle 6 Stunden,
+  nach der Freigabe gar nicht mehr. Lässt sich die Einstellung nach der Freigabe eine halbe Stunde lang nicht lesen,
+  meldet es das ebenfalls.
+- **Ende abgelehnt:** Lehnt der Speicher das Ende des Ruhens ab, obwohl er frei entladen dürfte, gilt der Befehl als
+  unbestätigt (`not_acknowledged`): Nach 30 Sekunden schaltet sich die Steuerung ab und versucht die Freigabe weiter.
+- **Wirkung:** Bleibt die Akkuleistung beim Ruhen 75 s lang über 300 W, sendet das Plugin den Befehl noch einmal,
+  nach 150 s schaltet sich die Steuerung ab (`readback_mismatch`). Solange die Leistung sinkt (um je 500 W), wartet
+  das Plugin weiter. Eine mögliche Ursache ist der Reserve-Ladestand der App: Liegt der Ladestand darunter,
+  lädt eine Solarbank von selbst mit voller Leistung aus dem Netz.
+- **Notstrom:** Ohne Netz ruht der Speicher nie; ein laufendes Ruhen endet mit dem nächsten Befehl.
+- **Anderer Speicher unter derselben Adresse:** Das Plugin merkt sich beim Ruhen eine Prüfsumme der Seriennummer und
+  liest die Nummer vor jedem Befehl und jeder Freigabe neu. Antwortet ein anderer Speicher, bekommt er die Freigabe nicht
+  (`device_identity`). Bleibt es 6 Minuten bei dem anderen, gilt der Speicher als ausgetauscht, und die Steuerung beginnt
+  von vorn; im Protokoll steht `device_exchanged`. Der ausgetauschte Speicher ruht eventuell noch: Dann in der App den
+  Eigenverbrauch wählen.
+- **Nur ein Regler:** Setzt etwas anderes eine Leistung oder wählt die App einen anderen Modus, schaltet sich die
+  Steuerung ab und lässt die fremde Einstellung stehen, auch bei der Freigabe. Geprüft wird das vor jedem Befehl.
+- **Gemerkte Werte verloren:** Beim Ruhen merkt sich das Plugin den Betriebsmodus und die Prüfsumme. Fehlt das nach
+  einem Neustart, ist unklar, wer den Speicher steuert. Die Freigabe schreibt dann nichts und scheitert
+  sichtbar (`power_limits_invalid`). Steht der Speicher auf Steuerung von außen, schaltet sich die Steuerung mit dem
+  nächsten Befehl ab. Abhilfe: in der App
+  den Eigenverbrauch wählen. Erledigt ist die Freigabe, wenn der Speicher ihn 6 Minuten lang zeigt: So lange kann er
+  ein Ruhen von vorher verspätet anzeigen. Taucht es auf, meldet das Plugin `settings_unconfirmed`.
+- **Neue IP-Adresse:** Ändert sich die Adresse, während der Speicher ruht, kennt das Plugin das Ruhen an der neuen
+  Adresse nicht. Es schreibt nichts, und die Steuerung schaltet sich ab (`forcible_foreign`). Abhilfe: in der App den
+  Eigenverbrauch wählen und die Steuerung wieder übernehmen. Am besten dem Speicher eine feste Adresse geben.
+
+**Bei einem Ausfall von Home Assistant**
+
+- **Eine Solarbank hat kein Zeitlimit.** Hat sie gerade geruht, ruht sie weiter: Der Akku lädt und entlädt nicht, bis
+  Home Assistant wieder läuft oder in der App der Eigenverbrauch gewählt wird.
+- **Der X1** kehrt laut Anker nach der in 10080 eingestellten Zeit (ab Werk 30 Minuten) zum Eigenverbrauch zurück.
+  evcc berichtet dagegen, dass er das nicht tut.
+
+**Warum kein Netzladen?** Fällt Home Assistant beim Laden aus, würde eine Solarbank unbemerkt weiterladen, bis sie
+voll ist. Beim X1 widersprechen sich Anker und evcc. Bestätigt eine Messung das Zeitlimit des X1, lässt sich Netzladen
+dafür ergänzen. Plant EOS ein Netzladen, sperrt die Steuerung stattdessen das Entladen und meldet das.
+
+Quellen: „Anker SOLIX Modbus Protocol“ V1.0.0 und „Anker SOLIX X1 Series Modbus Protocol“ V1.0.0, Ankers Integration
+[ha-anker-solix-official](https://github.com/anker-charging/ha-anker-solix-official) und die Nutzerberichte dort,
+[anker-x1-ha](https://github.com/afewyards/anker-x1-ha) und [evcc](https://github.com/evcc-io/evcc) (alle drei MIT).
 
 ## Deye SUN-12K-SG04LP3-EU direkt über Modbus
 
@@ -1934,6 +2073,20 @@ Die Regelung speichert nur Änderungen, sofort auf den Datenträger (`held_limit
 offene Rückgabe nach dem Start nach. Derzeit nutzen das `victron_modbus` und
 `sungrow_modbus`.
 
+**Grenzen, die dauerhaft im Gerät stehen.** Begrenzt ein Plugin den Speicher über Einstellungen ohne
+Zeitlimit, übernimmt `KeptSettings` (`energy/plugins/_transport/kept_settings.py`) das Merken, Bestätigen,
+Wiederholen und Zurückstellen, für jede Einstellung einzeln. Das Plugin leitet eine Klasse ab, nennt
+Register und mögliche Werte und liefert `read`, `write`, `refused` und `possible`; `device` erkennt auf
+Wunsch ein ausgetauschtes Gerät, `valid` Werte, die einzeln möglich sind, aber nicht zusammen passen. Der
+Treiber ruft `confirm` bei jeder Messung, auch einer gescheiterten, `command` für einen Befehl und `give_back`
+für die Freigabe auf. Vor jedem Schreiben werden Gerät und Einstellungen neu gelesen; die Funktion, die `command`
+die Grenzen nennt, läuft danach und rechnet mit der Messung, die dann gilt. Ein Befehl endet mit der ersten
+Anfrage, die scheitert; die Rückgabe macht mit den übrigen Einstellungen weiter. Ein Wert ohne Antwort wird
+höchstens dreimal hintereinander gesendet, dann entscheidet nach `SETTLE_S`, was das Gerät zeigt. Sind die
+gemerkten Werte nicht brauchbar, schreibt die Freigabe nichts und scheitert; der nächste Befehl nimmt die Werte
+im Gerät als die des Nutzers. Ausgenommen sind Werte in `BLOCKS`, die den Speicher sperren: Dann muss der Nutzer
+sie zuerst am Gerät ändern.
+
 Ein Plugin mit eigenem Transport kann den Probebetrieb trotzdem anbieten, wenn es `shadow_capable = True`
 setzt (Klassenattribut von `WallboxDriver`). Es übergibt dann **jeden** Schreibzugriff zuerst an
 `self.ha.hold(schlüssel, wert)` (der Schlüssel ist der eigene Name der Einstellung, etwa `goe.amp`) und
@@ -2100,6 +2253,9 @@ und Wechselrichterleistung abgeleitete Messung nicht als Standortsumme verwendet
 Speicher können `nameplate(self)` implementieren und ein `BatteryNameplate` liefern (Größe, größte
 Lade- und Entladeleistung, Hybrid, misst den Netzanschluss; `None`, wo das Gerät nichts sagt). Die
 Einrichtung fragt es einmal, nachdem die Adresse feststeht, nur lesend, und schlägt die Werte vor.
+Ein Passwortfeld mit `required=True` steht mit auf der Adressseite. Braucht das Plugin weitere Pflichtangaben,
+z. B. eine Zählrichtung, fragt die geführte Einrichtung erst beim Speichern und übernimmt dann nur noch,
+ob das Gerät den Netzanschluss misst.
 
 Speicher können `power_limits(self, states)` implementieren und aktuelle
 Hardwaregrenzen als Tupel `(max_charge_w, max_discharge_w)` melden. `None` verwendet

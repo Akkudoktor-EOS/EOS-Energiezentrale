@@ -9,7 +9,7 @@ import pytest
 
 from custom_components.eos_energiezentrale.energy.control.drivers import WALLBOX_DRIVERS
 from custom_components.eos_energiezentrale.energy.plugins import (
-    deye_modbus, fronius_modbus, huawei_modbus, sma_modbus, sungrow_modbus, victron_modbus,
+    anker_modbus, deye_modbus, fronius_modbus, huawei_modbus, sma_modbus, sungrow_modbus, victron_modbus,
 )
 from custom_components.eos_energiezentrale.energy.plugins.solarassistant import SETTING_DOMAINS
 from custom_components.eos_energiezentrale.energy.plugins.solaredge_ha import SETTINGS as SOLAREDGE_SETTINGS
@@ -23,6 +23,7 @@ from custom_components.eos_energiezentrale.energy.sdk.write_report import entity
 from helpers import goe, nrgkick
 from helpers.common import NOW, ROOT
 from helpers.deye_modbus import deye
+from helpers.anker_modbus import anker
 from helpers.fronius_modbus import inverter
 from helpers.huawei_modbus import huawei
 from helpers.sma_modbus import sma
@@ -108,9 +109,11 @@ def test_entity_drivers_report_their_setting_names_and_send_the_same_commands():
     (inverter, [BatteryCommand('limits', 1000, 500), BatteryCommand('grid_charge', 800)]),
     (lambda: sma(remote_control=True, grid_charge_supported=True),
      [BatteryCommand('limits', 1000, 500), BatteryCommand('grid_charge', 800)]),
+    (lambda: anker(remote_control=True, battery_max_charge_w=2500, battery_max_discharge_w=800),
+     [BatteryCommand('limits', 1000, 500), BatteryCommand('limits', 2500, 800)]),
     (lambda: sungrow(remote_control=True, grid_charge_supported=True),
      [BatteryCommand('limits', 1000, 500), BatteryCommand('grid_charge', 800)]),
-], ids=['deye_modbus', 'huawei_modbus', 'victron_modbus', 'fronius_modbus', 'sma_modbus', 'sungrow_modbus'])
+], ids=['deye_modbus', 'huawei_modbus', 'victron_modbus', 'fronius_modbus', 'sma_modbus', 'anker_modbus', 'sungrow_modbus'])
 def test_modbus_drivers_report_every_register_write_and_send_the_same_with_a_listener(site, commands):
     def run(listener):
         with site() as opened:
@@ -260,7 +263,8 @@ def test_a_switched_socket_is_counted_as_charging_on_and_off():
 def test_every_fixed_setting_name_has_a_text(language):
     path = ROOT / 'custom_components' / 'eos_energiezentrale' / 'energy' / 'i18n' / f'{language}.json'
     texts = json.loads(path.read_text(encoding='utf-8'))['messages']
-    names = {name for plugin in (deye_modbus, fronius_modbus, huawei_modbus, sma_modbus, sungrow_modbus, victron_modbus)
+    names = {name for plugin in (anker_modbus, deye_modbus, fronius_modbus, huawei_modbus, sma_modbus,
+                                   sungrow_modbus, victron_modbus)
              for name in plugin.SETTINGS.values()}
     names |= set(SETTING_DOMAINS) | set(SOLAREDGE_SETTINGS) | {'enable', 'current', 'phases', 'simulate_unplugging', 'charging_profile',
                                      'remote_start', 'meter_config', 'power_switch', 'program', 'button', 'switch'}
