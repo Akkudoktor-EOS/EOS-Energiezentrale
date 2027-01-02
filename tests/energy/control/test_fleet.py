@@ -274,6 +274,17 @@ class FleetRequirements(FleetCase):
         restored=create_controller(ha,opts,directory)
         self.assertEqual({key:child.config.daily["target_soc"] for key,child,_ in restored.controllers},{"first":70,"second":90})
 
+    def test_goals_sent_to_eos_are_remembered_when_the_first_vehicle_is_removed(self):
+        app,ha,opts,directory=self.setup_fleet()
+        entry={"kept":60,"written":[80]}
+        for _,child,_ in app.controllers:
+            resource=child.config.options["vehicle_resource"]
+            child.config.goal_records.put("http://eos",resource,{**entry,"kept":50 if resource=="ev1" else 60})
+        opts["vehicles"]=json.dumps(definitions()[1:])
+        restored=create_controller(ha,opts,directory)
+        self.assertEqual(restored.config.goal_records.get("http://eos","ev2"),entry)
+        self.assertEqual(restored.config.goal_records.get("http://eos","ev1"),{**entry,"kept":50})
+
     def test_invalid_vehicle_settings_do_not_partially_save(self):
         app,_,_,_=self.setup_fleet()
         before=[deepcopy(child.config.daily) for _,child,_ in app.controllers]

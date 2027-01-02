@@ -190,14 +190,14 @@ class FleetController(Controller):
         self.fleet_display_values=DisplayValues(options.get("display_hold_s",900))
         self.fleet_consumption=ConsumptionBalance()
         self.fleet_alignment=ChargeTransitionDisplay(options.get("display_hold_s",900),options.get("display_transition_s",30))
-        shadow=None
+        shadow=goal_records=None
         for index,(identity,values) in enumerate(vehicles):
             child_dir=directory if index==0 else directory/"vehicles"/identity
             child_dir.mkdir(parents=True,exist_ok=True)
             proxy=MeteredAdapter(ha,values,identity,self.targets)
-            # One shadow mode state for the site: loaded with the primary configuration, shared by the others.
-            config=Configuration(values,proxy,child_dir,shadow=shadow)
-            shadow=config.shadow
+            # One shadow mode state and one record of vehicle goals for the site: loaded with the primary configuration, shared by the others.
+            config=Configuration(values,proxy,child_dir,shadow=shadow,goal_records=goal_records)
+            shadow,goal_records=config.shadow,config.goal_records
             config.wallbox.diagnostic_scope = f'vehicle/{index+1}/wallbox'
             if index==0:
                 self.battery_driver=config.battery

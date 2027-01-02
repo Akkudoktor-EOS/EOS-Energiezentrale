@@ -6,6 +6,7 @@ from unittest.mock import Mock, patch
 import pytest
 
 from custom_components.eos_energiezentrale.energy.adapters.eos_api import EOS
+from custom_components.eos_energiezentrale.energy.adapters.goal_records import GoalRecords
 from custom_components.eos_energiezentrale.energy.control.settings import daily_settings
 from custom_components.eos_energiezentrale.energy.eos.measurements import MeasurementSync, device_samples
 from custom_components.eos_energiezentrale.energy.views.status import view_state
@@ -78,6 +79,12 @@ def test_without_the_goal_option_nothing_is_written(case):
     view = run(case, range(0, 300, 15))
     assert view['errors'] == {}
     case.eos.vehicle_values.assert_not_called()
+
+
+def test_without_the_goal_option_a_plan_without_the_car_is_complete(case):
+    keep(case, goals=False)
+    view = run(case, range(0, 900, 15), planned=False)
+    assert view['errors'] == {} and 'eos_plan_incomplete' not in codes(view)
 
 
 @pytest.mark.parametrize('missing', sorted(VALUES))
@@ -205,7 +212,8 @@ def test_a_highest_soc_changed_in_eos_meanwhile_counts():
 
 
 def client(tmp_path, external=True):
-    return EOS('http://eos:8503', external=external, vehicle_goals=True, goal_file=tmp_path / 'vehicle_goals.json')
+    return EOS('http://eos:8503', external=external, vehicle_goals=True,
+               goal_records=GoalRecords(tmp_path / 'vehicle_goals.json'))
 
 
 @pytest.mark.parametrize('applied', (True, False))
@@ -254,3 +262,45 @@ def test_the_capacity_of_eos_counts_for_the_own_car_of_each_wallbox(case):
     case.app.assigned_car = 'second'
     case.app.apply_eos_vehicle({**VALUES, 'capacity_wh': 41000}, NOW)
     assert case.app.config.options['capacity_wh'] == 60000
+    case.app.assignment_point, case.app.assigned_car = 'vehicle', 'second'
+    case.app.car_profiles = {'vehicle': {'capacity_wh': 77000}, 'second': {'capacity_wh': 41000}}
+    case.app.apply_eos_vehicle(dict(VALUES), NOW)
+    case.app.apply_car('second')
+    case.app.apply_car('vehicle')
+    assert case.app.config.options['capacity_wh'] == 60000
+
+
+@pytest.mark.parametrize('applied', (True, False))
+def test_a_second_raise_without_an_answer_keeps_the_first_highest_soc(tmp_path, applied):
+    backend = VehicleInEOS(60)
+
+    def late(url, *, method='GET', **arguments):
+        if method != 'PUT' or applied:
+            answer = backend.request(url, method=method, **arguments)
+        if method == 'PUT':
+            raise TimeoutError
+        return answer
+    target = 'custom_components.eos_energiezentrale.energy.adapters.eos_api.request'
+    with patch(target, backend.request):
+        client(tmp_path).set_vehicle_goal('ev1', 80, NOW)
+    for target_soc in (90, 91 if applied else 90):
+        with patch(target, late), pytest.raises(TimeoutError):
+            client(tmp_path).set_vehicle_goal('ev1', target_soc, NOW)
+    with patch(target, backend.request):
+        client(tmp_path).set_vehicle_goal('ev1', 90, NOW)
+        assert backend.vehicle['max_soc_percentage'] == 90
+        client(tmp_path).set_vehicle_goal('ev1', 0, None)
+    assert backend.vehicle['max_soc_percentage'] == 60
+
+
+def test_leaving_the_default_mode_resets_the_limit_of_an_absent_car(tmp_path):
+    backend = VehicleInEOS(90)
+    with patch('custom_components.eos_energiezentrale.energy.adapters.eos_api.request', backend.request):
+        eos = client(tmp_path, external=False)
+        eos.set_vehicle_charging_limits('ev1', 11040, 4140, (0., 1.), True)
+        assert eos.release_vehicle_goal('ev1') is False and backend.vehicle['max_soc_percentage'] == 90
+        eos.set_vehicle_charging_limits('ev1', 11040, 4140, (0.,), False)
+        eos.set_vehicle_charging_limits('ev1', 11040, 4140, (0., 1.), True)
+        assert backend.vehicle['max_soc_percentage'] == 0
+        assert client(tmp_path, external=False).release_vehicle_goal('ev1') is True
+    assert backend.vehicle['max_soc_percentage'] == 100

@@ -1041,14 +1041,16 @@ class Controller:
         return isinstance(summary, dict) and summary.get('battery_count') == 0
 
     def eos_resources(self):
+        """Devices that need an instruction of the plan; not a vehicle that does not follow it."""
         configured=getattr(self,"fleet_resources",None)
         storage = set() if self.storage_absent() else {self.config.options['battery_resource']}
         if configured is not None:
             return storage | {
                 app.config.options['vehicle_resource'] for _, app, _ in self.controllers
-                if app.vehicle_connected is not False}
+                if app.vehicle_connected is not False and not app.vehicle_plan_off()}
         options=self.config.options
-        return storage | ({options["vehicle_resource"]} if options.get("wallbox_type")!="none" and self.vehicle_connected is not False else set())
+        return storage | ({options["vehicle_resource"]} if options.get("wallbox_type")!="none" and self.vehicle_connected is not False
+                          and not self.vehicle_plan_off() else set())
 
     def keeps_plan_while_valid(self,resource):
         """Whether ``resource`` may follow its last plan beyond five minutes without a new one:
@@ -1471,6 +1473,9 @@ class Controller:
         profile = self.car_profiles.get(vehicle) if vehicle not in (None, GUEST) else None
         self.config.options.update(profile or guest_profile(self.home_car))
         self.assigned_car = vehicle
+        if vehicle == self.assignment_point and self.external_eos() and self.eos_vehicle is not None:
+            # The size EOS plans the own vehicle with counts at once, not only after the next read.
+            self.config.options['capacity_wh'] = self.eos_vehicle['capacity_wh']
         self.soc = self.soc_report = self.soc_time = None
         self.soc_w = 0
         self.range_per_soc = None

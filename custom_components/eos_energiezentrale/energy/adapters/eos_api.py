@@ -110,15 +110,15 @@ def devices_without_soc(solution):
 PROFILE_NAME = re.compile(r'[A-Za-z0-9_.-]{1,64}\Z')
 
 class EOS:
-    def __init__(self, url, timeout=None, external=False, vehicle_goals=False, goal_file=None):
+    def __init__(self, url, timeout=None, external=False, vehicle_goals=False, goal_records=None):
         """``timeout`` applies to every request to this EOS peer; validation passes none.
 
         ``external``: the configuration of this EOS is not ours, so the writes below are refused;
-        ``vehicle_goals`` still allows the vehicle goal and measured values. ``goal_file`` keeps which goals were sent."""
+        ``vehicle_goals`` still allows the vehicle goal and measured values. ``goal_records`` keeps which goals were sent."""
         self.url = base_url(url)
         self.external = external
         self.vehicle_goals = vehicle_goals
-        self.goal_records = GoalRecords(goal_file)
+        self.goal_records = GoalRecords() if goal_records is None else goal_records
         self._configuration_lock = configuration_lock(self.url)
         if timeout is not None:
             set_backend_timeout(self.url, eos_timeout(timeout))
@@ -530,6 +530,9 @@ class EOS:
                 # Released without a goal: the range of an absent vehicle would allow charging to
                 # 100 %, also when the goal was cleared before this release.
                 desired['max_soc_percentage'] = self._cleared_maximum({**current, 'charge_rates': list(rates)})
+            if 'max_soc_percentage' in desired:
+                # Also without a goal the vehicle has a limit of ours that has to go with this mode.
+                self.goal_records.put(self.url, resource, {'kept': None, 'written': []})
             desired=limits_patch(vehicles[resource],desired)
             if matches(vehicles[resource],desired):
                 confirmed(vehicles[resource],desired)
@@ -650,8 +653,8 @@ class EOS:
         """The highest SoC [%] EOS had before a higher goal raised it; None when it has none."""
         current = number(vehicle.get("max_soc_percentage"))
         entry = self.goal_records.get(self.url, resource) or {}
-        original, written = number(entry.get('kept')), number(entry.get('written'))
-        return original if original is not None and current == written else current
+        original = number(entry.get('kept'))
+        return original if original is not None and current in entry.get('written', ()) else current
 
     def _set_vehicle_goal(self, resource, target, departure, release=False):
         configuration = request(self.url + "/v1/config")
@@ -671,12 +674,15 @@ class EOS:
         if departure is None:
             desired["min_soc_max_duration_h"] = None
         # Without a goal nothing of ours is left in a kept configuration; otherwise the limit still is.
-        ours = None if release or self.external and not target else {'kept': kept, 'written': maximum if self.external else None}
+        ours = None if release or self.external and not target else {'kept': kept, 'written': [maximum] if self.external else []}
         if all(current.get(key) == value for key, value in desired.items()):
             self.goal_records.put(self.url, resource, ours)
             return
         if ours is not None:
-            self.goal_records.put(self.url, resource, ours)
+            # Until EOS confirms, it may still have the former value, which is then ours as well.
+            before = current.get("max_soc_percentage")
+            pending = [before, maximum] if self.external and before not in (kept, maximum) else ours['written']
+            self.goal_records.put(self.url, resource, {**ours, 'written': pending})
         updated = updated_collection(vehicles,resource,desired)
         request(self.url + "/v1/config/devices/electric_vehicles", method="PUT", payload=updated)
         confirmed = request(self.url + "/v1/config")["devices"]["electric_vehicles"][resource]

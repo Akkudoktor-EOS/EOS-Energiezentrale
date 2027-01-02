@@ -1,8 +1,9 @@
 """Vehicle goals this installation wrote to EOS, kept across reloads and restarts.
 
-Each entry says that a goal of ours is in EOS and, while the configuration is kept, which highest
-SoC the vehicle had before (``kept``) and with the goal (``written``). It is stored before EOS gets the goal, so an
-answer that is lost or a restart loses neither. Callers hold the configuration lock of the EOS.
+Each entry says that a goal or highest SoC of ours is in EOS and, while the configuration is kept, which
+highest SoC the vehicle had before (``kept``) and which ones of ours it may have now (``written``, two while
+a change is unconfirmed). It is stored before EOS gets the goal, so an answer that is lost or a restart
+loses neither. All vehicles share one object; callers hold the configuration lock of the EOS.
 """
 import json
 import logging
