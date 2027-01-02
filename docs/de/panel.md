@@ -378,6 +378,8 @@ zukünftigen Festpreis. Die Beträge sind synthetische Beispiele.
 
 Die Oberfläche passt sich schmalen Bildschirmen an. Hier der obere Bereich der
 Übersicht; Tagesbilanz und weitere Informationen folgen darunter beim Scrollen.
+Blendet Home Assistant seine Seitenleiste aus (in der App auf dem Handy, in einem schmalen
+Fenster oder nach Einstellung im Benutzerprofil), steht oben links ein Menüknopf (☰), der sie öffnet.
 
 <img src="../screenshots/mobile.jpg" width="390" alt="Oberer Bereich der mobilen Übersicht mit Kennzahlen, Energiefluss und Navigationsleiste">
 

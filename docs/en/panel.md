@@ -278,6 +278,8 @@ The screenshot shows the change from a monthly to a daily fee and a future fixed
 <summary><strong>Overview on a phone</strong></summary>
 
 The panel adapts to narrow screens. This is the upper part of the overview; the daily balance and more information follow below when you scroll.
+When Home Assistant hides its sidebar (in the app on a phone, in a narrow window or by a setting in the user profile), a menu button
+(☰) at the top left opens it.
 
 <img src="../screenshots/mobile.jpg" width="390" alt="Upper part of the mobile overview with figures, energy flow and navigation bar">
 

@@ -1,6 +1,7 @@
 /* HA owns authentication. No access tokens enter the iframe or its URL. */
 class EnergyPanel extends HTMLElement {
-  set hass(value) { this._hass = value; if(this.frame)this.updateSource(); }
+  set hass(value) { this._hass = value; if(this.frame){this.updateSource();this.updateMenu();} }
+  set narrow(value) { this._narrow = value; if(this.frame)this.updateMenu(); }
   set panel(value) {
     this._panel = value;
     if(this.frame)this.updateSource();
@@ -12,7 +13,21 @@ class EnergyPanel extends HTMLElement {
     if(this.frameVersion===key)return;
     this.frameVersion=key;
     this.frameGeneration=(this.frameGeneration??0)+1;
+    this.menuSent=undefined;
     this.frame.src='/eos-energiezentrale-static/index.html?v='+encodeURIComponent(version)+'&lang='+encodeURIComponent(language);
+  }
+  // Same rule as HA's own menu button: HA hides its sidebar, so the page has to offer the menu.
+  menuVisible() {
+    const hass=this._hass;
+    return hass?.kioskMode!==true && hass?.auth?.external?.config?.hasSidebar!==true
+      && (this._narrow===true || hass?.dockedSidebar==='always_hidden');
+  }
+  // The iframe asks once it listens; after that it only hears of changes (HA sets hass constantly).
+  updateMenu(asked=false) {
+    const visible=this.menuVisible();
+    if(!asked&&(this.menuSent===undefined||this.menuSent===visible))return;
+    this.menuSent=visible;
+    this.frame.contentWindow.postMessage({channel:'eos-energy-menu',visible},location.origin);
   }
   connectedCallback() {
     if (this.frame) return;
@@ -23,8 +38,13 @@ class EnergyPanel extends HTMLElement {
     this.frame.style.cssText = 'width:100%;height:100%;border:0;display:block;';
     this.fallbackVersion=String(Date.now());
     this.listener = async event => {
-      if (event.source !== this.frame.contentWindow || event.origin !== location.origin
-          || event.data?.channel !== 'eos-energy-request') return;
+      if (event.source !== this.frame.contentWindow || event.origin !== location.origin) return;
+      if (event.data?.channel === 'eos-energy-menu') {
+        if (event.data.action === 'state') this.updateMenu(true);
+        else if (event.data.action === 'toggle') this.dispatchEvent(new CustomEvent('hass-toggle-menu',{detail:{},bubbles:true,composed:true}));
+        return;
+      }
+      if (event.data?.channel !== 'eos-energy-request') return;
       const {id, action, values} = event.data;
       const client=typeof event.data.client==='string'&&event.data.client.length<=80?event.data.client:undefined;
       if (!Number.isSafeInteger(id)) return;
@@ -57,6 +77,7 @@ class EnergyPanel extends HTMLElement {
     this.frame?.remove();
     this.frame = null;
     this.frameVersion = null;
+    this.menuSent = undefined;
     this.frameGeneration=(this.frameGeneration??0)+1;
   }
 }

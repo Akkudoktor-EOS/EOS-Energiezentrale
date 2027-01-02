@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
+import MenuButton from '@/components/app/MenuButton.vue'
 import NavBadge from '@/components/status/NavBadge.vue'
 import type { ResolvedRoute } from '@/router'
 
 /** Title bar with the main navigation; it stays at the top, so sticky parts keep clear of its height. */
-defineProps<{ section: ResolvedRoute['section']; car: boolean; logo: string; t: (key: string) => string }>()
+defineProps<{ section: ResolvedRoute['section']; car: boolean; logo: string; menu: boolean; t: (key: string) => string }>()
+defineEmits<{ menu: [] }>()
 const header = ref<HTMLElement | null>(null)
 let observer: ResizeObserver | null = null
 
@@ -18,6 +20,7 @@ onBeforeUnmount(() => observer?.disconnect())
 
 <template>
   <header ref="header">
+    <MenuButton v-if="menu" :label="t('nav.ha_menu')" @open="$emit('menu')" />
     <a class="brand" href="#overview">
       <svg class="energy-logo" viewBox="0 0 128 128" aria-hidden="true" focusable="false"><use :href="logo" /></svg>
       <span class="brand-wordmark"><strong>EOS</strong><span>{{ t('app.name') }}</span></span>

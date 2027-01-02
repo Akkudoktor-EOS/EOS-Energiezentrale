@@ -12,24 +12,31 @@ type Answer = { result?: unknown; error?: string; reason?: string; fields?: stri
 
 /** The HA panel (panel.js) around the iframe: it answers each request of the bridge. */
 function panel(answer: (action: string, values: Record<string, unknown>) => Answer | Promise<Answer> | undefined) {
-  let listener: ((event: MessageEvent) => void) | null = null
+  const listeners: ((event: MessageEvent) => void)[] = []
+  const deliver = (event: unknown) => listeners.forEach(listener => listener(event as MessageEvent))
+  const menu: string[] = []
   const requests: { action: string; values: Record<string, unknown>; client: string }[] = []
   const parent = {
     postMessage(message: { channel: string; id: number; client: string; action: string; values: Record<string, unknown> }, origin: string) {
       expect(origin).toBe(ORIGIN)
+      if (message.channel === 'eos-energy-menu') {
+        menu.push(message.action)
+        return
+      }
       expect(message.channel).toBe('eos-energy-request')
       requests.push({ action: message.action, values: message.values, client: message.client })
       void Promise.resolve(answer(message.action, message.values)).then(reply => {
-        if (reply) listener?.({ source: parent, origin: ORIGIN, data: { channel: 'eos-energy-response', id: message.id, client: message.client, ...reply } } as unknown as MessageEvent)
+        if (reply) deliver({ source: parent, origin: ORIGIN, data: { channel: 'eos-energy-response', id: message.id, client: message.client, ...reply } })
       })
     },
   }
   const view: BridgeWindow & { location: { origin: string; href: string } } = {
     parent,
     location: { origin: ORIGIN, href: `${ORIGIN}/eos-energiezentrale-static/index.html?v=build1&lang=de` },
-    addEventListener: (_type, handler) => { listener = handler },
+    addEventListener: (_type, handler) => { listeners.push(handler) },
   }
-  return { view, requests, send: (event: object) => listener?.(event as MessageEvent) }
+  const sidebarHidden = (visible: unknown, from: object = {}) => deliver({ source: parent, origin: ORIGIN, data: { channel: 'eos-energy-menu', visible }, ...from })
+  return { view, requests, menu, sidebarHidden, send: deliver }
 }
 
 const pack = languagePack('de')
@@ -124,7 +131,8 @@ describe('panel app', () => {
     mounted = createApp(App, { app: store })
     mounted.mount(target)
     const text = (selector: string) => target.querySelector(selector)?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
-    return { store, requests: outer.requests, text }
+    const menuButton = () => target.querySelector<HTMLButtonElement>('header .ha-menu')
+    return { store, requests: outer.requests, text, menu: outer.menu, sidebarHidden: outer.sidebarHidden, menuButton }
   }
   const backend = (overrides: Record<string, Answer> = {}) => (action: string): Answer =>
     overrides[action] ?? (action === 'language' ? { result: pack } : action === 'snapshot' ? { result: snapshot() } : action === 'history' ? { result: history() } : { result: {} })
@@ -170,6 +178,41 @@ describe('panel app', () => {
     const invalid = start(action => (action === 'language' ? { result: { locale: 'de-DE' } } : undefined))
     await flush()
     expect(invalid.text('.startup-notice')).toContain(de['error.language_invalid'])
+  })
+
+  it('offers the Home Assistant menu in the title bar only while Home Assistant hides its sidebar', async () => {
+    const { menu, sidebarHidden, menuButton } = start(backend())
+    await flush()
+    expect(menu).toEqual(['state'])
+    expect(menuButton()).toBeNull()
+    sidebarHidden(true, { source: {} })
+    sidebarHidden(true, { origin: 'https://foreign.example' })
+    sidebarHidden('yes')
+    await flush()
+    expect(menuButton()).toBeNull()
+    sidebarHidden(true)
+    await flush()
+    expect(menuButton()?.getAttribute('aria-label')).toBe(de['nav.ha_menu'])
+    expect(target.querySelector('header nav')).not.toBeNull()
+    menuButton()?.click()
+    expect(menu).toEqual(['state', 'toggle'])
+    sidebarHidden(false)
+    await flush()
+    expect(menuButton()).toBeNull()
+  })
+
+  it('keeps the way back to Home Assistant while loading and after a failed start', async () => {
+    const loading = start(() => undefined)
+    loading.sidebarHidden(true)
+    await flush()
+    expect(loading.menuButton()?.getAttribute('aria-label')).toBe(de['nav.ha_menu'])
+    mounted?.unmount()
+    const failed = start(() => ({ error: 'unauthorized' }))
+    failed.sidebarHidden(true)
+    await flush()
+    expect(failed.text('.startup-notice')).not.toBe('')
+    failed.menuButton()?.click()
+    expect(failed.menu).toEqual(['state', 'toggle'])
   })
 
   it('shows a lost connection as a browser notice until the next snapshot arrives', async () => {

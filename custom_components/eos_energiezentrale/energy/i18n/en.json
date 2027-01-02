@@ -513,6 +513,7 @@
     "app.link_forum": "Forum",
     "app.credit": "created by",
     "nav.main": "Main navigation",
+    "nav.ha_menu": "Open the Home Assistant menu",
     "nav.overview": "Overview",
     "nav.settings": "Settings",
     "nav.back": "← Overview",
