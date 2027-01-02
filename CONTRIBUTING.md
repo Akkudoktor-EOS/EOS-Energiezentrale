@@ -89,7 +89,7 @@ Unter Windows Vitest aus einem Pfad mit großem Laufwerksbuchstaben starten
 Struktur (`frontend/src`):
 
 ```text
-App.vue         Titelleiste, Statusband, Link zur Übersicht und die Seite der Adresse; stellt alle Stores bereit
+App.vue         Titelleiste, Statusband, Link zur Übersicht (schmale Bildschirme) und die Seite der Adresse; stellt alle Stores bereit
 main.ts         Einstieg des Bundles; hängt die App in #app ein
 router/         Hash-Routen (#overview, #forecasts, #battery, #car/<id>, #appliances, #usage/<bericht>, #settings, …)
 views/          Seiten, je eine pro Route (Overview, Forecasts, Device/Car, Appliances, PvWeather, Usage, Notices, Settings)

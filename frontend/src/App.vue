@@ -127,8 +127,8 @@ onBeforeUnmount(() => {
       <StartupFailure v-if="failure" :failure="failure" :t="host.t" />
       <template v-else-if="ready">
         <StatusArea />
-        <!-- Here once for all pages, so no page can lack the way back. -->
-        <a v-if="page.name !== 'overview'" class="back" href="#overview">{{ host.t('nav.back') }}</a>
+        <!-- Here once for all pages, so none can lack it; style.css shows it on narrow screens only. -->
+        <a v-if="page.name !== 'overview'" class="back back-overview" href="#overview">{{ host.t('nav.back') }}</a>
         <a v-if="page.name === 'notices'" class="back" href="#check">{{ host.t('nav.back_check') }}</a>
         <section v-if="page.name === 'overview'" id="overview">
           <OverviewView :edit="page.edit === true" />

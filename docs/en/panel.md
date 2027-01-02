@@ -13,7 +13,8 @@ household (spring, 9.9 kWp PV, home battery, heat pump, electric car, dynamic ta
 real backend of the integration; they are not data of a real system. Which devices and forecasts you see depends on your
 configuration and the available data. [Details on the screenshots](../screenshots/README.md).
 
-On every other page, **← Overview** above the content leads back to the overview.
+The navigation is at the top, on narrow screens (up to 640 pixels) at the bottom. There, **← Overview** above the content
+also leads back to the overview on every other page.
 
 ### Overview: energy flow, weather and daily balance
 
