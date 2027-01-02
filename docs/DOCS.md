@@ -325,10 +325,11 @@ befohlen, steht einmal je Einstellung und Tag eine Warnung im Log (`write_monito
 Ein stündlicher Planwechsel erzeugt höchstens 24, mehr deutet auf flatternde Werte oder einen Wert,
 der nicht ankommt. Keine Warnung gibt es für Wallboxen, Haushaltsgeräte und Einstellungen, die das
 Gerät nur im Arbeitsspeicher hält. Bei Vorgaben, die am Gerät ablaufen und deshalb erneuert werden
-müssen (Fronius über Modbus TCP: Lade-/Entladerate, Zeitbegrenzung und Steuermodus), zählen für die
+müssen (Fronius über Modbus TCP: Lade-/Entladerate, Zeitbegrenzung und Steuermodus; SMA über Modbus
+TCP: Betriebsart und Grenzen, ebenso der laufend wiederholte Sollwert beim Netzladen), zählen für die
 Warnung nur geänderte Werte und Wiederholungen, die deutlich über die nötigen Erneuerungen
-hinausgehen (Fronius: mehr als 408 Befehle am Tag). Dieser Zähler steht nur im Arbeitsspeicher und beginnt nach einem
-Neustart neu.
+hinausgehen (mehr als 408 Befehle am Tag bei Fronius, 5808 bei SMA). Dieser Zähler steht nur im
+Arbeitsspeicher und beginnt nach einem Neustart neu.
 
 Gespeichert werden Stundensummen (Stunde in UTC, Gerät, Einstellung, Anzahl, davon mit geändertem
 Wert) für 400 Tage und die letzten 100 Befehle mit Wert, in `writes.sqlite3` im Datenverzeichnis der

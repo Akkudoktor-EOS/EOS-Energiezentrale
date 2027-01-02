@@ -18,8 +18,8 @@ from time import monotonic
 from ._transport.modbus_tcp import ModbusTCP, ModbusError, checked_host, register_value
 from ..sdk import (
     BatteryDriver, BatteryFeatures, BatteryNameplate, BatteryReading, GridChargeUnavailable, InverterDriver,
-    InverterReading, Measurement, PluginField, PluginInfo, PluginParameterError, bounded, house_consumption,
-    parameters, partial_read_failure, plugin_operation,
+    InverterReading, Measurement, PluginField, PluginInfo, PluginParameterError, WriteDurability, bounded,
+    house_consumption, parameters, partial_read_failure, plugin_operation,
 )
 
 TIMEOUT_S = 5
@@ -281,6 +281,9 @@ class SmaModbus(BatteryDriver):
         PluginField('grid_charge_supported','Allow charging from the grid','boolean',default=False),
     )
     ids=dict.fromkeys(('soc','charge_power','discharge_power','mode'),'')
+    # The limits expire on the device. The setpoint of a grid charge is repeated as well: what happens
+    # without new values depends on a setting of the device. SMA does not say how they are stored.
+    write_durability=WriteDurability(renewed=dict.fromkeys(SETTINGS.values(),RENEW_S))
 
     def __init__(self,ha,params):
         values=parameters(self.configuration,params)
