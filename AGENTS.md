@@ -232,7 +232,7 @@ Vor der Übergabe eines PR, Ablauf im Projekt-Skill unter `references/self-revie
   zum endgültigen Diff passen; die Versionsnummer vergibt die CI.
 - Ausgeführte Prüfungen mit Ergebnis und verbleibende Einschränkungen angeben.
   Ein unbekannter oder fehlgeschlagener Check ist kein Erfolg.
-- Vor dem Merge müssen `tests`, `security`, `integration`, `release_metadata`
+- Vor dem Merge müssen `tests`, `lint`, `frontend`, `security`, `integration`, `release_metadata`
   und die Sammelprüfung `required` für den aktuellen PR-Stand erfolgreich sein.
   Externe CI-Ergebnisse überprüfen, sofern Zugriff besteht.
 - Keine sachfremden Änderungen, Secrets oder generierten Testberichte mitliefern.
