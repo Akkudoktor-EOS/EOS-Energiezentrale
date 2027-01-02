@@ -27,6 +27,10 @@ const NO_AMOUNT = { needs: 'sun', kwh: null, recent_kwh: null, unwanted_kwh: nul
 
 const WHOLE_YEAR = Array.from({ length: 53 }, (_, week) => [new Date(Date.UTC(2025, 7, 18 + 7 * week)).toISOString().slice(0, 10), 5, 40])
 
+/** An energy meter of EOS as the plant check gets it. */
+const meter = (state: string, more: object = {}) =>
+  ({ state, others: [], key: 'energiezentrale-x', available: true, own_sensor: false, learns: null, former: false, ...more })
+
 // Every view the page shows in these tests, built by the real checks of the backend in one call.
 const VIEWS = backend<Record<string, PlantCheckReport>>('plantCheck', {
   full: { site: 'example' },
@@ -44,6 +48,10 @@ const VIEWS = backend<Record<string, PlantCheckReport>>('plantCheck', {
   unclear: { curtailed: { ...CURTAILED, ...NO_AMOUNT, state: 'unclear', blind_days: 40 } },
   never: { curtailed: { ...CURTAILED, state: 'none' } },
   noExport: { curtailed: { state: 'unknown', reason: 'no_export' } },
+  meters: { meters: { status: 'ready', rows: {
+    grid_import: meter('parallel', { others: ['node_red'] }), load: meter('other', { others: ['sensor.a'], own_sensor: true, learns: false }),
+    solar: meter('own', { learns: false }) } } },
+  metersFine: { meters: { status: 'ready', rows: { load: meter('own', { learns: true }) } } },
 }, { now: NOW })
 
 const SNAPSHOT = { zone: 'Europe/Berlin' }
@@ -92,9 +100,32 @@ describe('plant check page', () => {
     expect(page.request).toHaveBeenCalledWith('plant_check', {})
     expect(page.text('[data-block="head"] h2')).toBe('3 Dinge solltest du dir ansehen')
     expect(page.text('.pc-stand')).toBe('Stand 20.08.2026 · Schaut nur zu und ändert nichts.')
-    expect(page.all('[data-block="head"] .pc-key')).toEqual(['4 in Ordnung', '3 auffällig', '2 zur Info', '1 noch offen'])
-    expect(page.$('[data-block="head"] .pc-ring')?.getAttribute('aria-label')).toBe('4 von 10 Prüfungen in Ordnung')
-    expect(root.querySelectorAll('[data-block="head"] .pc-ring circle')).toHaveLength(10)
+    expect(page.all('[data-block="head"] .pc-key')).toEqual(['4 in Ordnung', '3 auffällig', '2 zur Info', '2 noch offen'])
+    expect(page.$('[data-block="head"] .pc-ring')?.getAttribute('aria-label')).toBe('4 von 11 Prüfungen in Ordnung')
+    expect(root.querySelectorAll('[data-block="head"] .pc-ring circle')).toHaveLength(11)
+  })
+
+  it('says what is wrong with the energy meters of EOS and leads to where they are set', async () => {
+    const page = await open([VIEWS.meters!])
+    expect(page.titles('findings')).toEqual([
+      'Mehrere Zähler für dieselbe Energie in EOS', 'EOS liest noch Sensoren der Energiezentrale', 'EOS lernt noch nicht aus deinen Zählern'])
+    const cards = page.all('[data-signature^="meters:"]')
+    expect(cards[0]).toContain('Betrifft: Netzbezug.')
+    expect(cards[1]).toContain('Betrifft: Hausverbrauch.')
+    expect(cards[2]).toContain('LoadAkkudoktorAdjusted')
+    expect(cards[2]).toContain('PV-Prognose an die gemessene Erzeugung anpassen')
+    const links = [...root.querySelectorAll('[data-signature^="meters:"] a')]
+    expect(links.map(link => link.getAttribute('href'))).toEqual(Array(3).fill('#settings/wizard'))
+    expect(root.textContent).not.toContain('node_red')
+  })
+
+  it('links nothing else to the settings and names meters that are in order', async () => {
+    const other = await open([VIEWS.full!])
+    expect(other.$('[data-block="findings"] a')).toBeNull()
+    root.replaceChildren()
+    const page = await open([VIEWS.metersFine!])
+    expect(page.titles('ok')).toContain('Energiezähler in EOS')
+    expect(page.titles('findings')).toEqual([])
   })
 
   it('shows one card per system and leads to what stands out about it', async () => {
@@ -374,10 +405,10 @@ describe('plant check page', () => {
     const page = await open([VIEWS.empty!])
     expect(page.text('.pc-problem')).toContain('weil der Recorder nicht läuft')
     expect(page.text('[data-block="head"] h2')).toBe('Noch nicht genug Werte zum Prüfen')
-    expect(page.all('[data-block="head"] .pc-key')).toEqual(['10 noch offen'])
+    expect(page.all('[data-block="head"] .pc-key')).toEqual(['11 noch offen'])
     expect(page.text('.pc-ring')).toBe('')
     expect([page.$('[data-block="ok"]'), page.$('[data-block="findings"]'), page.$('.pc-system')]).toEqual([null, null, null])
-    expect(page.titles('unknown')).toHaveLength(10)
+    expect(page.titles('unknown')).toHaveLength(11)
     expect(page.text('[data-block="unknown"]')).toContain('Es gibt keinen Sensor für den Ertrag der Solaranlage.')
     expect(page.text('[data-block="notices"] .pc-notice')).toBe('Keine offenen Meldungen.')
     await page.show('base')

@@ -13,7 +13,7 @@ export type Page =
   | { readonly name: 'forecasts' }
   | { readonly name: 'notices' }
   | { readonly name: 'appliances' }
-  | { readonly name: 'settings' }
+  | { readonly name: 'settings'; readonly section?: 'wizard' }
   | { readonly name: 'writes' }
   | { readonly name: 'check' }
   | { readonly name: 'usage'; readonly report: string }
@@ -82,6 +82,8 @@ export function resolveRoute(hash: string, context: RouteContext): ResolvedRoute
   if (DEVICES.has(requested) && consumerEnabled(context, requested)) return route(requested, { name: 'device', device: requested as DeviceKey })
   if (knownVehicle(context, requested)) return route(requested, { name: 'device', device: 'car' })
   if (requested === 'pv' || requested === 'notices' || requested === 'appliances' || requested === 'forecasts' || requested === 'settings' || requested === 'writes' || requested === 'check') return route(requested, { name: requested })
+  // The settings opened at the EOS wizard and the energy meters of EOS.
+  if (requested === 'settings/wizard') return route(requested, { name: 'settings', section: 'wizard' })
   // The start page in arrangement mode (Settings → Overview or the button on the page).
   if (requested === 'overview/edit') return route(requested, { name: 'overview', edit: true })
   return route('overview', { name: 'overview' })

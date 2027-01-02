@@ -28,7 +28,7 @@ def test_without_any_data_every_check_says_why_and_none_is_in_order():
     assert [(item.check, item.code) for item in items] == [
         ('M1', 'not_checked_yet'), ('M2', 'not_checked_yet'), ('M5', 'no_sensors'), ('W2', 'no_sensors'),
         ('S1', 'no_producers'), ('S5', 'no_producers'), ('M9', 'no_producers'), ('D13', 'not_calculated'),
-        ('G1', 'no_house'), ('A13', 'no_battery')]
+        ('G1', 'no_house'), ('A13', 'no_battery'), ('E1', 'meters_pending')]
     assert {item.state for item in items} == {'unknown'} and tips == []
 
 

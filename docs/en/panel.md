@@ -295,7 +295,7 @@ The **Check** tab (also reachable through the card on the overview and from the 
 four areas:
 
 - **All working?** What stands out (mostly with a picture per finding), what is in order, what cannot be checked yet, and the open notices. It also shows when the solar system was curtailed according to the estimate and what of it
-  was presumably not intended.
+  was presumably not intended, and whether EOS gets its energy meters, each only once; the link of the finding leads to the settings for that.
 - **Base load:** what is always running, and what less consumption, feeding in or balcony solar would bring.
 - **What if?** What more solar or more battery would have brought, even if it were a loss, with the years until it is paid for, and how much more or less the battery would work.
 - **My tariff:** the electricity costs of the house with other tariffs, including what selling at the exchange brings compared with the feed-in payment. The integration loads exchange prices for this only after a click.

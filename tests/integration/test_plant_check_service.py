@@ -136,7 +136,7 @@ class PlantCheckTests(HomeAssistantCase):
         self.start()
         result = await self.ready()
         self.assertEqual([entry['check'] for entry in result['ring']],
-                         ['M1', 'M2', 'M5', 'W2', 'S1', 'S5', 'M9', 'D13', 'G1', 'A13'])
+                         ['M1', 'M2', 'M5', 'W2', 'S1', 'S5', 'M9', 'D13', 'G1', 'A13', 'E1'])
         roof, carport = result['systems']
         self.assertEqual((roof['name'], roof['state'], carport['name']), ('Dach', 'ok', 'Carport'))
         # The drop of the carport is only a note: the invented house never feeds in.

@@ -30,6 +30,8 @@ const HINTS = [
   ['heating', 'plant_check.heating_hint'],
   ['curtailed', 'plant_check.curtailed_hint'],
   ['inverter_hint', 'plant_check.inverter_hint'],
+  ['load_unused', 'plant_check.load_unused_hint'],
+  ['solar_unused', 'plant_check.solar_unused_hint'],
   ['curtailed_whole', 'plant_check.curtailed.whole_hint'],
   ['curtailed_part', 'plant_check.curtailed.part_hint'],
   ['curtailed_money', 'plant_check.curtailed.money_hint'],
@@ -121,6 +123,14 @@ export function createPlantCheckTexts(host: Host) {
         return { now: number(item, 'now_w'), before: number(item, 'before_w'), delta: number(item, 'delta_w') }
       case 'standby_import':
         return { watts: number(item, 'watts'), nights: number(item, 'nights'), hours: number(item, 'hours') }
+      case 'meters_double':
+      case 'meters_mixed':
+      case 'meters_outdated':
+      case 'meters_missing':
+      case 'meters_own_sensor': {
+        const energies = item.numbers['energies']
+        return { energies: (Array.isArray(energies) ? energies : []).map(energy => t(`meters.name_${energy}`)).join(', ') }
+      }
       default:
         return { name }
     }

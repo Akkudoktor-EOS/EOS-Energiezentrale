@@ -157,6 +157,141 @@ class Commissioning(HomeAssistantCase):
         # The next exchange asks EOS for its keys again.
         self.assertIsNone(self.app.eos_measurements.keys_at)
 
+    async def plant(self):
+        """The meters of EOS as the plant check shows them now, after its first run; the run itself reads nothing here."""
+        service = self.coordinator.plant_check
+        if service.result is None:
+            with patch('custom_components.eos_energiezentrale.bridge.plant_check.read_statistics', return_value={}):
+                await service.run()
+        view = await service.async_request({})
+        return [(item['code'], item['signature']) for part in ('findings', 'ok', 'unknown') for item in view[part]
+                if item['check'] == 'E1']
+
+    async def test_the_plant_check_judges_the_meters_again_as_soon_as_they_change(self):
+        # A run after the poll would hide what comes at once.
+        self.coordinator.plant_check.attempted = monotonic()
+        own = self.coordinator.energy_slices.own_keys()
+        await self.measure('grid_import', 'load', 'solar')
+        self.assertEqual(await self.plant(), [('meters_pending', '')])
+        self.backend.current['measurement'] = {'load_emr_keys': ['node_red', own['load']]}
+        with self.assertLogs('custom_components.eos_energiezentrale', 'INFO') as logs:
+            await self.check()
+        [(code, signature)] = await self.plant()
+        self.assertEqual(code, 'meters_double')
+        self.assertIn('plant_meters_double', '\n'.join(logs.output))
+        self.assertNotIn('node_red', '\n'.join(logs.output) + signature)
+        summary = self.coordinator.data['plant_check']
+        self.assertEqual([item['code'] for item in summary['warnings']], ['meters_double'])
+        # Hidden it stays away until another meter comes.
+        await self.coordinator.plant_check.async_request({'dismiss': signature})
+        await self.check()
+        self.assertEqual(await self.plant(), [])
+        self.backend.current['measurement'] = {'load_emr_keys': ['other', own['load']]}
+        await self.check()
+        [(code, renewed)] = await self.plant()
+        self.assertEqual((code, renewed == signature), ('meters_double', False))
+        self.assertEqual(self.coordinator.plant_check.dismissed, {})
+        # The choice shows at once. EOS could learn from the meter, but its forecast is the plain one.
+        answer = await self.decide(load='send')
+        self.assertTrue(answer['success'], answer)
+        self.assertEqual([code for code, _ in await self.plant()], ['meters_unused'])
+        self.backend.current['load']['provider'] = 'LoadAkkudoktorAdjusted'
+        await self.check()
+        self.assertEqual(await self.plant(), [('meters_ok', '')])
+        self.assertEqual(self.coordinator.data['plant_check']['warnings'], [])
+
+    async def test_sensors_of_the_energiezentrale_that_eos_reads_itself_are_told_apart(self):
+        self.coordinator.plant_check.attempted = monotonic()
+        entity = er.async_get(self.hass).async_get_or_create('sensor', DOMAIN, 'grid').entity_id
+        self.backend.current['load']['provider'] = 'LoadVrm'
+        self.backend.current['adapter']['homeassistant'].update(
+            grid_import_emr_entity_ids=[entity], grid_export_emr_entity_ids=['sensor.node_red'])
+        await self.measure('grid_import', 'grid_export')
+        await self.check()
+        [(code, signature)] = await self.plant()
+        [found] = [item for item in self.coordinator.plant_check.shown() if item['check'] == 'E1']
+        self.assertEqual((code, found['numbers']['energies']), ('meters_own_sensor', ['grid_import']))
+        # Hidden, and the value is missing for a while, as after a restart: it stays hidden.
+        await self.coordinator.plant_check.async_request({'dismiss': signature})
+        await self.measure()
+        await self.check()
+        self.assertEqual(await self.plant(), [('meters_unmeasured', '')])
+        await self.measure('grid_import')
+        await self.check()
+        self.assertEqual(await self.plant(), [])
+
+    async def test_a_hidden_warning_returns_after_it_was_solved_although_another_value_is_missing(self):
+        self.coordinator.plant_check.attempted = monotonic()
+        own = self.coordinator.energy_slices.own_keys()['grid_import']
+        double = {'grid_import_emr_keys': ['node_red', own]}
+        self.backend.current['measurement'] = dict(double)
+        await self.measure('grid_import')
+        await self.check()
+        found = dict(await self.plant())
+        self.assertEqual(set(found), {'meters_double', 'meters_unmeasured'})
+        await self.coordinator.plant_check.async_request({'dismiss': found['meters_double']})
+        self.backend.current['measurement'] = {'grid_import_emr_keys': [own]}
+        await self.check()
+        self.assertEqual(self.coordinator.plant_check.dismissed, {})
+        self.backend.current['measurement'] = dict(double)
+        await self.check()
+        self.assertIn('meters_double', dict(await self.plant()))
+
+    async def test_a_click_while_the_hidden_findings_are_written_is_not_lost(self):
+        service = self.coordinator.plant_check
+        service.attempted = monotonic()
+        own = self.coordinator.energy_slices.own_keys()['grid_import']
+        self.backend.current['measurement'] = {'grid_import_emr_keys': ['node_red', own]}
+        await self.check()
+        signature = dict(await self.plant())['meters_double']
+        service.dismissed = {'meters:outdated:load:m1': 'E1'}
+        writing, go_on, save = asyncio.Event(), asyncio.Event(), service.save_dismissed
+
+        async def slowly(value):
+            writing.set()
+            await go_on.wait()
+            await save(value)
+        with patch.object(service, 'save_dismissed', slowly):
+            pruned = asyncio.ensure_future(service.prune(service.items))
+            await writing.wait()
+            clicked = asyncio.ensure_future(service.async_request({'dismiss': signature}))
+            await asyncio.sleep(0)
+            go_on.set()
+            await asyncio.gather(pruned, clicked)
+        self.assertEqual(service.dismissed, {signature: 'E1'})
+
+    async def test_the_plant_check_says_why_it_cannot_look_at_the_meters(self):
+        self.coordinator.plant_check.attempted = monotonic()
+        await self.plant()
+        meters = self.coordinator.eos_meters
+        self.backend.hosts = ()
+        meters.schedule()
+        await meters.task
+        self.assertEqual(await self.plant(), [('meters_unreachable', '')])
+        # A short outage of EOS changes nothing of what was found before.
+        self.backend.hosts = None
+        self.backend.current['load']['provider'] = 'LoadAkkudoktorAdjusted'
+        await self.check()
+        before = await self.plant()
+        self.backend.hosts = ()
+        meters.due = float('-inf')
+        meters.schedule()
+        await meters.task
+        self.assertEqual(await self.plant(), before)
+        with patch.object(meters, 'external', return_value=True):
+            await self.coordinator.plant_check.meters_changed()
+        self.assertEqual(await self.plant(), [('meters_external', '')])
+
+    async def test_a_failing_plant_check_does_not_fail_the_choice_of_a_meter(self):
+        await self.plant()
+        await self.measure('grid_import')
+        with patch.object(self.coordinator.eos_meters, 'checked', side_effect=ValueError('private-value')), \
+                self.assertLogs('custom_components.eos_energiezentrale', 'WARNING') as logs:
+            answer = await self.decide(grid_import='send')
+        self.assertTrue(answer['success'], answer)
+        self.assertIn('plant_check meters_failed: ValueError', '\n'.join(logs.output))
+        self.assertNotIn('private-value', '\n'.join(logs.output))
+
     async def test_meters_left_side_by_side_stay_accepted_until_another_one_appears(self):
         await ir.async_load(self.hass, load_empty=True)
         own = self.coordinator.energy_slices.own_keys()['solar']

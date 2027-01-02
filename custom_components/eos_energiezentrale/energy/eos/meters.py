@@ -18,6 +18,9 @@ KEYS = {'solar': PREFIX + 'pv-emr', 'grid_import': PREFIX + 'grid-import-emr', '
 # What to do with an energy: the Energiezentrale sends it alone, only the others count it, or nothing changes.
 SEND, KEEP, LEAVE = 'send', 'keep', 'leave'
 CHOICES = (SEND, KEEP, LEAVE)
+# The forecasts that can learn from a meter: the load with another provider of EOS, the PV one with a switch.
+PLAIN_LOAD, ADJUSTED_LOAD = 'LoadAkkudoktor', 'LoadAkkudoktorAdjusted'
+CALIBRATED_PV = 'PVForecastAkkudoktor'
 
 
 @dataclass(frozen=True)
@@ -57,16 +60,27 @@ def _names(value):
     return [item for item in value if isinstance(item, str)] if isinstance(value, list) else []
 
 
+def learning(configuration):
+    """{energy: whether the forecast of EOS learns from its meter}; None where it cannot, whatever is set."""
+    load, pv = configuration.get('load') or {}, configuration.get('pvforecast') or {}
+    provider, offered = load.get('provider'), load.get('providers')
+    adjustable = not isinstance(offered, list) or ADJUSTED_LOAD in offered
+    calibrated = (pv.get('akkudoktor') or {}).get('calibration_enabled') if pv.get('provider') == CALIBRATED_PV else None
+    return {'load': True if provider == ADJUSTED_LOAD else False if provider == PLAIN_LOAD and adjustable else None,
+            'solar': calibrated if isinstance(calibrated, bool) else None}
+
+
 def meter_states(configuration, own=None):
-    """{energy: {'state', 'others', 'key', 'source', 'available'}} of the configuration of EOS.
+    """{energy: {'state', 'others', 'key', 'source', 'available', 'learns', 'former'}} of the configuration of EOS.
 
     'missing': EOS has no meter. 'own': only the Energiezentrale sends it. 'outdated': EOS still has a former key of
     the Energiezentrale. 'other': it comes from elsewhere. 'parallel': both, EOS adds them up. 'accepted': both, and
     the user said that this is right. ``source`` is the total the key counts, ``available`` whether the
-    Energiezentrale measures it."""
+    Energiezentrale measures it, ``learns`` whether the forecast of EOS uses it (``learning``), ``former``
+    that of the Energiezentrale EOS has only a former key, which gets no values."""
     own = own or OwnMeters()
     measured, (adapter, reading) = configuration.get('measurement') or {}, _adapter(configuration)
-    result = {}
+    result, learns = {}, learning(configuration)
     for name, setting in SETTINGS.items():
         source = 'house' if name == 'load' and heat_planned(configuration) else name
         entities = _names(adapter.get(setting + '_entity_ids'))
@@ -86,7 +100,8 @@ def meter_states(configuration, own=None):
         else:
             state = 'missing'
         result[name] = {'state': state, 'others': others, 'key': key, 'source': source,
-                        'available': key is not None and (own.measured is None or source in own.measured)}
+                        'available': key is not None and (own.measured is None or source in own.measured),
+                        'learns': learns.get(name), 'former': bool(ours) and key not in ours}
     return result
 
 

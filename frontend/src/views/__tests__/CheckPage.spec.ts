@@ -213,7 +213,7 @@ describe('tiles', () => {
 
   it('open the checks only with warnings, else what would pay off', async () => {
     const page = await open([VIEWS.year!])
-    expect(page.tile('health')).toEqual({ value: 'Alles gut', line: '9 von 10 geprüft', pressed: 'false' })
+    expect(page.tile('health')).toEqual({ value: 'Alles gut', line: '10 von 11 geprüft', pressed: 'false' })
     expect(page.tile('whatif').pressed).toBe('true')
     await page.click('[data-area="health"]')
     expect(page.tile('health').pressed).toBe('true')
