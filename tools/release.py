@@ -40,14 +40,16 @@ ORIGIN = '.release-source.json'
 # The original repository; its stable releases define which draft bullets are released.
 DEFAULT_REPOSITORY = 'Akkudoktor-EOS/EOS-Energiezentrale'
 # Pinned dependencies whose patch/minor or unversioned commit updates get release notes.
-REQUIREMENTS = ('requirements-dev.txt', 'requirements-test.txt')
+PYPROJECT = 'pyproject.toml'
+# Python pins of releases from before pyproject.toml.
+OLD_REQUIREMENTS = ('requirements-dev.txt', 'requirements-test.txt')
 FRONTEND_PACKAGE = 'frontend/package.json'
 # Built panel assets (npm run build in frontend/); not in the source tree, added to the release commit.
 BUNDLE_DIR = 'custom_components/eos_energiezentrale/panel/web/vue'
 BUNDLE_ENTRY = BUNDLE_DIR + '/eos-vue.js'
 BUNDLE_SUFFIXES = ('.js', '.css')
 WORKFLOWS = '.github/workflows'
-PIN = re.compile(r'^\s*([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?\s*==\s*([^\s;#]+)', re.MULTILINE)
+PIN = re.compile(r'^\s*"?([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?\s*==\s*([^\s;#",]+)', re.MULTILINE)
 ACTION = re.compile(r'''^[ \t]*(?:-[ \t]+)?uses:[ \t]*["']?([A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+)@([0-9a-fA-F]{40})["']?[ \t]*(?:#[ \t]*(.*))?$''', re.MULTILINE)
 
 
@@ -239,9 +241,18 @@ def dependency_notes(changes, sections):
     return notes
 
 
+def python_requirements(read):
+    """pyproject.toml, or the requirements files of an older release."""
+    text = read(PYPROJECT)
+    if text is None:
+        text = '\n'.join(filter(None, map(read, OLD_REQUIREMENTS))) or None
+    return text
+
+
 def dependency_files(read):
     """Dependency snapshot {path: text}; ``read(path)`` returns a file's text or None."""
-    files = {path: read(path) for path in (*REQUIREMENTS, FRONTEND_PACKAGE, *read(WORKFLOWS + '/'))}
+    files = {path: read(path) for path in (FRONTEND_PACKAGE, *read(WORKFLOWS + '/'))}
+    files[PYPROJECT] = python_requirements(read)
     return {path: content for path, content in files.items() if content is not None}
 
 
@@ -455,7 +466,8 @@ def build_plan(root, github, source, channel, build=None, branch='main', today=N
             return [] if path.endswith('/') else file_at(github, baseline['source'], path)
         current_files = dependency_files(local)
         # No assignment expression here: it would rebind this function's ``text`` (the changelog).
-        previous_files = {path: stable(path) for path in current_files}
+        previous_files = {path: python_requirements(stable) if path == PYPROJECT else stable(path)
+                          for path in current_files}
         previous_files = {path: content for path, content in previous_files.items() if content is not None}
         sections['Bugfixes'] += dependency_notes(dependency_changes(current_files, previous_files), sections)
     if not any(sections.values()):

@@ -37,7 +37,7 @@ def test_a_change_runs_the_tests_of_its_areas(files, targets):
     f'{CODE}/energy/sdk/contracts.py', f'{CODE}/energy/model/domain.py', f'{CODE}/energy/control/controller.py',
     f'{CODE}/energy/adapters/eos_api.py', f'{CODE}/energy/new_area/part.py',
     f'{CODE}/energy/eos/guided.py', f'{CODE}/energy/views/writes.py', f'{CODE}/energy/measurements/sources.py',
-    'tests/conftest.py', 'tests/helpers/plant.py', 'tests/fixtures/eos/solution.json', 'requirements-dev.txt'])
+    'tests/conftest.py', 'tests/helpers/plant.py', 'tests/fixtures/eos/solution.json', 'pyproject.toml', 'uv.lock'])
 def test_a_change_used_everywhere_runs_the_full_suite(name):
     assert checks.pytest_targets(['tools/release.py', name]) is None
 

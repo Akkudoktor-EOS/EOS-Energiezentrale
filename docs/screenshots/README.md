@@ -41,7 +41,7 @@ Die Werte sind nicht nachbearbeitet.
   auf; Browseruhr, Zeitzone Europe/Berlin und Sprache de-DE folgen dem Harness.
 
 ```sh
-python -m pip install freezegun==1.5.5   # nur für die Aufnahmen, nicht in den Requirements
+uv pip install freezegun==1.5.5   # nur für die Aufnahmen, nicht in pyproject.toml
 cd frontend && npm ci && npm run build && cd ..
 python tools/screenshots/harness.py --port 8765   # bis "READY" (einige Minuten)
 node tools/screenshots/capture.mjs --chrome "<Pfad zu chrome>"

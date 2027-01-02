@@ -35,8 +35,8 @@ class SecurityReportingRequirements(TestCase):
     def test_direct_requirements_and_transitive_dependencies_remain_actionable(self):
         # The scan runs from the repository root; report locations are relative to it.
         with temporary_project_directory() as root, chdir(root):
-            requirements = root / "requirements.txt"
-            requirements.write_text("# dependency\nExample_Pkg[sarif]==1.0\n", encoding="utf-8")
+            requirements = root / "pyproject.toml"
+            requirements.write_text('[dependency-groups]\n    "Example_Pkg[sarif]==1.0",\n', encoding="utf-8")
             vulnerabilities = [{"id": "GHSA-example", "fix_versions": ["2.0"]}]
             data = {"dependencies": [{"name": "example-pkg", "version": "1.0", "vulns": vulnerabilities},
                                       {"name": "indirect", "version": "0.1", "vulns": vulnerabilities}]}
@@ -162,8 +162,8 @@ class SecurityReportingRequirements(TestCase):
 
     def test_dependency_versions_with_epoch_and_local_build_tags_are_preserved(self):
         with temporary_project_directory() as root, chdir(root):
-            requirements = root / "requirements.txt"
-            requirements.write_text("example==1!2.0+local\n", encoding="utf-8")
+            requirements = root / "pyproject.toml"
+            requirements.write_text('    "example==1!2.0+local",\n', encoding="utf-8")
             output = pip_audit({"dependencies": [{"name": "example", "version": "1!2.0+local",
                 "vulns": [{"id": "CVE-2026-1234", "fix_versions": []}]}]}, [str(requirements)])
         finding = output["runs"][0]["results"][0]

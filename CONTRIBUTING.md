@@ -34,22 +34,27 @@ Veröffentlichung, Installation von Pre-Releases und technische Details: [CI.md]
 
 ## Lokale Tests
 
-Python 3.14.2 oder neuer und Node.js 24 verwenden:
+Python 3.14.2 oder neuer, [uv](https://docs.astral.sh/uv/getting-started/installation/) und
+Node.js 24 verwenden. `uv sync` legt `.venv` mit den Versionen aus `uv.lock` an:
 
 ```sh
-python -m venv .venv
+uv sync --locked
 # Windows PowerShell: Umgebung für die folgenden Befehle aktivieren
 .\.venv\Scripts\Activate.ps1
 # Linux/macOS stattdessen: source .venv/bin/activate
-python -m pip install -r requirements-dev.txt -r requirements-test.txt
 python -m pytest -q -n auto --cov=custom_components.eos_energiezentrale --cov-branch
 node --test tests/js/*.test.cjs
 python -m ruff check custom_components tools
 python -m mypy
 python -m bandit -r custom_components tools -ll
-python -m pip_audit -r requirements-dev.txt -r requirements-test.txt --strict
+uv export --locked --all-groups --no-emit-project --quiet --output-file .security-results/requirements.txt
+python -m pip_audit -r .security-results/requirements.txt --require-hashes --disable-pip --strict
 python tools/release.py validate
 ```
+
+Entwicklungs- und Testabhängigkeiten stehen in `pyproject.toml` (Gruppen `dev` und `test`), die
+vollständige Auflösung in `uv.lock`. Nach einer Änderung `uv lock` ausführen und beide Dateien
+committen. Laufzeitabhängigkeiten installiert Home Assistant nur aus `manifest.json`.
 
 ### Frontend (Vue.js)
 
@@ -181,10 +186,10 @@ Standard für neue Workspaces; eine zuvor gespeicherte Auswahl bleibt erhalten.
 Danach **Test: Refresh Tests** ausführen, bei Bedarf **Developer: Reload Window**.
 
 Bei `ModuleNotFoundError: No module named homeassistant` fehlen die
-Testabhängigkeiten in genau dieser Umgebung. Ohne Aktivierung eindeutig installieren:
+Testabhängigkeiten in genau dieser Umgebung. Im Repository installieren:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt -r requirements-test.txt
+uv sync --locked
 .\.venv\Scripts\python.exe -m pytest --collect-only -q
 .\.venv\Scripts\python.exe -m pytest -q -n auto
 ```
@@ -314,7 +319,7 @@ Benutzereinstellungen korrigieren bzw. nach einer PATH-Änderung VS Code neu sta
 Die Python-Testkonfiguration übergibt pytest-cov ausdrücklich das gesamte
 Integrationspaket und aktiviert Branch-Coverage. Damit erscheinen auch noch
 nicht ausgeführte Python-Module in der Auswertung; Testdateien werden nicht als
-Produktivcode gezählt. `pytest-cov` ist in `requirements-dev.txt` enthalten.
+Produktivcode gezählt. `pytest-cov` gehört zur Gruppe `dev` in `pyproject.toml`.
 
 Im Test-Explorer beim Coverage-Symbol das Dropdown **Configure Test Profiles**
 öffnen und für Coverage sowohl **Python/pytest** als auch **Node.js** auswählen.
