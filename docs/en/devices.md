@@ -523,6 +523,10 @@ For **SMA** (hybrid, battery and PV inverters) there is a local connection over 
 discharging and, with separate permission, charge from the grid (checked briefly on a Sunny Tripower Smart Energy).
 [Requirements, measurements and control](../PLUGINS.md#sma-über-modbus-tcp).
 
+For **VARTA** (element, pulse, one) there is a local connection over Modbus TCP. With element and pulse neo it can optionally limit charging and
+discharging, through registers that VARTA has not published; charging from the grid is not possible (so far only checked with a device emulator).
+[Requirements, measurements and control](../PLUGINS.md#varta-element-pulse-und-one-über-modbus-tcp) (German).
+
 For **Sungrow** hybrid inverters (SH, MG) there is a local connection over Modbus TCP. It can optionally limit charging and discharging and, with
 separate permission, charge from the grid (briefly checked on an SH10RT-20).
 [Requirements, measurements and control](../PLUGINS.md#sungrow-hybridwechselrichter-über-modbus-tcp) (German).

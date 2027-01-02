@@ -19,6 +19,7 @@ wird die Tabelle angepasst.
 | Sungrow hybrid inverter / Modbus TCP | `sungrow_modbus` | Kurzer Hardwaretest | SH10RT-20 am LAN-Anschluss mit Pylontech-Akku: Messwerte, Einrichtung, Netzladen nach Plan, Entladesperre, Freigabe, Neustart während des Netzladens ([#281](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/281)). Offen: Ende des Netzladens ohne Lebenszeichen, Dauerbetrieb, WiNet-S und andere Bauarten |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
+| VARTA element, pulse / Modbus TCP | `varta_modbus` | Emulator | Hardwaretest steht aus. Die Register zum Steuern hat VARTA nicht veröffentlicht |
 | OCPP 1.6J – direct connection | `ocpp` | Emulator | Kein Hardwaretest dokumentiert |
 | Victron GX (Home Assistant official) | `victron_gx` | Simulierte Entitäten | Hardwaretest steht aus |
 | Victron Venus MQTT / HACS | `victron_ha` | Simulierte Entitäten | Hardwaretest steht aus |
@@ -116,6 +117,11 @@ kein Notstromnachweis.
   die obige URL direkt am Wechselrichter öffnen und `Head.Status`,
   `Head.Timestamp` und `Body.Data.Site` prüfen. Ein ausgefallener Smart Meter
   verhindert die Erkennung eines gültigen `BackupMode: true` nicht.
+- **VARTA:** Register 1065 liefert 7 für Inselbetrieb. Einen Zustand für Netzbetrieb nennt VARTA nicht.
+  Das Plugin meldet deshalb erst nach einem Inselbetrieb wieder Netzbetrieb, sobald der Speicher normal
+  arbeitet (1 bis 4). Start, Störung und Service sagen dazu nichts aus; dann gilt die letzte Meldung weiter.
+  Liefert das Register danach gar keinen dieser Zustände, wird der Status „unbekannt“, und die Steuerung
+  pausiert nach einer Minute.
 - **Victron GX direkt:** Register 826 (`/Ac/ActiveIn/Source`) liefert
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
@@ -1290,6 +1296,145 @@ Befehlsmodus (`Storage command mode`) läuft nach einer Zeit ab, für die es kei
 - Fällt Home Assistant aus, bleibt der letzte Modus aktiv.
 - Keine Einspeisesperre bei negativem Preis.
 
+## VARTA element, pulse und one über Modbus TCP
+
+Das Plugin `varta_modbus` liest Ladestand, Akkuleistung und, wenn gewünscht, die Netzleistung direkt
+vom Speicher. Auf Wunsch begrenzt es Laden und Entladen von VARTA element, element backup und pulse
+neo. Ab Werk ist die Steuerung aus, dann schreibt das Plugin keine Register.
+
+**Stand:** Bisher nur mit einem Geräteemulator geprüft, noch an keinem echten Gerät. Die Steuerung
+erst einschalten, wenn die Messwerte mit der App von VARTA übereinstimmen.
+
+**Die Steuerung nutzt zwei Register, die VARTA nicht veröffentlicht hat.** 1074 (Entladen) und 1075
+(Laden) stehen nicht in der öffentlichen Registertabelle 13.6. Bekannt sind sie aus einem Auszug, den
+ein Besitzer gezeigt hat, und aus freien Projekten. Berichte von echten Geräten gibt es für das Entladen
+an element und pulse neo, für das Laden nur am pulse neo. VARTA kann beides ohne Ankündigung ändern.
+
+| Gerät | Lesen | Steuern |
+| --- | --- | --- |
+| element, element backup | ja | Laden und Entladen begrenzen, Entladen sperren |
+| pulse neo | ja | wie element |
+| pulse (älteres Modell) | ja | nein (`control_unsupported`) |
+| one L, one XL | ja | **Steuerung ausgeschaltet lassen.** Das Plugin kann sie nicht vom element unterscheiden, Berichte zur Steuerung gibt es nicht. |
+| VARTA link, flex storage, wall und ältere Reihen | nein | nein |
+
+**Voraussetzungen**
+
+- Netzwerkanschluss und feste IP-Adresse im lokalen Netz.
+- Zum Steuern muss die Firmware die beiden Register kennen. Berichtet ist das für die Firmware
+  F21000612; die älteste passende Firmware ist nicht bekannt. Fehlen sie, schreibt das Plugin nichts und
+  schaltet die Steuerung ab (`limits_unsupported`).
+- Kein anderes System darf den Speicher steuern, zum Beispiel evcc oder eine andere Integration.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Speichers. Liest die HACS-Integration `varta_modbus` ihn schon, schlägt die Einrichtung deren Adresse vor. |
+| `port` | Modbus-TCP-Port, Vorgabe 502. |
+| `unit_id` | Modbus-Adresse, Vorgabe 1. |
+| `grid_meter_enabled` | Netzleistung bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
+| `remote_control` | Steuerung erlauben, Vorgabe aus. |
+| `battery_charge_power`, `battery_discharge_power` | Höchste Lade- und Entladeleistung des Speichers in W, aus dem Datenblatt. Der Speicher nennt sie nicht. Mit `remote_control` Pflicht (mindestens 500 W), ohne Vorgabe. |
+
+**Messwerte**
+
+| Wert | Register |
+| --- | --- |
+| Zustand | 1065 (0 Start, 1 bereit, 2 lädt, 3 entlädt, 4 Standby, 5 Störung, 6 Service, 7 Inselbetrieb) |
+| Akkuleistung | 1066 (Laden positiv) |
+| Ladestand | 1068 |
+| Größe des Speichers | 1071 in 10 Wh, nur für die Einrichtung |
+| Restzeit und Grenzen | 1073 bis 1075 |
+| Netzleistung | 1078 mit umgekehrtem Vorzeichen (VARTA zählt Einspeisung positiv) |
+
+Der pulse neo hat für einige Werte eine Zehnerpotenz (Register + 1000), das Plugin rechnet sie ein. Die
+PV-Leistung und den Hausverbrauch liefert das Plugin nicht: Die PV hängt an einem eigenen
+Wechselrichter, ihre Leistung kommt von dort.
+
+VARTA erlaubt höchstens eine Anfrage je Sekunde, Nutzer berichten unter 1,5 s von Fehlern. Das Plugin
+hält deshalb 1,5 s Abstand. Ein Regelzyklus braucht im Normalfall eine Anfrage, beim Erneuern einer
+Grenze zwei und beim Ändern beider Grenzen drei. Bei der Freigabe, direkt nach einer Störung, beim
+Prüfen der Restzeit (siehe unten) und beim Richtungswechsel einer Gruppe können es mehr sein.
+
+**Steuerung** (`remote_control`)
+
+Der Speicher regelt weiter selbst auf Eigenverbrauch, das Plugin setzt nur Grenzen.
+
+| Befehl | Wirkung |
+| --- | --- |
+| Entladen sperren | 1074 = 0. PV-Überschuss lädt den Speicher weiter. |
+| Entladen begrenzen | 1074 = erlaubte Entladeleistung (negativ) |
+| Laden begrenzen | 1075 = erlaubte Ladeleistung |
+| Netzladen | Geht mit diesen Registern nicht. Die Steuerung sperrt stattdessen das Entladen und meldet das. |
+| Volle Leistung in beide Richtungen | Keine Grenze, das Plugin schreibt nichts |
+| Freigabe | Gesetzte Grenzen einmal auf die eingetragene höchste Leistung |
+
+- **Es zählt, was der Speicher anzeigt:** Er bestätigt eine Vorgabe, bevor er sie ausführt. Das Plugin
+  liest deshalb beide Grenzen in jedem Regelzyklus zurück. Eine Grenze, die er nicht anzeigt, schreibt es
+  nach 15 s erneut; nach rund 90 s schaltet es die Steuerung ab (`readback_mismatch`). Sinkt eine
+  Grenze, während die andere steigt, folgt die höhere erst, wenn der Speicher die niedrigere anzeigt.
+  Braucht ein Fahrzeug Leistung aus dem Akku, gilt sie erst als erlaubt, wenn der Speicher das anzeigt.
+  Bleibt das aus, endet nur diese Hilfe für 15 Minuten, die Steuerung läuft weiter.
+- **Freigabe mit Beleg:** Das Plugin merkt sich die Grenzen, auch über einen Neustart, bis der Speicher
+  zeigt, dass sie weg sind. Weil er Werte verspätet anzeigen kann, gilt das frühestens 65 s nach dem
+  Aufheben. Zeigt er sie dann noch, hebt es sie erneut auf, nach drei Versuchen mit einem Hinweis
+  (`settings_unconfirmed`). Lehnt er die Freigabe ab, enden sie nach 120 s von selbst. Nach einem Neustart
+  hebt die erste Freigabe die Grenzen auch dann auf, wenn der Speicher keine anzeigt.
+- **Kleine Grenzen werden zu 0:** Der Speicher nimmt nur 0 oder mindestens 500 W an. Eine Grenze
+  zwischen 1 und 499 W setzt das Plugin auf 0. Der Speicher ruht dann in dieser Richtung, statt mehr zu
+  leisten als erlaubt. Ausnahme ist der Anteil in einer Gruppe (nächster Punkt).
+- **Mehrere Speicher als Gruppe:** Jeder bekommt in jedem Regelzyklus einen Anteil. Deckt er den ganzen
+  Bedarf des Hauses oder den ganzen PV-Überschuss, setzt das Plugin in dieser Richtung keine Grenze. Sonst
+  würde sie jede Änderung bis zum nächsten Regelzyklus ans Netz geben. Teilen sich die Speicher einen
+  PV-Überschuss oder die Hilfe für ein Auto, bekommt jeder 20 % mehr Spielraum, mindestens 200 W, und
+  insgesamt mindestens 500 W. Begrenzt der Plan das Laden der Gruppe, kann sie ihn um so viel überschreiten,
+  aber nur mit PV. Steigt der Bedarf oder der Überschuss, kann sie eine Grenze des Plans bis zum nächsten
+  Regelzyklus überschreiten. Wechselt das Haus zwischen Bezug und Überschuss, geht ein Regelzyklus verloren:
+  Die Gruppe sperrt immer die andere Richtung.
+- **Bei einem Ausfall endet die Steuerung von selbst:** Jede Vorgabe gilt 120 s. Kommt keine neue, hebt
+  der Speicher die Grenzen selbst auf. Das Plugin erneuert jede Grenze etwa alle 40 s. Es prüft, ob die
+  Restzeit wirklich sinkt: Sieht es das 150 s lang nicht, schaltet es die Steuerung ab
+  (`limits_unsupported`). Jede Vorgabe setzt die Restzeit zurück. Fehlt der Nachweis 75 s lang, liest das
+  Plugin deshalb nach jedem Befehl bis zu dreimal zusätzlich.
+- **Schreibzugriffe:** im Emulator rund 1900 am Tag je Grenze, solange sie gilt und sich kaum ändert.
+  Änderten sich beide Grenzen in jedem Regelzyklus um 100 W und mehr, wären es zusammen rund 32000.
+  Ob der Speicher sie dauerhaft speichert, sagt VARTA nicht. Die Seite **Schreibbefehle** zählt mit.
+- **Wirkung:** Liegt die Akkuleistung gut 3 Minuten lang mehr als 300 W über einer Grenze, schaltet das
+  Plugin die Steuerung ab (`battery_not_following`). Solange die Leistung sinkt (um je 500 W), wartet
+  das Plugin weiter.
+- **Fremde Steuerung:** Zeigt der Speicher mehrmals eine Grenze, die nicht von diesem Plugin stammt,
+  schaltet es die Steuerung ab (`forcible_foreign`). Diese Grenze überschreibt es auch bei der Freigabe
+  nicht. In den ersten gut 3 Minuten nach einem Neustart prüft es das noch nicht, weil dann eigene
+  Vorgaben von vorher ablaufen.
+- **Grenzen ohne Merkzettel:** Zeigt der Speicher beim ersten Befehl eine Grenze, die noch abläuft, und ist
+  dazu nichts gemerkt, pausiert die Steuerung (`storage_not_ready`), zum Beispiel nach einer neuen
+  IP-Adresse oder dem Verlust von `held_limits.json`. Die Grenze kann vom Plugin selbst stammen. Es
+  übernimmt sie nicht als Einstellung des Speichers und schreibt nichts, denn das würde sie verlängern.
+  Am Gerät ist nichts zu ändern: Nach höchstens 120 s ist sie weg, und die Steuerung läuft von selbst
+  weiter. Bleibt sie, steuert etwas anderes den Speicher.
+- Startet der Speicher, meldet er eine Störung, ist er im Service oder im Inselbetrieb, pausiert die
+  Steuerung (`storage_not_ready`). Nur eine Freigabe schreibt das Plugin auch dann.
+- Fehlt die Akkuleistung oder nennt der Speicher einen unbekannten Zustand, sperrt das Plugin höchstens
+  noch Laden oder Entladen, alles andere schreibt es nicht. Solange der Speicher seine Größe nicht nennt,
+  schreibt es gar nichts.
+- **Kurzer Ausfall eines Werts:** Fehlen Akkuleistung oder Zustand, oder liefert der Speicher Größe,
+  Grenzen oder Restzeit nicht mehr, obwohl er sie schon genannt hat, pausiert die Steuerung nach 30 s.
+  Dasselbe gilt, wenn er das Lesen plötzlich ablehnt. Sie prüft dann bis zu 30 Minuten lang jede Minute
+  erneut und schaltet sich erst danach ab. Hat er Größe oder Grenzen noch nie genannt, schaltet sie sich
+  nach 20 s ab (`telemetry_missing`, `limits_unsupported`).
+- Lehnt der Speicher eine niedrigere Grenze ab, versucht es das Plugin mit dem nächsten Befehl erneut und
+  schaltet die Steuerung nach 20 s ab. Das gilt nur, wenn die Akkuleistung fehlt oder mehr als 300 W
+  darüber liegt: Ein voller Speicher zum Beispiel lädt ohnehin nicht. Die andere Grenze schreibt das Plugin
+  trotzdem. Lehnt er eine höhere Grenze ab, bleibt die niedrigere in Kraft, und das Plugin versucht es mit
+  jedem Befehl erneut. Braucht ein Fahrzeug die höhere, pausiert nur dessen Laden für 15 Minuten.
+
+Netzladen, Entladen ins Netz und eine Einspeisesperre bietet das Plugin nicht an.
+
+Quellen: VARTA, „Modbus TCP documentation“ 13.6 (Messwerte);
+[evcc](https://github.com/evcc-io/evcc) (MIT),
+[varta_modbus](https://github.com/andreasreinhardt81/varta_modbus) (Apache-2.0) und
+[ha-varta-pulse](https://github.com/BennyPirates/ha-varta-pulse) (MIT) für die Grenzen, dazu Berichte von
+Nutzern in der [evcc-Diskussion 19631](https://github.com/evcc-io/evcc/discussions/19631).
+
 ## Wiederholter Stopp der Wallbox
 
 Soll eine Wallbox nicht laden (kein Fahrzeug, kein Ladebedarf, zu wenig Überschuss), stoppt die
@@ -1934,6 +2079,20 @@ Die Regelung speichert nur Änderungen, sofort auf den Datenträger (`held_limit
 offene Rückgabe nach dem Start nach. Derzeit nutzen das `victron_modbus` und
 `sungrow_modbus`.
 
+**Grenzen, die dauerhaft im Gerät stehen.** Begrenzt ein Plugin den Speicher über Einstellungen ohne
+Zeitlimit, übernimmt `KeptSettings` (`energy/plugins/_transport/kept_settings.py`) das Merken, Bestätigen,
+Wiederholen und Zurückstellen, für jede Einstellung einzeln. Das Plugin leitet eine Klasse ab, nennt
+Register und mögliche Werte und liefert `read`, `write`, `refused` und `possible`; `device` erkennt auf
+Wunsch ein ausgetauschtes Gerät, `valid` Werte, die einzeln möglich sind, aber nicht zusammen passen. Der
+Treiber ruft `confirm` bei jeder Messung, auch einer gescheiterten, `command` für einen Befehl und `give_back`
+für die Freigabe auf. Vor jedem Schreiben werden Gerät und Einstellungen neu gelesen; die Funktion, die `command`
+die Grenzen nennt, läuft danach und rechnet mit der Messung, die dann gilt. Ein Befehl endet mit der ersten
+Anfrage, die scheitert; die Rückgabe macht mit den übrigen Einstellungen weiter. Ein Wert ohne Antwort wird
+höchstens dreimal hintereinander gesendet, dann entscheidet nach `SETTLE_S`, was das Gerät zeigt. Sind die
+gemerkten Werte nicht brauchbar, schreibt die Freigabe nichts und scheitert; der nächste Befehl nimmt die Werte
+im Gerät als die des Nutzers. Ausgenommen sind Werte in `BLOCKS`, die den Speicher sperren: Dann muss der Nutzer
+sie zuerst am Gerät ändern.
+
 Ein Plugin mit eigenem Transport kann den Probebetrieb trotzdem anbieten, wenn es `shadow_capable = True`
 setzt (Klassenattribut von `WallboxDriver`). Es übergibt dann **jeden** Schreibzugriff zuerst an
 `self.ha.hold(schlüssel, wert)` (der Schlüssel ist der eigene Name der Einstellung, etwa `goe.amp`) und
@@ -2100,6 +2259,9 @@ und Wechselrichterleistung abgeleitete Messung nicht als Standortsumme verwendet
 Speicher können `nameplate(self)` implementieren und ein `BatteryNameplate` liefern (Größe, größte
 Lade- und Entladeleistung, Hybrid, misst den Netzanschluss; `None`, wo das Gerät nichts sagt). Die
 Einrichtung fragt es einmal, nachdem die Adresse feststeht, nur lesend, und schlägt die Werte vor.
+Ein Passwortfeld mit `required=True` steht mit auf der Adressseite. Braucht das Plugin weitere Pflichtangaben,
+z. B. eine Zählrichtung, fragt die geführte Einrichtung erst beim Speichern und übernimmt dann nur noch,
+ob das Gerät den Netzanschluss misst.
 
 Speicher können `power_limits(self, states)` implementieren und aktuelle
 Hardwaregrenzen als Tupel `(max_charge_w, max_discharge_w)` melden. `None` verwendet

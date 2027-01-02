@@ -76,6 +76,8 @@ INTEGRATIONS = {
     'sungrow': Integration(STORAGE, 'sungrow_modbus', sure=False),
     'sungrow_modbus': Integration(STORAGE, 'sungrow_modbus', sure=False),
     'deye': Integration(STORAGE),
+    'varta_modbus': Integration(STORAGE, 'varta_modbus'),
+    'varta_pulse': Integration(STORAGE, 'varta_modbus'),
     # Battery packs: one BMS per pack behind the storage
     'bms_ble': Integration(PACK, seen=True),
     'jk_bms': Integration(PACK),

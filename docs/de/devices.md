@@ -609,6 +609,11 @@ Modbus TCP. Beim Speicher kann sie optional Laden und Entladen begrenzen und, ge
 erlaubt, aus dem Netz laden (kurz an einem Sunny Tripower Smart Energy geprüft).
 [Voraussetzungen, Messwerte und Steuerung](../PLUGINS.md#sma-über-modbus-tcp).
 
+Für **VARTA** (element, pulse, one) gibt es eine lokale Anbindung per Modbus TCP. Bei element und pulse
+neo kann sie optional Laden und Entladen begrenzen, über Register, die VARTA nicht veröffentlicht hat;
+Laden aus dem Netz geht nicht (bisher nur mit einem Geräteemulator geprüft).
+[Voraussetzungen, Messwerte und Steuerung](../PLUGINS.md#varta-element-pulse-und-one-über-modbus-tcp).
+
 Für **Sungrow**-Hybridwechselrichter (SH, MG) gibt es eine lokale Anbindung per Modbus TCP. Sie
 kann optional Laden und Entladen begrenzen und, getrennt erlaubt, aus dem Netz laden (kurz an
 einem SH10RT-20 geprüft).

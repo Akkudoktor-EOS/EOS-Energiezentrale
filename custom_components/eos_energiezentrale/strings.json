@@ -326,7 +326,7 @@
       },
       "storage_address": {
         "title": "Storage: address",
-        "description": "Where is the storage in your home network? If a matching device was found, its address is already filled in; otherwise enter it here. EOS then asks the device for its size and power.\n\nIf the device is not found or does not answer, \"Modbus TCP\" is usually still switched off there.",
+        "description": "Where is the storage in your home network? If a matching device was found, its address is already filled in; otherwise enter it here. EOS then asks the device for its size and power, as far as it names them.\n\nIf the device is not found or does not answer, \"Modbus TCP\" is usually still switched off there.",
         "data": {
           "host": "Address of the device in your home network"
         },
@@ -445,6 +445,8 @@
           "storage_default_mode": "Storage default mode",
           "battery_max_charge_w": "Highest charging power of the battery (W)",
           "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+          "battery_charge_power": "Highest charging power of the battery (W)",
+          "battery_discharge_power": "Highest discharging power of the battery (W)",
           "block_discharge_with": "Block discharging with",
           "power_step_w": "Smallest limit change that is written (W)"
         },
@@ -524,6 +526,8 @@
           "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
           "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
           "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+          "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+          "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
           "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
         },
@@ -611,6 +615,8 @@
               "storage_default_mode": "Storage default mode",
               "battery_max_charge_w": "Highest charging power of the battery (W)",
               "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+              "battery_charge_power": "Highest charging power of the battery (W)",
+              "battery_discharge_power": "Highest discharging power of the battery (W)",
               "block_discharge_with": "Block discharging with",
               "power_step_w": "Smallest limit change that is written (W)"
             },
@@ -694,6 +700,8 @@
               "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
               "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
               "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+              "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+              "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
               "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
             }
@@ -730,7 +738,7 @@
           "storage_control_observe": "EOS plans with the battery but switches nothing.",
           "storage_control_modes": "You then assign the controls. This can also be done later.",
           "storage_control_setpoint": "EOS sets how much power should flow at the grid connection.",
-          "storage_control_remote": "The firmware of your device must allow this."
+          "storage_control_remote": "The firmware of your device must allow this. VARTA: works with element and pulse neo, through registers that VARTA has not published."
         }
       },
       "storage_control_observe": {
@@ -811,6 +819,8 @@
           "storage_default_mode": "Storage default mode",
           "battery_max_charge_w": "Highest charging power of the battery (W)",
           "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+          "battery_charge_power": "Highest charging power of the battery (W)",
+          "battery_discharge_power": "Highest discharging power of the battery (W)",
           "block_discharge_with": "Block discharging with",
           "power_step_w": "Smallest limit change that is written (W)"
         },
@@ -889,6 +899,8 @@
           "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
           "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
           "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+          "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+          "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
           "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
         },
@@ -976,6 +988,8 @@
               "storage_default_mode": "Storage default mode",
               "battery_max_charge_w": "Highest charging power of the battery (W)",
               "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+              "battery_charge_power": "Highest charging power of the battery (W)",
+              "battery_discharge_power": "Highest discharging power of the battery (W)",
               "block_discharge_with": "Block discharging with",
               "power_step_w": "Smallest limit change that is written (W)"
             },
@@ -1059,6 +1073,8 @@
               "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
               "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
               "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+              "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+              "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
               "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
             }
@@ -1143,6 +1159,8 @@
           "storage_default_mode": "Storage default mode",
           "battery_max_charge_w": "Highest charging power of the battery (W)",
           "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+          "battery_charge_power": "Highest charging power of the battery (W)",
+          "battery_discharge_power": "Highest discharging power of the battery (W)",
           "block_discharge_with": "Block discharging with",
           "power_step_w": "Smallest limit change that is written (W)"
         },
@@ -1221,6 +1239,8 @@
           "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
           "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
           "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+          "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+          "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
           "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
         },
@@ -1308,6 +1328,8 @@
               "storage_default_mode": "Storage default mode",
               "battery_max_charge_w": "Highest charging power of the battery (W)",
               "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+              "battery_charge_power": "Highest charging power of the battery (W)",
+              "battery_discharge_power": "Highest discharging power of the battery (W)",
               "block_discharge_with": "Block discharging with",
               "power_step_w": "Smallest limit change that is written (W)"
             },
@@ -1391,6 +1413,8 @@
               "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
               "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
               "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+              "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+              "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
               "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
             }
@@ -1475,6 +1499,8 @@
           "storage_default_mode": "Storage default mode",
           "battery_max_charge_w": "Highest charging power of the battery (W)",
           "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+          "battery_charge_power": "Highest charging power of the battery (W)",
+          "battery_discharge_power": "Highest discharging power of the battery (W)",
           "block_discharge_with": "Block discharging with",
           "power_step_w": "Smallest limit change that is written (W)"
         },
@@ -1553,6 +1579,8 @@
           "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
           "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
           "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+          "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+          "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
           "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
         },
@@ -1640,6 +1668,8 @@
               "storage_default_mode": "Storage default mode",
               "battery_max_charge_w": "Highest charging power of the battery (W)",
               "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+              "battery_charge_power": "Highest charging power of the battery (W)",
+              "battery_discharge_power": "Highest discharging power of the battery (W)",
               "block_discharge_with": "Block discharging with",
               "power_step_w": "Smallest limit change that is written (W)"
             },
@@ -1723,6 +1753,8 @@
               "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
               "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
               "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+              "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+              "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
               "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
             }
@@ -1731,7 +1763,7 @@
       },
       "storage_control_remote": {
         "title": "Control the battery",
-        "description": "EOS controls the storage directly. The firmware of your device must allow this.",
+        "description": "EOS controls the storage directly. The firmware of your device must allow this. VARTA: works with element and pulse neo, through registers that VARTA has not published.",
         "data": {
           "ac_pv_input_enabled": "Read PV on the grid input",
           "ac_pv_output_enabled": "Read PV on the output",
@@ -1807,6 +1839,8 @@
           "storage_default_mode": "Storage default mode",
           "battery_max_charge_w": "Highest charging power of the battery (W)",
           "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+          "battery_charge_power": "Highest charging power of the battery (W)",
+          "battery_discharge_power": "Highest discharging power of the battery (W)",
           "block_discharge_with": "Block discharging with",
           "power_step_w": "Smallest limit change that is written (W)"
         },
@@ -1885,6 +1919,8 @@
           "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
           "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
           "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+          "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+          "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
           "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
         },
@@ -1972,6 +2008,8 @@
               "storage_default_mode": "Storage default mode",
               "battery_max_charge_w": "Highest charging power of the battery (W)",
               "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+              "battery_charge_power": "Highest charging power of the battery (W)",
+              "battery_discharge_power": "Highest discharging power of the battery (W)",
               "block_discharge_with": "Block discharging with",
               "power_step_w": "Smallest limit change that is written (W)"
             },
@@ -2055,6 +2093,8 @@
               "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
               "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
               "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+              "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+              "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
               "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
             }
@@ -2139,6 +2179,8 @@
           "storage_default_mode": "Storage default mode",
           "battery_max_charge_w": "Highest charging power of the battery (W)",
           "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+          "battery_charge_power": "Highest charging power of the battery (W)",
+          "battery_discharge_power": "Highest discharging power of the battery (W)",
           "block_discharge_with": "Block discharging with",
           "power_step_w": "Smallest limit change that is written (W)"
         },
@@ -2217,6 +2259,8 @@
           "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
           "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
           "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+          "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+          "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
           "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
         },
@@ -2304,6 +2348,8 @@
               "storage_default_mode": "Storage default mode",
               "battery_max_charge_w": "Highest charging power of the battery (W)",
               "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+              "battery_charge_power": "Highest charging power of the battery (W)",
+              "battery_discharge_power": "Highest discharging power of the battery (W)",
               "block_discharge_with": "Block discharging with",
               "power_step_w": "Smallest limit change that is written (W)"
             },
@@ -2387,6 +2433,8 @@
               "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
               "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
               "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+              "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+              "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
               "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
             }
@@ -2517,6 +2565,8 @@
           "storage_default_mode": "Storage default mode",
           "battery_max_charge_w": "Highest charging power of the battery (W)",
           "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+          "battery_charge_power": "Highest charging power of the battery (W)",
+          "battery_discharge_power": "Highest discharging power of the battery (W)",
           "block_discharge_with": "Block discharging with",
           "power_step_w": "Smallest limit change that is written (W)"
         },
@@ -2597,6 +2647,8 @@
           "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
           "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
           "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+          "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+          "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
           "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
         },
@@ -2684,6 +2736,8 @@
               "storage_default_mode": "Storage default mode",
               "battery_max_charge_w": "Highest charging power of the battery (W)",
               "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+              "battery_charge_power": "Highest charging power of the battery (W)",
+              "battery_discharge_power": "Highest discharging power of the battery (W)",
               "block_discharge_with": "Block discharging with",
               "power_step_w": "Smallest limit change that is written (W)"
             },
@@ -2767,6 +2821,8 @@
               "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
               "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
               "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+              "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+              "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
               "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
             }
@@ -4338,6 +4394,7 @@
         "huawei_modbus": "Huawei SUN2000/LUNA2000 (Modbus)",
         "sma_modbus": "SMA storage or hybrid inverter (Modbus)",
         "solarassistant": "Deye, Sunsynk, Sol-Ark – through SolarAssistant in Home Assistant",
+        "varta_modbus": "VARTA element, pulse, one (Modbus)",
         "victron_gx": "Victron – through the \"Victron GX\" integration",
         "victron_ha": "Victron – through the \"Victron MQTT\" integration (HACS)",
         "victron_modbus": "Victron – directly at the GX device (Modbus)",
@@ -4535,6 +4592,7 @@
         "fronius": "Fronius",
         "huawei": "Huawei",
         "sma": "SMA",
+        "varta": "VARTA",
         "victron": "Victron",
         "other": "Another maker (through Home Assistant)",
         "solaredge": "SolarEdge",
@@ -4642,7 +4700,7 @@
         },
         "address": {
           "title": "Storage: address",
-          "description": "Where is the storage in your home network? If a matching device was found, its address is already filled in; otherwise enter it here. EOS then asks the device for its size and power.\n\nIf the device is not found or does not answer, \"Modbus TCP\" is usually still switched off there.",
+          "description": "Where is the storage in your home network? If a matching device was found, its address is already filled in; otherwise enter it here. EOS then asks the device for its size and power, as far as it names them.\n\nIf the device is not found or does not answer, \"Modbus TCP\" is usually still switched off there.",
           "data": {
             "host": "Address of the device in your home network"
           },
@@ -4770,6 +4828,8 @@
             "storage_default_mode": "Storage default mode",
             "battery_max_charge_w": "Highest charging power of the battery (W)",
             "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+            "battery_charge_power": "Highest charging power of the battery (W)",
+            "battery_discharge_power": "Highest discharging power of the battery (W)",
             "block_discharge_with": "Block discharging with",
             "power_step_w": "Smallest limit change that is written (W)"
           },
@@ -4849,6 +4909,8 @@
             "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
             "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
             "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+            "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+            "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
             "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
           },
@@ -4936,6 +4998,8 @@
                 "storage_default_mode": "Storage default mode",
                 "battery_max_charge_w": "Highest charging power of the battery (W)",
                 "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+                "battery_charge_power": "Highest charging power of the battery (W)",
+                "battery_discharge_power": "Highest discharging power of the battery (W)",
                 "block_discharge_with": "Block discharging with",
                 "power_step_w": "Smallest limit change that is written (W)"
               },
@@ -5019,6 +5083,8 @@
                 "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
                 "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
                 "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+                "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+                "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
                 "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
               }
@@ -5055,7 +5121,7 @@
             "control_observe": "EOS plans with the battery but switches nothing.",
             "control_modes": "You then assign the controls. This can also be done later.",
             "control_setpoint": "EOS sets how much power should flow at the grid connection.",
-            "control_remote": "The firmware of your device must allow this."
+            "control_remote": "The firmware of your device must allow this. VARTA: works with element and pulse neo, through registers that VARTA has not published."
           }
         },
         "control_observe": {
@@ -5136,6 +5202,8 @@
             "storage_default_mode": "Storage default mode",
             "battery_max_charge_w": "Highest charging power of the battery (W)",
             "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+            "battery_charge_power": "Highest charging power of the battery (W)",
+            "battery_discharge_power": "Highest discharging power of the battery (W)",
             "block_discharge_with": "Block discharging with",
             "power_step_w": "Smallest limit change that is written (W)"
           },
@@ -5214,6 +5282,8 @@
             "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
             "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
             "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+            "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+            "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
             "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
           },
@@ -5301,6 +5371,8 @@
                 "storage_default_mode": "Storage default mode",
                 "battery_max_charge_w": "Highest charging power of the battery (W)",
                 "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+                "battery_charge_power": "Highest charging power of the battery (W)",
+                "battery_discharge_power": "Highest discharging power of the battery (W)",
                 "block_discharge_with": "Block discharging with",
                 "power_step_w": "Smallest limit change that is written (W)"
               },
@@ -5384,6 +5456,8 @@
                 "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
                 "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
                 "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+                "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+                "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
                 "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
               }
@@ -5468,6 +5542,8 @@
             "storage_default_mode": "Storage default mode",
             "battery_max_charge_w": "Highest charging power of the battery (W)",
             "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+            "battery_charge_power": "Highest charging power of the battery (W)",
+            "battery_discharge_power": "Highest discharging power of the battery (W)",
             "block_discharge_with": "Block discharging with",
             "power_step_w": "Smallest limit change that is written (W)"
           },
@@ -5546,6 +5622,8 @@
             "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
             "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
             "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+            "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+            "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
             "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
           },
@@ -5633,6 +5711,8 @@
                 "storage_default_mode": "Storage default mode",
                 "battery_max_charge_w": "Highest charging power of the battery (W)",
                 "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+                "battery_charge_power": "Highest charging power of the battery (W)",
+                "battery_discharge_power": "Highest discharging power of the battery (W)",
                 "block_discharge_with": "Block discharging with",
                 "power_step_w": "Smallest limit change that is written (W)"
               },
@@ -5716,6 +5796,8 @@
                 "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
                 "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
                 "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+                "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+                "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
                 "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
               }
@@ -5800,6 +5882,8 @@
             "storage_default_mode": "Storage default mode",
             "battery_max_charge_w": "Highest charging power of the battery (W)",
             "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+            "battery_charge_power": "Highest charging power of the battery (W)",
+            "battery_discharge_power": "Highest discharging power of the battery (W)",
             "block_discharge_with": "Block discharging with",
             "power_step_w": "Smallest limit change that is written (W)"
           },
@@ -5878,6 +5962,8 @@
             "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
             "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
             "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+            "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+            "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
             "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
           },
@@ -5965,6 +6051,8 @@
                 "storage_default_mode": "Storage default mode",
                 "battery_max_charge_w": "Highest charging power of the battery (W)",
                 "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+                "battery_charge_power": "Highest charging power of the battery (W)",
+                "battery_discharge_power": "Highest discharging power of the battery (W)",
                 "block_discharge_with": "Block discharging with",
                 "power_step_w": "Smallest limit change that is written (W)"
               },
@@ -6048,6 +6136,8 @@
                 "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
                 "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
                 "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+                "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+                "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
                 "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
               }
@@ -6056,7 +6146,7 @@
         },
         "control_remote": {
           "title": "Control the battery",
-          "description": "EOS controls the storage directly. The firmware of your device must allow this.",
+          "description": "EOS controls the storage directly. The firmware of your device must allow this. VARTA: works with element and pulse neo, through registers that VARTA has not published.",
           "data": {
             "ac_pv_input_enabled": "Read PV on the grid input",
             "ac_pv_output_enabled": "Read PV on the output",
@@ -6132,6 +6222,8 @@
             "storage_default_mode": "Storage default mode",
             "battery_max_charge_w": "Highest charging power of the battery (W)",
             "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+            "battery_charge_power": "Highest charging power of the battery (W)",
+            "battery_discharge_power": "Highest discharging power of the battery (W)",
             "block_discharge_with": "Block discharging with",
             "power_step_w": "Smallest limit change that is written (W)"
           },
@@ -6210,6 +6302,8 @@
             "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
             "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
             "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+            "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+            "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
             "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
           },
@@ -6297,6 +6391,8 @@
                 "storage_default_mode": "Storage default mode",
                 "battery_max_charge_w": "Highest charging power of the battery (W)",
                 "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+                "battery_charge_power": "Highest charging power of the battery (W)",
+                "battery_discharge_power": "Highest discharging power of the battery (W)",
                 "block_discharge_with": "Block discharging with",
                 "power_step_w": "Smallest limit change that is written (W)"
               },
@@ -6380,6 +6476,8 @@
                 "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
                 "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
                 "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+                "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+                "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
                 "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
               }
@@ -6464,6 +6562,8 @@
             "storage_default_mode": "Storage default mode",
             "battery_max_charge_w": "Highest charging power of the battery (W)",
             "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+            "battery_charge_power": "Highest charging power of the battery (W)",
+            "battery_discharge_power": "Highest discharging power of the battery (W)",
             "block_discharge_with": "Block discharging with",
             "power_step_w": "Smallest limit change that is written (W)"
           },
@@ -6542,6 +6642,8 @@
             "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
             "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
             "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+            "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+            "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
             "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
           },
@@ -6629,6 +6731,8 @@
                 "storage_default_mode": "Storage default mode",
                 "battery_max_charge_w": "Highest charging power of the battery (W)",
                 "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+                "battery_charge_power": "Highest charging power of the battery (W)",
+                "battery_discharge_power": "Highest discharging power of the battery (W)",
                 "block_discharge_with": "Block discharging with",
                 "power_step_w": "Smallest limit change that is written (W)"
               },
@@ -6712,6 +6816,8 @@
                 "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
                 "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
                 "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+                "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+                "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
                 "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
               }
@@ -6842,6 +6948,8 @@
             "storage_default_mode": "Storage default mode",
             "battery_max_charge_w": "Highest charging power of the battery (W)",
             "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+            "battery_charge_power": "Highest charging power of the battery (W)",
+            "battery_discharge_power": "Highest discharging power of the battery (W)",
             "block_discharge_with": "Block discharging with",
             "power_step_w": "Smallest limit change that is written (W)"
           },
@@ -6922,6 +7030,8 @@
             "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
             "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
             "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+            "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+            "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
             "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
           },
@@ -7009,6 +7119,8 @@
                 "storage_default_mode": "Storage default mode",
                 "battery_max_charge_w": "Highest charging power of the battery (W)",
                 "battery_max_discharge_w": "Highest discharging power of the battery (W)",
+                "battery_charge_power": "Highest charging power of the battery (W)",
+                "battery_discharge_power": "Highest discharging power of the battery (W)",
                 "block_discharge_with": "Block discharging with",
                 "power_step_w": "Smallest limit change that is written (W)"
               },
@@ -7092,6 +7204,8 @@
                 "storage_default_mode": "SolarEdge: the selection \"Storage default mode\", not \"Storage command mode\". EOS uses it to hold, charge and discharge the battery.",
                 "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
                 "battery_max_discharge_w": "From the data sheet. It is also set on release.",
+                "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+                "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
                 "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
               }

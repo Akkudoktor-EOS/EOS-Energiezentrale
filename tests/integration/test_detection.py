@@ -558,6 +558,14 @@ def test_an_sma_storage_is_offered_with_its_plugin_but_not_as_a_sure_match():
     assert detect(devices, pv, registries=PLUGINS)[STORAGE] == []
 
 
+@pytest.mark.parametrize('domain', ['varta_modbus', 'varta_pulse'])
+def test_a_varta_storage_is_found_with_its_plugin(domain):
+    devices = [DeviceRecord('varta', 'Speicher', 'VARTA', 'element')]
+    entities = [EntityRecord('sensor.varta_soc', 'varta', domain, 'battery', '%', 'State of charge')]
+    (storage,) = detect(devices, entities, registries=PLUGINS)[STORAGE]
+    assert (storage.plugin, storage.values, storage.confidence) == ('varta_modbus', {}, HIGH)
+
+
 @pytest.mark.parametrize('domain', ['sungrow', 'sungrow_modbus'])
 def test_a_sungrow_storage_is_a_sure_match_only_as_the_battery_of_the_energy_dashboard(domain):
     # The plugin reads hybrid inverters only, and Modbus TCP may be switched off at the device.
