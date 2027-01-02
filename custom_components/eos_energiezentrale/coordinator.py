@@ -453,6 +453,7 @@ class EnergyCoordinator(DataUpdateCoordinator):
         self.eos_sync.cancel()
         self.appliances.cancel()
         self.plant_check.cancel()
+        self.measurement_check.cancel()
         self.what_if.cancel()
         if self.accounting.refresh_task and not self.accounting.refresh_task.done():
             self.accounting.refresh_task.cancel()

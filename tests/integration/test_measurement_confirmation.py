@@ -1,4 +1,5 @@
 """A clear finding of the measurement check is named when the control starts and confirmed once; it never locks it."""
+import asyncio
 from datetime import datetime, timedelta, timezone
 import json
 
@@ -67,6 +68,26 @@ class Confirmation(HomeAssistantCase):
         await self.coordinator.async_change(enabled=True)
         self.app.set_armed.assert_called_once_with(True)
         self.assertFalse(self.file().exists())
+
+    async def test_stopping_the_integration_ends_a_running_check(self):
+        started, release = asyncio.Event(), asyncio.Event()
+
+        async def slow(*_args, **_kwargs):
+            started.set()
+            await release.wait()
+
+        check = self.coordinator.measurement_check
+        check.started -= measurement_check.START_DELAY_S
+        with patch.object(measurement_check, 'async_check', slow):
+            check.schedule()
+            task = check.task
+            try:
+                await asyncio.wait_for(started.wait(), 5)
+                await self.coordinator.async_stop()
+                await asyncio.wait({task}, timeout=2)
+                self.assertTrue(task.cancelled())
+            finally:
+                release.set()
 
     async def test_before_the_first_check_nothing_is_asked(self):
         self.assertIsNone(self.coordinator.measurement_check.view())

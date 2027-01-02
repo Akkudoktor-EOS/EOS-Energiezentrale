@@ -221,6 +221,11 @@ class MeasurementCheck:
             return
         self.task = coordinator.hass.async_create_background_task(self.run(), 'eos_energiezentrale measurement check')
 
+    def cancel(self):
+        """The integration is unloaded: a running check ends without a result."""
+        if self.task is not None and not self.task.done():
+            self.task.cancel()
+
     async def run(self):
         coordinator = self.coordinator
         history = getattr(getattr(coordinator.app, 'history', None), 'read_range', None)
