@@ -35,13 +35,11 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "0.13.12"
-          require-checksums: "true"
       # --locked fails if uv.lock does not match pyproject.toml.
       - name: Install test dependencies
-        run: uv sync --locked
+        run: |
+          python -m pip install uv==0.13.15
+          uv sync --locked
       # Independent tests run on all runner cores; coverage is combined across the workers.
       - name: Behavioral and native Home Assistant tests
         run: uv run --no-sync python -m pytest -q -n auto --cov=custom_components.eos_energiezentrale --cov-branch --cov-report=term-missing
@@ -58,13 +56,11 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "0.13.12"
-          require-checksums: "true"
       # mypy reads the types of Home Assistant.
       - name: Install linters and Home Assistant
-        run: uv sync --locked
+        run: |
+          python -m pip install uv==0.13.15
+          uv sync --locked
       - name: Ruff
         run: uv run --no-sync python -m ruff check --output-format github custom_components tools
       - name: Mypy
@@ -89,13 +85,11 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "0.13.12"
-          require-checksums: "true"
       # The tests use .venv/bin/python (tests/js/backend.cjs).
       - name: Install backend dependencies
-        run: uv sync --locked --only-group test
+        run: |
+          python -m pip install uv==0.13.15
+          uv sync --locked --only-group test
       - name: Browser syntax and authenticated panel bridge
         run: |
           node --check custom_components/eos_energiezentrale/panel/web/loader.js
@@ -132,13 +126,11 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "0.13.12"
-          require-checksums: "true"
       - name: Install security tools
         id: tools
-        run: uv sync --locked --only-group dev
+        run: |
+          python -m pip install uv==0.13.15
+          uv sync --locked --only-group dev
       # Preserve scanner failures, but let every scanner and the SARIF upload run.
       - name: Python static security analysis
         id: bandit

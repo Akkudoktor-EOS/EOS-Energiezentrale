@@ -184,11 +184,9 @@ def test_a_release_audits_again_and_waits_for_a_reviewer_before_the_build():
         # A hanging scanner ends before the job does, so the reviewer is still asked.
         assert steps[name]["timeout-minutes"] < audit["timeout-minutes"]
         assert ci[name]["timeout-minutes"] == steps[name]["timeout-minutes"]
-    # Without uv the audits are incomplete; the reviewer is still asked.
-    uv = next(step for step in audit["steps"] if step.get("uses", "").startswith("astral-sh/setup-uv@"))
-    assert uv["continue-on-error"] is True and uv["timeout-minutes"] < audit["timeout-minutes"]
     install = next(step for step in audit["steps"] if step.get("name") == "Install security tools")
-    assert install["continue-on-error"] is True
+    # Without uv the audit is incomplete; the reviewer is still asked.
+    assert install["continue-on-error"] is True and "pip install uv==" in install["run"]
     # Only a failed classification itself, without a result to decide on, ends the release.
     classify = steps["classify"]
     assert "continue-on-error" not in classify

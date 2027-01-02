@@ -8,6 +8,7 @@ Verpflichtender Sammelstatus: **Required checks**. Er hängt ab von:
 - Job „Tests Home Assistant 2026.12“: fachliche Tests und HA-Schnittstellentests mit
   Python 3.14 / HA 2026.12.3, parallel über pytest-xdist (`-n auto`). uv installiert die Versionen aus `uv.lock`;
   passt die Datei nicht zu `pyproject.toml`, schlägt der Job fehl (`uv sync --locked`).
+  Die uv-Version steht in den Workflows (`pip install uv==…`); Dependabot aktualisiert sie nicht.
 - Job „Lint and types“: Ruff (`ruff.toml`) für `custom_components` und `tools` sucht nach Fehlern,
   blockierenden Aufrufen in async-Funktionen und Zeitangaben ohne Zeitzone; mypy (`mypy.ini`)
   prüft die Typen der Integration. Formatierung und Importreihenfolge werden nicht geprüft.
