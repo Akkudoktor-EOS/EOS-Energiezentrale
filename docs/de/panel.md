@@ -13,9 +13,6 @@ echten Backend der Integration; es sind keine echten Anlagendaten. Sichtbare Ger
 und Prognosen hängen von der eigenen Konfiguration und den verfügbaren Daten ab.
 [Details zu den Aufnahmen](../screenshots/README.md).
 
-Die Navigation steht oben, auf schmalen Bildschirmen (bis 640 Pixel) unten. Dort führt auf jeder
-Seite außer der Übersicht zusätzlich **← Übersicht** über dem Inhalt dorthin zurück.
-
 ### Übersicht: Energiefluss, Wetter und Tagesbilanz
 
 Die Übersicht verbindet aktuelle Leistungen und Ladezustände mit dem animierten

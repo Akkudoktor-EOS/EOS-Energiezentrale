@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, type App as VueApp } from 'vue'
 import App from '@/App.vue'
@@ -200,34 +198,19 @@ describe('panel app', () => {
     expect(target.querySelector('#overview')).not.toBeNull()
   })
 
-  it('offers exactly one way back to the overview on every other page, even while its data is missing', async () => {
+  it('leads back to the overview by the navigation on every page, without a second link above the content', async () => {
     const missing = Object.fromEntries(['plant_check', 'what_if', 'writes', 'accounting', 'forecast_overview'].map(action => [action, { error: 'timeout' }]))
     start(backend(missing))
     await flush()
-    const back = () => [...target.querySelectorAll('main .back')].filter(link => link.textContent === de['nav.back']).map(link => link.getAttribute('href'))
-    const open = async (hash: string) => {
+    for (const hash of ['#forecasts', '#car', '#appliances', '#check', '#notices', '#settings', '#writes', '#pv', '#battery', '#usage/house', '#usage/car']) {
       window.location.hash = hash
       window.dispatchEvent(new HashChangeEvent('hashchange'))
       await flush()
-    }
-    expect(back()).toEqual([])
-    for (const hash of ['#forecasts', '#car', '#appliances', '#check', '#notices', '#settings', '#writes', '#pv', '#battery', '#usage/house', '#usage/car']) {
-      await open(hash)
       expect(target.querySelector('#overview'), hash).toBeNull()
-      expect(back(), hash).toEqual(['#overview'])
-      // All notices are a page behind the check.
-      expect(target.querySelector('main .back[href="#check"]') !== null, hash).toBe(hash === '#notices')
+      expect(target.querySelector('header nav [data-route="overview"]')?.getAttribute('href'), hash).toBe('#overview')
+      const back = [...target.querySelectorAll('main .back')].filter(link => link.textContent?.startsWith('←')).map(link => link.getAttribute('href'))
+      // All notices have no entry of their own in the navigation, so they keep the way to the check.
+      expect(back, hash).toEqual(hash === '#notices' ? ['#check'] : [])
     }
-    await open('#overview/edit')
-    expect(back()).toEqual([])
-  })
-
-  it('shows that way back exactly where the navigation moves to the bottom', () => {
-    // jsdom applies no media queries, so this reads the rules of the real stylesheet.
-    const css = readFileSync(join(import.meta.dirname, '../../../custom_components/eos_energiezentrale/panel/web/style.css'), 'utf8')
-    const narrow = css.split(/^(?=@media)/m).map(part => part.slice(0, part.indexOf('\n}'))).filter(block => /header nav \{position:fixed/.test(block))
-    expect(narrow).toHaveLength(1)
-    expect(narrow[0]).toContain('.back-overview {display:inline-block;}')
-    expect(css.match(/\.back-overview \{[^}]*\}/g)).toEqual(['.back-overview {display:none;}', '.back-overview {display:inline-block;}'])
   })
 })

@@ -318,11 +318,8 @@
 #eos-energy-design .list .row {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--edge);}
 #eos-energy-design .list .row:first-child {border-top:0;}
 @media(max-width:520px){#eos-energy-design .notice-card {grid-template-columns:minmax(0,1fr);}}
-/* Only where the navigation has moved to the bottom; above that it stays in view at the top. */
-#eos-energy-design .back-overview {display:none;}
 @media(max-width:640px){
   #eos-energy-design main {padding-bottom:96px;}
-  #eos-energy-design .back-overview {display:inline-block;}
   #eos-energy-design header nav {position:fixed;left:0;right:0;bottom:0;z-index:4;flex-wrap:nowrap;justify-content:space-around;gap:0;background:var(--surface);border-top:1px solid var(--edge);padding:6px max(8px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px));}
   #eos-energy-design header nav a {flex-direction:column;gap:2px;font-size:11px;padding:4px 8px;position:relative;}
   #eos-energy-design header nav a .badge {position:absolute;top:0;right:4px;}
