@@ -14,7 +14,7 @@ und Prognosen hängen von der eigenen Konfiguration und den verfügbaren Daten a
 [Details zu den Aufnahmen](../screenshots/README.md).
 
 Die Navigation steht oben, auf schmalen Bildschirmen (bis 640 Pixel) unten. Dort führt auf jeder
-anderen Seite zusätzlich **← Übersicht** über dem Inhalt zurück zur Übersicht.
+Seite außer der Übersicht zusätzlich **← Übersicht** über dem Inhalt dorthin zurück.
 
 ### Übersicht: Energiefluss, Wetter und Tagesbilanz
 

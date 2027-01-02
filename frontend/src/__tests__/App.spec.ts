@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, type App as VueApp } from 'vue'
 import App from '@/App.vue'
@@ -218,5 +220,14 @@ describe('panel app', () => {
     }
     await open('#overview/edit')
     expect(back()).toEqual([])
+  })
+
+  it('shows that way back exactly where the navigation moves to the bottom', () => {
+    // jsdom applies no media queries, so this reads the rules of the real stylesheet.
+    const css = readFileSync(join(import.meta.dirname, '../../../custom_components/eos_energiezentrale/panel/web/style.css'), 'utf8')
+    const narrow = css.split(/^(?=@media)/m).map(part => part.slice(0, part.indexOf('\n}'))).filter(block => /header nav \{position:fixed/.test(block))
+    expect(narrow).toHaveLength(1)
+    expect(narrow[0]).toContain('.back-overview {display:inline-block;}')
+    expect(css.match(/\.back-overview \{[^}]*\}/g)).toEqual(['.back-overview {display:none;}', '.back-overview {display:inline-block;}'])
   })
 })
