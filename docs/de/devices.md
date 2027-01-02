@@ -609,6 +609,11 @@ Modbus TCP. Beim Speicher kann sie optional Laden und Entladen begrenzen und, ge
 erlaubt, aus dem Netz laden (kurz an einem Sunny Tripower Smart Energy geprüft).
 [Voraussetzungen, Messwerte und Steuerung](../PLUGINS.md#sma-über-modbus-tcp).
 
+Für **FENECON** gibt es eine lokale Anbindung an das FEMS per Modbus TCP. Bei einem FENECON Home mit
+einem Speicher kann sie optional Laden und Entladen begrenzen und, getrennt erlaubt, aus dem Netz
+laden; dafür braucht das FEMS eine kostenpflichtige App (bisher nur mit einem Geräteemulator geprüft).
+[Voraussetzungen, Messwerte und Steuerung](../PLUGINS.md#fenecon-home-über-das-fems-modbus-tcp).
+
 Für **Sungrow**-Hybridwechselrichter (SH, MG) gibt es eine lokale Anbindung per Modbus TCP. Sie
 kann optional Laden und Entladen begrenzen und, getrennt erlaubt, aus dem Netz laden (kurz an
 einem SH10RT-20 geprüft).

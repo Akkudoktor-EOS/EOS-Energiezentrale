@@ -326,7 +326,7 @@
       },
       "storage_address": {
         "title": "Batería: dirección",
-        "description": "¿Dónde está la batería en tu red doméstica? Si se ha encontrado un equipo adecuado, la dirección ya está rellenada; si no, escríbela aquí. Después EOS pregunta al equipo su capacidad y su potencia.\n\nSi no se encuentra el equipo o no responde, lo más habitual es que «Modbus TCP» siga desactivado en él.",
+        "description": "¿Dónde está la batería en tu red doméstica? Si se ha encontrado un equipo adecuado, la dirección ya está rellenada; si no, escríbela aquí. Después EOS pregunta al equipo su capacidad y su potencia, si el equipo las indica.\n\nSi no se encuentra el equipo o no responde, lo más habitual es que «Modbus TCP» siga desactivado en él.",
         "data": {
           "host": "Dirección del equipo en tu red doméstica"
         },
@@ -445,6 +445,8 @@
           "storage_default_mode": "Modo predeterminado de la batería",
           "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
           "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
+          "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+          "battery_discharge_power": "Potencia máxima de descarga de la batería (W)",
           "block_discharge_with": "Bloquear la descarga con",
           "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
         },
@@ -524,6 +526,8 @@
           "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
           "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
           "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+          "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+          "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
           "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
         },
@@ -611,6 +615,8 @@
               "storage_default_mode": "Modo predeterminado de la batería",
               "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
               "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
+              "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+              "battery_discharge_power": "Potencia máxima de descarga de la batería (W)",
               "block_discharge_with": "Bloquear la descarga con",
               "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
             },
@@ -694,6 +700,8 @@
               "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
               "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
               "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+              "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+              "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
               "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
             }
@@ -730,7 +738,7 @@
           "storage_control_observe": "EOS planifica con la batería, pero no conmuta nada.",
           "storage_control_modes": "Después asignas los reguladores. También se puede hacer más tarde.",
           "storage_control_setpoint": "EOS indica cuánta potencia debe fluir en la conexión a la red.",
-          "storage_control_remote": "El firmware de tu equipo debe permitirlo."
+          "storage_control_remote": "El firmware de tu equipo debe permitirlo. FENECON: solo con la app FEMS de pago para el acceso de escritura (Modbus/TCP)."
         }
       },
       "storage_control_observe": {
@@ -811,6 +819,8 @@
           "storage_default_mode": "Modo predeterminado de la batería",
           "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
           "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
+          "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+          "battery_discharge_power": "Potencia máxima de descarga de la batería (W)",
           "block_discharge_with": "Bloquear la descarga con",
           "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
         },
@@ -889,6 +899,8 @@
           "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
           "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
           "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+          "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+          "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
           "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
         },
@@ -976,6 +988,8 @@
               "storage_default_mode": "Modo predeterminado de la batería",
               "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
               "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
+              "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+              "battery_discharge_power": "Potencia máxima de descarga de la batería (W)",
               "block_discharge_with": "Bloquear la descarga con",
               "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
             },
@@ -1059,6 +1073,8 @@
               "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
               "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
               "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+              "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+              "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
               "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
             }
@@ -1143,6 +1159,8 @@
           "storage_default_mode": "Modo predeterminado de la batería",
           "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
           "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
+          "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+          "battery_discharge_power": "Potencia máxima de descarga de la batería (W)",
           "block_discharge_with": "Bloquear la descarga con",
           "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
         },
@@ -1221,6 +1239,8 @@
           "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
           "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
           "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+          "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+          "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
           "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
         },
@@ -1308,6 +1328,8 @@
               "storage_default_mode": "Modo predeterminado de la batería",
               "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
               "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
+              "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+              "battery_discharge_power": "Potencia máxima de descarga de la batería (W)",
               "block_discharge_with": "Bloquear la descarga con",
               "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
             },
@@ -1391,6 +1413,8 @@
               "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
               "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
               "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+              "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+              "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
               "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
             }
@@ -1475,6 +1499,8 @@
           "storage_default_mode": "Modo predeterminado de la batería",
           "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
           "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
+          "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+          "battery_discharge_power": "Potencia máxima de descarga de la batería (W)",
           "block_discharge_with": "Bloquear la descarga con",
           "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
         },
@@ -1553,6 +1579,8 @@
           "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
           "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
           "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+          "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+          "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
           "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
         },
@@ -1640,6 +1668,8 @@
               "storage_default_mode": "Modo predeterminado de la batería",
               "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
               "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
+              "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+              "battery_discharge_power": "Potencia máxima de descarga de la batería (W)",
               "block_discharge_with": "Bloquear la descarga con",
               "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
             },
@@ -1723,6 +1753,8 @@
               "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
               "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
               "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+              "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+              "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
               "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
             }
@@ -1731,7 +1763,7 @@
       },
       "storage_control_remote": {
         "title": "Controlar la batería",
-        "description": "EOS controla la batería directamente. El firmware de tu equipo debe permitirlo.",
+        "description": "EOS controla la batería directamente. El firmware de tu equipo debe permitirlo. FENECON: solo con la app FEMS de pago para el acceso de escritura (Modbus/TCP).",
         "data": {
           "ac_pv_input_enabled": "Leer FV en la entrada de red",
           "ac_pv_output_enabled": "Leer FV en la salida",
@@ -1807,6 +1839,8 @@
           "storage_default_mode": "Modo predeterminado de la batería",
           "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
           "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
+          "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+          "battery_discharge_power": "Potencia máxima de descarga de la batería (W)",
           "block_discharge_with": "Bloquear la descarga con",
           "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
         },
@@ -1885,6 +1919,8 @@
           "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
           "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
           "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+          "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+          "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
           "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
         },
@@ -1972,6 +2008,8 @@
               "storage_default_mode": "Modo predeterminado de la batería",
               "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
               "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
+              "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+              "battery_discharge_power": "Potencia máxima de descarga de la batería (W)",
               "block_discharge_with": "Bloquear la descarga con",
               "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
             },
@@ -2055,6 +2093,8 @@
               "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
               "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
               "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+              "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+              "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
               "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
             }
@@ -2139,6 +2179,8 @@
           "storage_default_mode": "Modo predeterminado de la batería",
           "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
           "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
+          "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+          "battery_discharge_power": "Potencia máxima de descarga de la batería (W)",
           "block_discharge_with": "Bloquear la descarga con",
           "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
         },
@@ -2217,6 +2259,8 @@
           "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
           "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
           "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+          "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+          "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
           "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
         },
@@ -2304,6 +2348,8 @@
               "storage_default_mode": "Modo predeterminado de la batería",
               "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
               "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
+              "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+              "battery_discharge_power": "Potencia máxima de descarga de la batería (W)",
               "block_discharge_with": "Bloquear la descarga con",
               "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
             },
@@ -2387,6 +2433,8 @@
               "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
               "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
               "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+              "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+              "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
               "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
             }
@@ -2517,6 +2565,8 @@
           "storage_default_mode": "Modo predeterminado de la batería",
           "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
           "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
+          "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+          "battery_discharge_power": "Potencia máxima de descarga de la batería (W)",
           "block_discharge_with": "Bloquear la descarga con",
           "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
         },
@@ -2597,6 +2647,8 @@
           "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
           "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
           "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+          "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+          "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
           "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
           "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
         },
@@ -2684,6 +2736,8 @@
               "storage_default_mode": "Modo predeterminado de la batería",
               "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
               "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
+              "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+              "battery_discharge_power": "Potencia máxima de descarga de la batería (W)",
               "block_discharge_with": "Bloquear la descarga con",
               "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
             },
@@ -2767,6 +2821,8 @@
               "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
               "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
               "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+              "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+              "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
               "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
               "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
             }
@@ -4332,6 +4388,7 @@
     "plugin_choice_battery": {
       "options": {
         "deye_modbus": "Deye (Modbus)",
+        "fenecon_modbus": "FENECON Home a través de su FEMS (Modbus)",
         "fronius": "Fronius GEN24 con BYD – mediante la integración Fronius de Home Assistant",
         "fronius_modbus": "Fronius GEN24 – directamente en el equipo (Modbus)",
         "generic": "Otra batería a través de Home Assistant",
@@ -4532,6 +4589,7 @@
     "storage_maker": {
       "options": {
         "deye": "Deye",
+        "fenecon": "FENECON",
         "fronius": "Fronius",
         "huawei": "Huawei",
         "sma": "SMA",
@@ -4642,7 +4700,7 @@
         },
         "address": {
           "title": "Batería: dirección",
-          "description": "¿Dónde está la batería en tu red doméstica? Si se ha encontrado un equipo adecuado, la dirección ya está rellenada; si no, escríbela aquí. Después EOS pregunta al equipo su capacidad y su potencia.\n\nSi no se encuentra el equipo o no responde, lo más habitual es que «Modbus TCP» siga desactivado en él.",
+          "description": "¿Dónde está la batería en tu red doméstica? Si se ha encontrado un equipo adecuado, la dirección ya está rellenada; si no, escríbela aquí. Después EOS pregunta al equipo su capacidad y su potencia, si el equipo las indica.\n\nSi no se encuentra el equipo o no responde, lo más habitual es que «Modbus TCP» siga desactivado en él.",
           "data": {
             "host": "Dirección del equipo en tu red doméstica"
           },
@@ -4770,6 +4828,8 @@
             "storage_default_mode": "Modo predeterminado de la batería",
             "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
             "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
+            "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+            "battery_discharge_power": "Potencia máxima de descarga de la batería (W)",
             "block_discharge_with": "Bloquear la descarga con",
             "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
           },
@@ -4849,6 +4909,8 @@
             "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
             "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
             "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+            "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+            "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
             "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
           },
@@ -4936,6 +4998,8 @@
                 "storage_default_mode": "Modo predeterminado de la batería",
                 "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
                 "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
+                "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+                "battery_discharge_power": "Potencia máxima de descarga de la batería (W)",
                 "block_discharge_with": "Bloquear la descarga con",
                 "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
               },
@@ -5019,6 +5083,8 @@
                 "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
                 "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
                 "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+                "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+                "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
                 "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
               }
@@ -5055,7 +5121,7 @@
             "control_observe": "EOS planifica con la batería, pero no conmuta nada.",
             "control_modes": "Después asignas los reguladores. También se puede hacer más tarde.",
             "control_setpoint": "EOS indica cuánta potencia debe fluir en la conexión a la red.",
-            "control_remote": "El firmware de tu equipo debe permitirlo."
+            "control_remote": "El firmware de tu equipo debe permitirlo. FENECON: solo con la app FEMS de pago para el acceso de escritura (Modbus/TCP)."
           }
         },
         "control_observe": {
@@ -5136,6 +5202,8 @@
             "storage_default_mode": "Modo predeterminado de la batería",
             "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
             "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
+            "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+            "battery_discharge_power": "Potencia máxima de descarga de la batería (W)",
             "block_discharge_with": "Bloquear la descarga con",
             "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
           },
@@ -5214,6 +5282,8 @@
             "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
             "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
             "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+            "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+            "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
             "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
           },
@@ -5301,6 +5371,8 @@
                 "storage_default_mode": "Modo predeterminado de la batería",
                 "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
                 "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
+                "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+                "battery_discharge_power": "Potencia máxima de descarga de la batería (W)",
                 "block_discharge_with": "Bloquear la descarga con",
                 "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
               },
@@ -5384,6 +5456,8 @@
                 "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
                 "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
                 "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+                "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+                "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
                 "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
               }
@@ -5468,6 +5542,8 @@
             "storage_default_mode": "Modo predeterminado de la batería",
             "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
             "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
+            "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+            "battery_discharge_power": "Potencia máxima de descarga de la batería (W)",
             "block_discharge_with": "Bloquear la descarga con",
             "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
           },
@@ -5546,6 +5622,8 @@
             "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
             "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
             "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+            "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+            "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
             "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
           },
@@ -5633,6 +5711,8 @@
                 "storage_default_mode": "Modo predeterminado de la batería",
                 "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
                 "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
+                "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+                "battery_discharge_power": "Potencia máxima de descarga de la batería (W)",
                 "block_discharge_with": "Bloquear la descarga con",
                 "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
               },
@@ -5716,6 +5796,8 @@
                 "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
                 "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
                 "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+                "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+                "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
                 "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
               }
@@ -5800,6 +5882,8 @@
             "storage_default_mode": "Modo predeterminado de la batería",
             "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
             "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
+            "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+            "battery_discharge_power": "Potencia máxima de descarga de la batería (W)",
             "block_discharge_with": "Bloquear la descarga con",
             "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
           },
@@ -5878,6 +5962,8 @@
             "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
             "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
             "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+            "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+            "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
             "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
           },
@@ -5965,6 +6051,8 @@
                 "storage_default_mode": "Modo predeterminado de la batería",
                 "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
                 "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
+                "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+                "battery_discharge_power": "Potencia máxima de descarga de la batería (W)",
                 "block_discharge_with": "Bloquear la descarga con",
                 "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
               },
@@ -6048,6 +6136,8 @@
                 "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
                 "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
                 "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+                "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+                "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
                 "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
               }
@@ -6056,7 +6146,7 @@
         },
         "control_remote": {
           "title": "Controlar la batería",
-          "description": "EOS controla la batería directamente. El firmware de tu equipo debe permitirlo.",
+          "description": "EOS controla la batería directamente. El firmware de tu equipo debe permitirlo. FENECON: solo con la app FEMS de pago para el acceso de escritura (Modbus/TCP).",
           "data": {
             "ac_pv_input_enabled": "Leer FV en la entrada de red",
             "ac_pv_output_enabled": "Leer FV en la salida",
@@ -6132,6 +6222,8 @@
             "storage_default_mode": "Modo predeterminado de la batería",
             "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
             "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
+            "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+            "battery_discharge_power": "Potencia máxima de descarga de la batería (W)",
             "block_discharge_with": "Bloquear la descarga con",
             "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
           },
@@ -6210,6 +6302,8 @@
             "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
             "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
             "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+            "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+            "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
             "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
           },
@@ -6297,6 +6391,8 @@
                 "storage_default_mode": "Modo predeterminado de la batería",
                 "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
                 "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
+                "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+                "battery_discharge_power": "Potencia máxima de descarga de la batería (W)",
                 "block_discharge_with": "Bloquear la descarga con",
                 "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
               },
@@ -6380,6 +6476,8 @@
                 "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
                 "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
                 "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+                "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+                "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
                 "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
               }
@@ -6464,6 +6562,8 @@
             "storage_default_mode": "Modo predeterminado de la batería",
             "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
             "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
+            "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+            "battery_discharge_power": "Potencia máxima de descarga de la batería (W)",
             "block_discharge_with": "Bloquear la descarga con",
             "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
           },
@@ -6542,6 +6642,8 @@
             "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
             "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
             "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+            "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+            "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
             "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
           },
@@ -6629,6 +6731,8 @@
                 "storage_default_mode": "Modo predeterminado de la batería",
                 "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
                 "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
+                "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+                "battery_discharge_power": "Potencia máxima de descarga de la batería (W)",
                 "block_discharge_with": "Bloquear la descarga con",
                 "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
               },
@@ -6712,6 +6816,8 @@
                 "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
                 "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
                 "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+                "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+                "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
                 "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
               }
@@ -6842,6 +6948,8 @@
             "storage_default_mode": "Modo predeterminado de la batería",
             "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
             "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
+            "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+            "battery_discharge_power": "Potencia máxima de descarga de la batería (W)",
             "block_discharge_with": "Bloquear la descarga con",
             "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
           },
@@ -6922,6 +7030,8 @@
             "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
             "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
             "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+            "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+            "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
             "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
             "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
           },
@@ -7009,6 +7119,8 @@
                 "storage_default_mode": "Modo predeterminado de la batería",
                 "battery_max_charge_w": "Potencia máxima de carga de la batería (W)",
                 "battery_max_discharge_w": "Potencia máxima de descarga de la batería (W)",
+                "battery_charge_power": "Potencia máxima de carga de la batería (W)",
+                "battery_discharge_power": "Potencia máxima de descarga de la batería (W)",
                 "block_discharge_with": "Bloquear la descarga con",
                 "power_step_w": "Cambio mínimo de un límite que se escribe (W)"
               },
@@ -7092,6 +7204,8 @@
                 "storage_default_mode": "SolarEdge: la selección «Storage default mode», no «Storage command mode». Con ella EOS mantiene, carga y descarga la batería.",
                 "battery_max_charge_w": "Figura en la ficha técnica. Home Assistant solo conoce un límite mucho más alto. También se fija al liberar.",
                 "battery_max_discharge_w": "Figura en la ficha técnica. También se fija al liberar.",
+                "battery_charge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
+                "battery_discharge_power": "Necesaria para el control. De las hojas de datos de la batería y del inversor; cuenta el valor menor.",
                 "block_discharge_with": "«Límite de descarga 0 W» bloquea la descarga y sigue almacenando el excedente fotovoltaico; se midió en un SolarEdge SE10K. Elija «Detener la batería» si su inversor no respeta este límite; entretanto no se almacena el excedente fotovoltaico.",
                 "power_step_w": "El inversor probablemente guarda los ajustes en una memoria flash, que se desgasta. Un cambio menor no se escribe. 0 W y la potencia máxima se escriben siempre."
               }

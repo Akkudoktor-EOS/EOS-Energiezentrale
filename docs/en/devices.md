@@ -523,6 +523,11 @@ For **SMA** (hybrid, battery and PV inverters) there is a local connection over 
 discharging and, with separate permission, charge from the grid (checked briefly on a Sunny Tripower Smart Energy).
 [Requirements, measurements and control](../PLUGINS.md#sma-über-modbus-tcp).
 
+For **FENECON** there is a local connection to the FEMS over Modbus TCP. With a FENECON Home that has one storage it can optionally limit
+charging and discharging and, with separate permission, charge from the grid; the FEMS needs an app for this that costs money (so far only
+checked with a device emulator).
+[Requirements, measurements and control](../PLUGINS.md#fenecon-home-über-das-fems-modbus-tcp) (German).
+
 For **Sungrow** hybrid inverters (SH, MG) there is a local connection over Modbus TCP. It can optionally limit charging and discharging and, with
 separate permission, charge from the grid (briefly checked on an SH10RT-20).
 [Requirements, measurements and control](../PLUGINS.md#sungrow-hybridwechselrichter-über-modbus-tcp) (German).
