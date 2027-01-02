@@ -540,8 +540,9 @@ class HomeAssistantRequirements(HomeAssistantCase):
         from custom_components.eos_energiezentrale.config_flow import schema_for
         schema=schema_for('house_sensors',DEFAULTS)
         fields={str(key):key for key in schema.schema}
-        for key in ('pv_entity','house_entity','grid_entity'):
-            self.assertEqual(fields[key].description['suggested_value'],DEFAULTS[key])
+        for key in ('pv_entity', 'house_entity'):
+            self.assertEqual(fields[key].description['suggested_value'], [DEFAULTS[key]])
+        self.assertEqual(fields['grid_entity'].description['suggested_value'], DEFAULTS['grid_entity'])
         # The HA form can omit a cleared optional entity picker entirely.
         submitted=schema({'price_entity':DEFAULTS['price_entity']})
         self.assertFalse(any(key in submitted for key in ('pv_entity','house_entity','grid_entity')))

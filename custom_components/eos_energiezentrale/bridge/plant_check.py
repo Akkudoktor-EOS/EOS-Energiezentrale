@@ -22,10 +22,11 @@ from ..energy.checks.gaps import TWILIGHT_HOURS, Sensor
 from ..energy.checks.items import change_of, dismissed_finding, same_finding
 from ..energy.checks.producers import BEFORE_DAYS, HISTORY_DAYS, Plane, Producer
 from ..energy.checks.report import Data, report
+from ..energy.sdk.states import entity_ids
 from ..energy.sdk.measurements import grid_factor
 from ..energy.sdk.values import number
 from ..energy.views.plant_check import plant_check_summary, plant_check_view
-from .measurement_check import hourly, night_flags, read_statistics
+from .measurement_check import hourly, night_flags, read_statistics, sum_series
 
 _LOGGER = logging.getLogger(__name__)
 # Once a day in the background; opening the page runs it again when the result is older than an hour.
@@ -222,7 +223,7 @@ class PlantCheck:
             return {}
 
         slot_end = datetime.fromtimestamp((now - SLOT_DELAY).timestamp() // 300 * 300, timezone.utc)
-        gaps = [(role, options.get(option)) for role, option in GAP_OPTIONS if options.get(option)]
+        gaps = [(role, entity) for role, option in GAP_OPTIONS for entity in entity_ids(options.get(option))]
         gaps += [('battery', own('battery_soc'))] if own('battery_soc') else []
         gap_rows = await read([entity for _, entity in gaps], GAP_DAYS, slot_end, period='5minute')
 
@@ -242,10 +243,13 @@ class PlantCheck:
                             start=datetime.combine(first_month(today), time(), zone).astimezone(timezone.utc))
         systems = [(statistic, name or friendly_name(hass, statistic), energy.get(statistic))
                    for statistic, name in sources]
-        pv = options.get('pv_entity')
+        pv = entity_ids(options.get('pv_entity'))
         solar = None
         if not systems and pv:
-            solar = (friendly_name(hass, pv), (await read([pv], SYSTEM_DAYS)).get(pv))
+            power = await read(pv, SYSTEM_DAYS)
+            merged = sum_series([hourly(power.get(entity)) for entity in pv])
+            solar = (', '.join(friendly_name(hass, entity) for entity in pv),
+                     [{'start': stamp.timestamp(), 'mean': value} for stamp, value in merged.items()])
 
         planes = await self.planes() if systems or solar else []
         # For the whole time of the systems, to tell yield in the dark apart, and the coming hours, so that the dusk of

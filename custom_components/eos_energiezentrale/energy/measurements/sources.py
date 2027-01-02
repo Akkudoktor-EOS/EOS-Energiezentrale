@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from datetime import datetime
 
 from ..sdk.contracts import BatteryReading, Measurement
-from ..sdk.states import reading, measurement_max_age
+from ..sdk.states import entity_ids, measurement_max_age, reading, report_time
 from ..sdk.sanitiser import bounded
 from ..sdk.values import instant, number
 from ..eos.prices import EOSPrices, PRICE_MAX_AGE_S
@@ -48,6 +48,18 @@ def resolve_sources(options, states, providers, now, keys=None, eos_prices=None)
             entity = ''
         opts.setdefault(option, entity)
         source = {"type": "sensor", "name": entity} if entity else None
+        if isinstance(entity, list):
+            ids = entity_ids(entity)
+            entity = '@sum:' + key if ids else ''
+            opts[option] = entity
+            source = {'type': 'sensor', 'name': ', '.join(ids)} if ids else None
+            if ids:
+                values = [reading(rows, item, now, 'power', age) for item in ids]
+                valid = all(value is not None for value in values)
+                stamp = min(report_time(rows, item) for item in ids) if valid else None
+                rows[entity] = {'state': sum(values) if valid else None,
+                                'last_reported': stamp.isoformat() if stamp else None,
+                                'attributes': {'unit_of_measurement': 'W'}}
         if key == 'grid' and entity and grid_factor(options) < 0 and entity in rows:
             # Everything below, and everything after this function, sees the grid with import positive.
             rows[entity] = turned(rows[entity])

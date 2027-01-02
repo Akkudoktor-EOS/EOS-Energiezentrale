@@ -29,6 +29,7 @@ from homeassistant.config_entries import ConfigSubentryFlow
 from homeassistant.data_entry_flow import section
 from homeassistant.helpers import selector
 
+from ..energy.sdk.states import entity_ids
 from ..bridge.configuration import (
     APPLIANCE, INVERTER, STORAGE, VEHICLE, global_options, legacy_storage, options_from, subentry_rows,
     unique_id,
@@ -159,8 +160,8 @@ def house_entities(entry, dashboard):
     """Entities of the whole house: the site settings and the sources of the energy dashboard.
 
     A vehicle, its wallbox or an appliance is never offered them (the house battery is no car)."""
-    site = {value for key, value in global_options(entry).items()
-            if key.endswith('_entity') and isinstance(value, str) and '.' in value}
+    site = {entity for key, value in global_options(entry).items() if key.endswith('_entity')
+            for entity in entity_ids(value) if isinstance(entity, str) and '.' in entity}
     return site | set(entity_values(dashboard)) | set(dashboard.get('house_entities') or ())
 
 
@@ -1080,7 +1081,7 @@ class StorageFlow(DeviceFlow):
                 and not values.get('soc'):
             preset['soc'] = soc
         pv = global_options(self.entry).get('pv_entity')
-        if 'solar' in needed and pv and pv not in taken and not values.get('solar') \
+        if 'solar' in needed and isinstance(pv, str) and pv and pv not in taken and not values.get('solar') \
                 and same_device(self.hass, pv, values.get('soc') or preset.get('soc') or soc):
             # Hybrid: the house PV sensor of the same device is the storage's PV.
             preset['solar'] = pv

@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from ..sdk.states import ENTITY
+from ..sdk.states import valid_sensor_source
 from ..adapters.eos_api import EOS, EOS_TIMEOUT_S
 from ..adapters.influx import Influx
 from ..sdk.planning import external_planning
@@ -185,7 +185,7 @@ class Configuration:
         for key in ("pv_entity", "house_entity", "grid_entity", "heat_entity", "price_entity", "co2_entity", "car_soc_entity", "car_range_entity", "heat_load_entity"):
             if options.get(key, "") == "":
                 continue
-            if not ENTITY.fullmatch(options[key]) or not options[key].startswith("sensor."):
+            if not valid_sensor_source(key, options[key]):
                 raise ValueError(f"Ungültige Sensorentität: {key}")
         if not 0 <= options["battery_min_soc"] < options["battery_max_soc"] <= 100:
             raise ValueError("Ungültige Speichergrenzen")

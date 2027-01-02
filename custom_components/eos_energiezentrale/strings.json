@@ -26,9 +26,9 @@
           "house_entity": "Home: consumption right now"
         },
         "data_description": {
-          "pv_entity": "A measurement in W or kW reported by your inverter. Leave empty without a solar system.",
+          "pv_entity": "Select one total power sensor or all independent inputs in W or kW. Do not select a total together with its components. If any input is unavailable or stale, the sum is unavailable.",
           "grid_entity": "Plus = you buy electricity, minus = you feed in. Comes from the meter or the inverter.",
-          "house_entity": "Everything your home uses right now. Leave empty if there is no such value."
+          "house_entity": "Select one total power sensor or all independent inputs in W or kW. Do not select a total together with its components. If any input is unavailable or stale, the sum is unavailable."
         }
       },
       "site": {
@@ -3194,7 +3194,7 @@
       "times_missing": "Please enter times, e.g. 10-14, or clear the price.",
       "price_missing": "Please enter a price for these times or clear the times.",
       "band_overlap": "These times overlap with the times above. An hour can only have one price.",
-      "several_pv": "Your energy dashboard names several solar systems. Choose a sensor with their total power, e.g. a \"Sum of several entities\" helper. One system alone would show EOS too little PV; leave the field empty without such a sensor.",
+      "several_pv": "Your energy dashboard names several solar systems. Select one total power sensor or the separate sensors that together cover all systems.",
       "kwp_missing": "Please enter the size, e.g. 9.8. Without a solar system: leave the field empty and untick the further roof area.",
       "replace_size_missing": "Please enter the new size to replace the planes, e.g. 9.8. To keep the existing planes: untick \"Replace the areas entered so far\".",
       "price_needed": "Please enter your price per kWh, e.g. 32. It is on your electricity bill.",
@@ -3263,6 +3263,8 @@
           "backup_inactive_state": "State for grid operation"
         },
         "data_description": {
+          "pv_entity": "Select one total power sensor or all independent inputs in W or kW. Do not select a total together with its components. If any input is unavailable or stale, the sum is unavailable.",
+          "house_entity": "Select one total power sensor or all independent inputs in W or kW. Do not select a total together with its components. If any input is unavailable or stale, the sum is unavailable.",
           "grid_power_sign": "Default: import is positive, export negative. If your meter counts the other way round, choose \"Export positive\": the Energiezentrale then turns the value itself, and display, control and accounting stay as they are."
         }
       },

@@ -4,7 +4,7 @@ import re
 from zoneinfo import ZoneInfo
 
 from ..const import LANGUAGES
-from ..energy.sdk.states import ENTITY
+from ..energy.sdk.states import ENTITY, valid_sensor_source
 from ..energy.adapters.eos_api import EOS, EOS_TIMEOUT_S, eos_timeout
 from ..energy.adapters.influx import Influx
 from ..energy.sdk.values import number
@@ -36,7 +36,7 @@ def validate_options(options):
     for key in ("pv_entity", "grid_entity", "house_entity", "heat_entity", "price_entity", "co2_entity", "car_soc_entity", "car_range_entity", "heat_load_entity"):
         if key in SENSOR_OPTIONS and options.get(key, "") == "":
             continue
-        if not isinstance(options[key], str) or not ENTITY.fullmatch(options[key]) or not options[key].startswith("sensor."):
+        if not valid_sensor_source(key, options[key]):
             raise ValueError("Invalid source entity")
     if options["language"] not in LANGUAGES or options["car_soc_scale"] not in {"factor", "percent"}:
         raise ValueError("Invalid language or SoC unit")

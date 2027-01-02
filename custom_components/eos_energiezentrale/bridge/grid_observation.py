@@ -16,9 +16,10 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from ..energy.measurements.grid_observation import MAX_V, MIN_V, STEP, WEEK, analyse
 from ..energy.measurements.grid_taps import scan_taps
+from ..energy.sdk.states import entity_ids
 from ..energy.sdk.measurements import SOURCES, grid_factor
 from ..energy.sdk.values import number
-from .measurement_check import CHECK_TIMEOUT_S, hourly
+from .measurement_check import CHECK_TIMEOUT_S, hourly, sum_series
 
 _LOGGER = logging.getLogger(__name__)
 CACHE_S = 300
@@ -233,7 +234,7 @@ def report(statistics, start, voltages, grid, sign, frequencies=(), pv=None, pri
         rows.append({'time': time.isoformat(), 'volts': [phase.get(time) for phase in phases],
                      'power': power.get(time)})
     channels = [optional_series(statistics.get(key)) for key in frequencies]
-    solar = optional_series(statistics.get(pv)) if pv else {}
+    solar = sum_series([optional_series(statistics.get(entity)) for entity in entity_ids(pv)])
     for i, row in enumerate(rows):
         stamp = start + i * STEP
         row['frequencies'] = [channel.get(stamp) for channel in channels]
@@ -556,13 +557,14 @@ class GridObservation:
             options = self.coordinator.app.config.options
             sensors, voltages, grid, site, frequencies = sources(hass, options, values)
             sign = grid_factor(options)
-            pv = context_entity(hass, options.get('pv_entity'), ('W', 'kW'))
-            if pv == grid:
-                pv = None  # The grid meter cannot also supply production.
+            pv_sources = entity_ids(options.get('pv_entity'))
+            pv = tuple(context_entity(hass, entity, ('W', 'kW')) for entity in pv_sources)
+            if None in pv or grid in pv:
+                pv = ()  # Never produce a partial total or reuse the grid meter.
             price = context_entity(hass, options.get('price_entity'), PRICE_UNITS)
             response = {'sensors': sensors, 'voltages': voltages, 'grid_entity': grid, 'grid_factor': sign,
                         'minute_source': 'shelly' if site else None, 'frequency_sensors': list(frequencies),
-                        'pv_entity': pv, 'price_entity': price}
+                        'pv_entity': ', '.join(pv) if pv else None, 'price_entity': price}
             if not voltages:
                 return {**response, 'status': 'setup'}
             if self.coordinator.closing:
@@ -594,7 +596,7 @@ class GridObservation:
                                                units={'voltage': 'V', 'power': 'W'})
             frequency_rows, pv_rows, prices = await asyncio.gather(
                 optional_means(hass, frequencies, start, end, 'frequency', 'Hz'),
-                optional_means(hass, (pv,) if pv else (), start, end, 'power', 'W'),
+                optional_means(hass, entity_ids(pv), start, end, 'power', 'W'),
                 read_prices(hass, price, start, end))
             data = await hass.async_add_executor_job(
                 report, {**statistics, **frequency_rows, **pv_rows}, start, voltages, grid, sign,

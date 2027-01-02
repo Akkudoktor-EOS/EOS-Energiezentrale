@@ -9,6 +9,7 @@ from custom_components.eos_energiezentrale.energy.sdk.contracts import (
     BatteryReading, Measurement, PluginContractError,
 )
 from custom_components.eos_energiezentrale.energy.sdk.measurements import checked_measurements
+from custom_components.eos_energiezentrale.energy.sdk.states import valid_sensor_source
 from custom_components.eos_energiezentrale.energy.measurements.sources import resolve_sources
 from custom_components.eos_energiezentrale.energy.control.plugin_registry import (
     describe, PluginFactory, validate_class,
@@ -30,6 +31,59 @@ def test_sensor_priority_including_failed_sensor_and_no_mutation():
         assert values.get('@plugin:grid') is None
         assert values.get('sensor.grid',{}).get('state')==('1500' if expected else None)
         assert opts['grid_entity']=='sensor.grid'
+
+
+
+@pytest.mark.parametrize('option,role', [('pv_entity', 'solar'), ('house_entity', 'house_total')])
+def test_power_group_uses_all_fresh_members_and_converts_units(option, role):
+    ids = ['sensor.first', 'sensor.second']
+    options = {**DEFAULTS, option: ids}
+    oldest = NOW - timedelta(seconds=10)
+    rows = {ids[0]: state(750), ids[1]: state(1.25, 'kW', oldest)}
+    effective, resolved, report = resolve_sources(options, rows, (), NOW)
+    group = effective[option]
+    assert resolved[group]['state'] == 2000
+    assert resolved[group]['last_reported'] == oldest.isoformat()
+    assert report['sources'][role]['available']
+    assert options[option] == ids
+    assert group not in rows
+
+    for bad in (state(0, when=NOW-timedelta(seconds=180)), state(1, 'kWh'), state('unavailable'), None):
+        invalid = {ids[0]: rows[ids[0]]}
+        if bad is not None:
+            invalid[ids[1]] = bad
+        effective, resolved, report = resolve_sources(options, invalid, (), NOW)
+        assert resolved[effective[option]]['state'] is None
+        assert role in report['unavailable']
+
+
+
+def test_multi_sensor_configuration_rejects_repeated_members_and_wrong_domains():
+    assert valid_sensor_source('pv_entity', ['sensor.first', 'sensor.second'])
+    assert valid_sensor_source('house_entity', 'sensor.first')
+    assert not valid_sensor_source('pv_entity', ['sensor.first', 'sensor.first'])
+    assert not valid_sensor_source('house_entity', ['sensor.first', 'switch.second'])
+    assert not valid_sensor_source('grid_entity', ['sensor.first', 'sensor.second'])
+
+
+
+def test_controller_does_not_use_a_partial_live_pv_sum():
+    fixture = requirements.ControllerCase()
+    fixture.setUp()
+    try:
+        sources = ['sensor.pv_first', 'sensor.pv_second']
+        fixture.config.options['pv_entity'] = sources
+        states = {**fixture.ha.states.return_value, sources[0]: state(750), sources[1]: state(1.25, 'kW')}
+        fixture.ha.states.return_value = states
+        fixture.app.tick(NOW, 0)
+        assert fixture.app.live['solar'] == 2000
+
+        states[sources[1]] = state('unavailable')
+        fixture.app.tick(NOW + timedelta(seconds=5), 5)
+        assert fixture.app.live['solar'] is None
+        assert 'solar' in fixture.app.snapshot(NOW)['source_configuration']['unavailable']
+    finally:
+        fixture.tearDown()
 
 
 def test_empty_sensor_uses_declared_plugin_with_timestamp_and_no_stored_changes():

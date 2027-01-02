@@ -1197,8 +1197,8 @@ class House(GuidedSetup):
         result = await self.step(await self.start(), {'eos_url': 'http://eos:8503'})
         self.assertEqual(result['step_id'], 'house')
         shown = {key: suggested(value[0]) for key, value in form_fields(result).items()}
-        self.assertEqual(shown, {'pv_entity': 'sensor.pv_power', 'grid_entity': 'sensor.grid_power',
-                                 'house_entity': 'sensor.home_power'})
+        self.assertEqual(shown, {'pv_entity': ['sensor.pv_power'], 'grid_entity': 'sensor.grid_power',
+                                 'house_entity': ['sensor.home_power']})
         texts = json.loads((ROOT_DIR / 'de.json').read_text(encoding='utf-8'))['config']['step']['house']
         self.assertEqual(set(texts['data_description']), set(shown))
         self.assertIn('lässt du einfach leer', texts['description'])
@@ -2081,11 +2081,13 @@ class SeveralSolarSystems(GuidedSetup):
         fields = form_fields(result)
         self.assertIsNone(suggested(fields['pv_entity'][0]))
         self.assertEqual(suggested(fields['grid_entity'][0]), 'sensor.grid_power')
-        result = await self.step(result, {'pv_entity': 'sensor.pv_total', 'grid_entity': 'sensor.grid_power',
-                                          'house_entity': 'sensor.home_power'})
+        pv = ['sensor.pv_power', 'sensor.pv_garage']
+        result = await self.step(result, {'pv_entity': pv, 'grid_entity': 'sensor.grid_power',
+                                          'house_entity': ['sensor.home_power']})
         self.assertEqual(result['step_id'], 'site')
         flow = self.manager._progress[result['flow_id']]
-        self.assertEqual(flow.values['pv_entity'], 'sensor.pv_total')
+        self.assertEqual(flow.values['pv_entity'], pv)
+        self.assertEqual(flow.values['house_entity'], 'sensor.home_power')
 
     def test_one_sensor_is_taken_only_when_it_covers_every_system(self):
         for name in ('roof', 'garage'):

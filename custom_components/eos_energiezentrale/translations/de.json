@@ -26,9 +26,9 @@
           "house_entity": "Haus: Verbrauch im Moment"
         },
         "data_description": {
-          "pv_entity": "Ein Messwert in W oder kW, den dein Wechselrichter meldet. Ohne Solaranlage leer lassen.",
+          "pv_entity": "Wähle einen Sensor mit der Gesamtleistung oder alle unabhängigen Teilsensoren in W oder kW. Wähle eine Summe nie zusammen mit ihren Einzelwerten. Fehlt ein Wert oder ist er veraltet, ist die Summe nicht verfügbar.",
           "grid_entity": "Plus = du kaufst Strom, Minus = du speist ein. Kommt vom Stromzähler oder vom Wechselrichter.",
-          "house_entity": "Alles, was dein Haus gerade braucht. Gibt es den Wert nicht: leer lassen."
+          "house_entity": "Wähle einen Sensor mit der Gesamtleistung oder alle unabhängigen Teilsensoren in W oder kW. Wähle eine Summe nie zusammen mit ihren Einzelwerten. Fehlt ein Wert oder ist er veraltet, ist die Summe nicht verfügbar."
         }
       },
       "site": {
@@ -3194,7 +3194,7 @@
       "times_missing": "Bitte Zeiten eintragen, z. B. 10-14, oder den Preis leeren.",
       "price_missing": "Bitte einen Preis für diese Zeiten eintragen oder die Zeiten leeren.",
       "band_overlap": "Diese Zeiten überschneiden sich mit den Zeiten darüber. Eine Stunde kann nur einen Preis haben.",
-      "several_pv": "Dein Energie-Dashboard nennt mehrere Solaranlagen. Wähle einen Sensor mit ihrer gesamten Leistung, z. B. einen Helfer „Summe mehrerer Entitäten“. Eine einzelne Anlage würde EOS zu wenig PV zeigen; ohne einen solchen Sensor bleibt das Feld leer.",
+      "several_pv": "Dein Energie-Dashboard nennt mehrere Solaranlagen. Wähle einen Gesamtsensor oder die einzelnen Sensoren, die zusammen alle Anlagen abdecken.",
       "kwp_missing": "Bitte die Größe eintragen, z. B. 9,8. Ohne Solaranlage: Feld leer lassen und den Haken für eine weitere Dachfläche entfernen.",
       "replace_size_missing": "Zum Ersetzen bitte die neue Größe eintragen, z. B. 9,8. Sollen die bisherigen Flächen bleiben: den Haken „Bisherige Flächen ersetzen“ entfernen.",
       "price_needed": "Bitte deinen Preis je kWh eintragen, z. B. 32. Er steht auf deiner Stromrechnung.",
@@ -3263,6 +3263,8 @@
           "backup_inactive_state": "Zustand für Netzbetrieb"
         },
         "data_description": {
+          "pv_entity": "Wähle einen Sensor mit der Gesamtleistung oder alle unabhängigen Teilsensoren in W oder kW. Wähle eine Summe nie zusammen mit ihren Einzelwerten. Fehlt ein Wert oder ist er veraltet, ist die Summe nicht verfügbar.",
+          "house_entity": "Wähle einen Sensor mit der Gesamtleistung oder alle unabhängigen Teilsensoren in W oder kW. Wähle eine Summe nie zusammen mit ihren Einzelwerten. Fehlt ein Wert oder ist er veraltet, ist die Summe nicht verfügbar.",
           "grid_power_sign": "Vorgabe: Bezug positiv, Einspeisung negativ. Zählt dein Zähler andersherum, wähle „Einspeisung positiv“: Die Energiezentrale dreht den Wert dann selbst um, Anzeige, Regelung und Abrechnung bleiben gleich."
         }
       },

@@ -19,6 +19,7 @@ from ..const import DEFAULTS
 from ..energy.adapters.storage import save_json
 from ..energy.measurements.plausibility import Frame, Hour, battery_direction, check
 from ..energy.sdk.measurements import grid_factor
+from ..energy.sdk.states import MAX_POWER_SENSORS, entity_ids
 from ..energy.sdk.values import instant, number
 
 _LOGGER = logging.getLogger(__name__)
@@ -26,7 +27,7 @@ _LOGGER = logging.getLogger(__name__)
 CHECK_DAYS = 7
 # Overall limit of one read of the recorder; a slow database must not hold up the setup page.
 CHECK_TIMEOUT_S = 10
-MAX_SENSORS = 5
+MAX_SENSORS = 2 * MAX_POWER_SENSORS + 2
 HOUR = timedelta(hours=1)
 KEYS = ('solar', 'grid', 'house', 'battery')
 # The live values of the minute history that carry each key (the grid and the battery sign are already normalized).
@@ -64,6 +65,14 @@ def hourly(rows, factor=1):
         if value is not None and stamp is not None:
             result[datetime.fromtimestamp(stamp, timezone.utc)] = value * factor
     return result
+
+
+def sum_series(series):
+    """Sum only timestamps that occur in every constituent series."""
+    if not series:
+        return {}
+    return {stamp: sum(rows[stamp] for rows in series)
+            for stamp in set(series[0]).intersection(*series[1:])}
 
 
 def history_hourly(samples):
@@ -108,9 +117,10 @@ async def async_check(hass, sensors, frame, *, history=None, now=None):
     entities = {key: getattr(sensors, key) for key in KEYS if getattr(sensors, key)}
     result = {'time': now.isoformat(), 'source': None, 'reason': None}
     series, reason = {}, None
-    if entities and len(set(entities.values())) <= MAX_SENSORS:
+    ids = {entity for source in entities.values() for entity in entity_ids(source)}
+    if ids and len(ids) <= MAX_SENSORS:
         try:
-            rows = await read_statistics(hass, set(entities.values()), start, end)
+            rows = await read_statistics(hass, ids, start, end)
         except KeyError:
             reason = 'recorder_missing'
         except TimeoutError:
@@ -120,7 +130,8 @@ async def async_check(hass, sensors, frame, *, history=None, now=None):
             reason = 'recorder_failed'
         else:
             factors = {'grid': sensors.grid_factor, 'battery': sensors.battery_factor}
-            series = {key: hourly(rows.get(entity), factors.get(key, 1)) for key, entity in entities.items()}
+            series = {key: sum_series([hourly(rows.get(entity), factors.get(key, 1)) for entity in entity_ids(source)])
+                      for key, source in entities.items()}
     sources = {'recorder'} if any(series.values()) else set()
     if history is not None:
         # What the recorder does not have (a device plugin has no entity; a sensor without statistics) comes from here.
