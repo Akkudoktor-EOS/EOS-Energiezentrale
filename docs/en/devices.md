@@ -523,6 +523,10 @@ For **SMA** (hybrid, battery and PV inverters) there is a local connection over 
 discharging and, with separate permission, charge from the grid (checked briefly on a Sunny Tripower Smart Energy).
 [Requirements, measurements and control](../PLUGINS.md#sma-über-modbus-tcp).
 
+For **Hager flow** with the energy manager XEM470 there is a local connection over Modbus TCP. It only reads, because Hager offers no command for the
+storage there (so far only checked with a device emulator).
+[Requirements and measurements](../PLUGINS.md#hager-flow-über-modbus-tcp) (German).
+
 For **Sungrow** hybrid inverters (SH, MG) there is a local connection over Modbus TCP. It can optionally limit charging and discharging and, with
 separate permission, charge from the grid (briefly checked on an SH10RT-20).
 [Requirements, measurements and control](../PLUGINS.md#sungrow-hybridwechselrichter-über-modbus-tcp) (German).

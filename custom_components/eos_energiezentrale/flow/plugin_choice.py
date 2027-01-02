@@ -18,9 +18,10 @@ from .translations import _translations, flow_language
 _LOGGER = logging.getLogger(__name__)
 DEFAULTS = {'battery': 'generic', 'inverter': 'generic', 'wallbox': 'none'}
 # "Von welchem Hersteller ist dein Speicher?": the plugins of each maker, the one talking to the device itself last.
-MAKERS = {'deye': ('solarassistant', 'deye_modbus'), 'fronius': ('fronius', 'fronius_modbus'), 'huawei': ('huawei_modbus',),
-          'sma': ('sma_modbus',), 'solaredge': ('solaredge_ha',), 'sungrow': ('sungrow_modbus',),
-          'victron': ('victron_gx', 'victron_ha', 'victron_modbus'), 'other': ('generic',)}
+MAKERS = {'deye': ('solarassistant', 'deye_modbus'), 'fronius': ('fronius', 'fronius_modbus'),
+          'hager': ('hager_modbus',), 'huawei': ('huawei_modbus',), 'sma': ('sma_modbus',),
+          'solaredge': ('solaredge_ha',), 'sungrow': ('sungrow_modbus',), 'victron': ('victron_gx', 'victron_ha', 'victron_modbus'),
+          'other': ('generic',)}
 
 
 def platform_plugins(kind):

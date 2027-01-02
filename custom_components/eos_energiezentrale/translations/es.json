@@ -4342,6 +4342,7 @@
         "victron_ha": "Victron – mediante la integración «Victron MQTT» (HACS)",
         "victron_modbus": "Victron – directamente en el equipo GX (Modbus)",
         "solaredge_ha": "SolarEdge – mediante la integración «SolarEdge Modbus» de Home Assistant",
+        "hager_modbus": "Hager flow – directamente en el gestor de energía XEM470 (Modbus)",
         "sungrow_modbus": "Inversor híbrido Sungrow (Modbus)"
       }
     },
@@ -4538,6 +4539,7 @@
         "victron": "Victron",
         "other": "Otro fabricante (a través de Home Assistant)",
         "solaredge": "SolarEdge",
+        "hager": "Hager",
         "sungrow": "Sungrow"
       }
     },
