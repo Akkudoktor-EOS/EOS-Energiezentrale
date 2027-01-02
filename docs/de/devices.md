@@ -609,6 +609,12 @@ Modbus TCP. Beim Speicher kann sie optional Laden und Entladen begrenzen und, ge
 erlaubt, aus dem Netz laden (kurz an einem Sunny Tripower Smart Energy geprüft).
 [Voraussetzungen, Messwerte und Steuerung](../PLUGINS.md#sma-über-modbus-tcp).
 
+Für **SOLARWATT MyReserve** gibt es eine lokale Anbindung ohne Cloud, über den EnergyManager oder direkt
+am Speicher (LAN-Anschluss oder Power Gateway). Sie liest nur, denn ein lokaler Befehl zum Steuern ist nicht
+bekannt (bisher nur mit einem Geräteemulator geprüft). Ein Inverter Vision three
+ist ein umbenannter FoxESS H3 Smart und wird hiermit nicht gelesen.
+[Voraussetzungen und Messwerte](../PLUGINS.md#solarwatt-myreserve-über-die-lokale-weboberfläche).
+
 Für **Sungrow**-Hybridwechselrichter (SH, MG) gibt es eine lokale Anbindung per Modbus TCP. Sie
 kann optional Laden und Entladen begrenzen und, getrennt erlaubt, aus dem Netz laden (kurz an
 einem SH10RT-20 geprüft).

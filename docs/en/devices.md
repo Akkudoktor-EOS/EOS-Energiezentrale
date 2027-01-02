@@ -523,6 +523,10 @@ For **SMA** (hybrid, battery and PV inverters) there is a local connection over 
 discharging and, with separate permission, charge from the grid (checked briefly on a Sunny Tripower Smart Energy).
 [Requirements, measurements and control](../PLUGINS.md#sma-über-modbus-tcp).
 
+For **SOLARWATT MyReserve** there is a local connection without the cloud, through the EnergyManager or directly at the battery (LAN port or Power
+Gateway). It only reads, because no local command to control it is known (so far only checked with a device emulator). An Inverter Vision three is a
+renamed FoxESS H3 Smart and is not read by this connection. [Requirements and measurements](../PLUGINS.md#solarwatt-myreserve-über-die-lokale-weboberfläche) (German).
+
 For **Sungrow** hybrid inverters (SH, MG) there is a local connection over Modbus TCP. It can optionally limit charging and discharging and, with
 separate permission, charge from the grid (briefly checked on an SH10RT-20).
 [Requirements, measurements and control](../PLUGINS.md#sungrow-hybridwechselrichter-über-modbus-tcp) (German).

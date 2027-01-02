@@ -326,7 +326,7 @@
       },
       "storage_address": {
         "title": "Storage: address",
-        "description": "Where is the storage in your home network? If a matching device was found, its address is already filled in; otherwise enter it here. EOS then asks the device for its size and power.\n\nIf the device is not found or does not answer, \"Modbus TCP\" is usually still switched off there.",
+        "description": "Where is the storage in your home network? If a matching device was found, its address is already filled in; otherwise enter it here. EOS then asks the device for its size and power, as far as it names them.\n\nIf the device is not found or does not answer, \"Modbus TCP\" is usually still switched off there.",
         "data": {
           "host": "Address of the device in your home network"
         },
@@ -3203,6 +3203,7 @@
       "capacity_missing": "Please enter the size in kWh. It is on the data sheet or in the app of the maker.",
       "inverter_has_storage": "This inverter has a battery. Add it with \"Add storage\" instead, otherwise EOS does not plan with the battery. If you only want the PV values, submit the page again.",
       "device_unreachable": "The device does not answer at this address. Is the address right, and is Modbus TCP switched on at the device? If it is just off right now, submit the page again.",
+      "solarwatt_unanswered": "No SOLARWATT device answers at this address. Are the address and, under \"Advanced\", the port right? The EnergyManager answers at port 80, a MyReserve with a LAN port or a Power Gateway at 8080. A Vision three is a renamed FoxESS H3 Smart and is not read by this connection; the Manager flex and the Manager rail cannot be connected here. If the device is just off right now, submit the page again.",
       "st_needed": "Please enter the standard tariff (ST). It is in the price sheet of your grid operator.",
       "state_values_needed": "With an operating state both lists of states are needed; without one both stay empty.",
       "program_required": "Please choose a program.",
@@ -4342,6 +4343,8 @@
         "victron_ha": "Victron – through the \"Victron MQTT\" integration (HACS)",
         "victron_modbus": "Victron – directly at the GX device (Modbus)",
         "solaredge_ha": "SolarEdge – through the \"SolarEdge Modbus\" integration in Home Assistant",
+        "solarwatt_manager": "SOLARWATT EnergyManager – directly at the device",
+        "solarwatt_gateway": "SOLARWATT MyReserve (LAN port or Power Gateway) – directly at the device",
         "sungrow_modbus": "Sungrow hybrid inverter (Modbus)"
       }
     },
@@ -4538,6 +4541,8 @@
         "victron": "Victron",
         "other": "Another maker (through Home Assistant)",
         "solaredge": "SolarEdge",
+        "solarwatt": "SOLARWATT EnergyManager",
+        "solarwatt_myreserve": "SOLARWATT MyReserve (LAN port or Power Gateway)",
         "sungrow": "Sungrow"
       }
     },
@@ -4642,7 +4647,7 @@
         },
         "address": {
           "title": "Storage: address",
-          "description": "Where is the storage in your home network? If a matching device was found, its address is already filled in; otherwise enter it here. EOS then asks the device for its size and power.\n\nIf the device is not found or does not answer, \"Modbus TCP\" is usually still switched off there.",
+          "description": "Where is the storage in your home network? If a matching device was found, its address is already filled in; otherwise enter it here. EOS then asks the device for its size and power, as far as it names them.\n\nIf the device is not found or does not answer, \"Modbus TCP\" is usually still switched off there.",
           "data": {
             "host": "Address of the device in your home network"
           },
@@ -7142,6 +7147,7 @@
         "other_page_invalid": "A value on another page (measurements or control) is still missing. Please add it there.",
         "capacity_missing": "Please enter the size in kWh. It is on the data sheet or in the app of the maker.",
         "device_unreachable": "The device does not answer at this address. Is the address right, and is Modbus TCP switched on at the device? If it is just off right now, submit the page again.",
+        "solarwatt_unanswered": "No SOLARWATT device answers at this address. Are the address and, under \"Advanced\", the port right? The EnergyManager answers at port 80, a MyReserve with a LAN port or a Power Gateway at 8080. A Vision three is a renamed FoxESS H3 Smart and is not read by this connection; the Manager flex and the Manager rail cannot be connected here. If the device is just off right now, submit the page again.",
         "address_in_use": "This device is already set up. If there really are two devices at this address, submit the page again and give them different ports or Modbus addresses later.",
         "address_duplicate": "Another device is already set up with this address, port and Modbus address. Change one of them.",
         "device_configured": "The device found is already set up. You find it on the integration page. To add another one, enter its address.",

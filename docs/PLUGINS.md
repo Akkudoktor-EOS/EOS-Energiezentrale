@@ -16,6 +16,8 @@ wird die Tabelle angepasst.
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
+| SOLARWATT EnergyManager – local web interface | `solarwatt_manager` | Emulator | Hardwaretest steht aus; nur lesen |
+| SOLARWATT MyReserve with a LAN port or a Power Gateway | `solarwatt_gateway` | Emulator | Hardwaretest steht aus; nur lesen |
 | Sungrow hybrid inverter / Modbus TCP | `sungrow_modbus` | Kurzer Hardwaretest | SH10RT-20 am LAN-Anschluss mit Pylontech-Akku: Messwerte, Einrichtung, Netzladen nach Plan, Entladesperre, Freigabe, Neustart während des Netzladens ([#281](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/281)). Offen: Ende des Netzladens ohne Lebenszeichen, Dauerbetrieb, WiNet-S und andere Bauarten |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
@@ -830,6 +832,62 @@ Steuerung stammen aus Projekten wie evcc und Nutzerberichten, nicht aus einer SM
 Implementierung ist mit einem lokalen Geräteemulator geprüft. An einem Sunny Tripower Smart
 Energy (STP10.0-3SE-40) wurden Messwerte, Entladesperre, Entladegrenze, Netzladen und Freigabe
 jeweils kurz geprüft. Ein Dauerbetrieb und die anderen Bauarten stehen aus.
+
+## SOLARWATT MyReserve über die lokale Weboberfläche
+
+Zwei Plugins lesen einen SOLARWATT-Speicher direkt im lokalen Netz, ohne Cloud und ohne Zugangsdaten:
+`solarwatt_manager` über den EnergyManager und `solarwatt_gateway` am MyReserve selbst. **Sie lesen nur:**
+Ein lokaler Befehl zum Steuern ist für diese Speicher nicht bekannt.
+
+**Stand:** Bisher nur mit einem Geräteemulator geprüft, noch an keinem echten Gerät.
+
+| Gerät | Anbindung |
+| --- | --- |
+| EnergyManager und EnergyManager pro mit ihren Speichern | `solarwatt_manager`, Port 80 |
+| MyReserve mit LAN-Anschluss oder Power Gateway | `solarwatt_gateway`, Port 8080 |
+| Inverter Vision three | nein: Er ist ein umbenannter FoxESS H3 Smart und wird mit diesen Plugins nicht gelesen |
+| Inverter Vision one | nein: Die Berichte über seine Register widersprechen sich |
+| Manager flex und Manager rail | nein: Sie haben eine andere Schnittstelle, die sich laut evcc ohne Ankündigung ändert |
+| E.ON Aura (umbenannter MyReserve) | nein, das Plugin lehnt ihn ab: andere Schnittstelle |
+
+**Voraussetzung:** Das Gerät ist am Heimnetz angeschlossen und hat eine feste IP-Adresse. Wer einen
+EnergyManager hat, nimmt diesen, denn er kennt die ganze Anlage.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Geräts. |
+| `port` | HTTP-Port, Vorgabe 80 beim EnergyManager und 8080 am MyReserve. |
+| `grid_meter_enabled` | Netzleistung bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. Die erste Einrichtung wählt das Gerät dafür aus, wenn es gerade eine Netzleistung ungleich 0 W meldet und das Haus noch keine Netzquelle hat; der Verbrauch, den ein EnergyManager meldet, muss dazu passen. |
+
+**Messwerte**
+
+| Wert | EnergyManager (`GET /rest/kiwigrid/wizard/devices`) | MyReserve (`GET /`) |
+| --- | --- | --- |
+| Ladestand | `StateOfCharge` der Batterien, bei mehreren der Mittelwert | `SoC` |
+| Akkuleistung | `PowerBuffered` − `PowerReleased` | `VBat` × `IBat`, mit umgekehrtem Vorzeichen |
+| PV-Leistung | `PowerProduced` | `VPV` × `IPV` |
+| Netzleistung | `PowerIn` − `PowerOut` | `PGrid` |
+
+- Den Hausverbrauch rechnet die Energiezentrale aus PV-, Netz- und Akkuleistung.
+- Der EnergyManager nennt je Richtung einen eigenen Wert. Ist einer davon negativ oder über 100 kW, bleibt
+  die Netz- oder Akkuleistung unbekannt.
+- **EnergyManager:** Die PV-Leistung ist die aller Anlagen, die er kennt. Diese Wechselrichter in der
+  Energiezentrale nicht zusätzlich anlegen, sonst zählt PV doppelt.
+- **MyReserve:** Er kennt nur die PV-Module, die an ihm selbst hängen. Weitere Wechselrichter zusätzlich
+  anlegen, sonst fehlen sie im Hausverbrauch. Akku- und PV-Leistung sind auf der Gleichstromseite
+  gemessen; durch die Verluste im Wechselrichter ist der Hausverbrauch etwas zu hoch.
+- Meldet ein EnergyManager zu einer Batterie keinen Ladestand oder der MyReserve keine Akkuspannung,
+  bleiben diese Werte unbekannt.
+- Das Plugin fragt das Gerät höchstens alle 10 s, auch wenn die Regelung öfter läuft oder eine Abfrage
+  scheitert.
+- Kapazität und höchste Leistungen liest es nicht; bitte in der Einrichtung eintragen.
+- SOLARWATT hat die Schnittstellen nicht veröffentlicht und kann sie mit einem Update ändern.
+
+Quellen: [evcc](https://github.com/evcc-io/evcc),
+[solarwatt-energymanager-py](https://github.com/Mas2112/solarwatt-energymanager-py) und
+[ha-solarwatt-pdg](https://github.com/gregor-autischer/ha-solarwatt-pdg) (alle MIT) und die
+[Antwort eines EnergyManagers im Forum von Home Assistant](https://community.home-assistant.io/t/restful-sensor-parse-incoming-data-array/630664),
+nur Feldnamen und Verhalten.
 
 ## Sungrow-Hybridwechselrichter über Modbus TCP
 
@@ -1934,6 +1992,20 @@ Die Regelung speichert nur Änderungen, sofort auf den Datenträger (`held_limit
 offene Rückgabe nach dem Start nach. Derzeit nutzen das `victron_modbus` und
 `sungrow_modbus`.
 
+**Grenzen, die dauerhaft im Gerät stehen.** Begrenzt ein Plugin den Speicher über Einstellungen ohne
+Zeitlimit, übernimmt `KeptSettings` (`energy/plugins/_transport/kept_settings.py`) das Merken, Bestätigen,
+Wiederholen und Zurückstellen, für jede Einstellung einzeln. Das Plugin leitet eine Klasse ab, nennt
+Register und mögliche Werte und liefert `read`, `write`, `refused` und `possible`; `device` erkennt auf
+Wunsch ein ausgetauschtes Gerät, `valid` Werte, die einzeln möglich sind, aber nicht zusammen passen. Der
+Treiber ruft `confirm` bei jeder Messung, auch einer gescheiterten, `command` für einen Befehl und `give_back`
+für die Freigabe auf. Vor jedem Schreiben werden Gerät und Einstellungen neu gelesen; die Funktion, die `command`
+die Grenzen nennt, läuft danach und rechnet mit der Messung, die dann gilt. Ein Befehl endet mit der ersten
+Anfrage, die scheitert; die Rückgabe macht mit den übrigen Einstellungen weiter. Ein Wert ohne Antwort wird
+höchstens dreimal hintereinander gesendet, dann entscheidet nach `SETTLE_S`, was das Gerät zeigt. Sind die
+gemerkten Werte nicht brauchbar, schreibt die Freigabe nichts und scheitert; der nächste Befehl nimmt die Werte
+im Gerät als die des Nutzers. Ausgenommen sind Werte in `BLOCKS`, die den Speicher sperren: Dann muss der Nutzer
+sie zuerst am Gerät ändern.
+
 Ein Plugin mit eigenem Transport kann den Probebetrieb trotzdem anbieten, wenn es `shadow_capable = True`
 setzt (Klassenattribut von `WallboxDriver`). Es übergibt dann **jeden** Schreibzugriff zuerst an
 `self.ha.hold(schlüssel, wert)` (der Schlüssel ist der eigene Name der Einstellung, etwa `goe.amp`) und
@@ -2100,6 +2172,9 @@ und Wechselrichterleistung abgeleitete Messung nicht als Standortsumme verwendet
 Speicher können `nameplate(self)` implementieren und ein `BatteryNameplate` liefern (Größe, größte
 Lade- und Entladeleistung, Hybrid, misst den Netzanschluss; `None`, wo das Gerät nichts sagt). Die
 Einrichtung fragt es einmal, nachdem die Adresse feststeht, nur lesend, und schlägt die Werte vor.
+Ein Passwortfeld mit `required=True` steht mit auf der Adressseite. Braucht das Plugin weitere Pflichtangaben,
+z. B. eine Zählrichtung, fragt die geführte Einrichtung erst beim Speichern und übernimmt dann nur noch,
+ob das Gerät den Netzanschluss misst.
 
 Speicher können `power_limits(self, states)` implementieren und aktuelle
 Hardwaregrenzen als Tupel `(max_charge_w, max_discharge_w)` melden. `None` verwendet
