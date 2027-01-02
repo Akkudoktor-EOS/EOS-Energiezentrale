@@ -74,7 +74,7 @@ up to three minutes on a new EOS server.
 |---|---|
 | Confirmed on real hardware | Fronius GEN24 (Modbus TCP), Victron GX (Modbus TCP), Deye with SolarAssistant, NRGkick Gen2, go-e Charger |
 | In field testing | Huawei SUN2000 with LUNA2000 |
-| Short hardware test only | SMA Smart Energy (Modbus TCP), Sungrow hybrid inverters (Modbus TCP), SolarEdge through Home Assistant |
+| Short hardware test only | SMA Smart Energy (Modbus TCP), Solakon ONE (Modbus TCP, display only), Sungrow hybrid inverters (Modbus TCP), SolarEdge through Home Assistant |
 | Not yet confirmed on real hardware | Deye SUN-12K (Modbus gateway), Sunsynk and Sol-Ark with SolarAssistant, Victron through Home Assistant, OCPP 1.6J wallboxes, switchable sockets |
 
 Other batteries, inverters and wallboxes can be connected through their Home Assistant entities.

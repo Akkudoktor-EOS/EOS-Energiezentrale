@@ -15,6 +15,7 @@ wird die Tabelle angepasst.
 | Huawei SUN2000 with LUNA2000 / Modbus TCP | `huawei_modbus` | 🧪 Im Praxistest | SUN2000 mit LUNA2000 über SDongle; Steuerung stabil, vereinzelte Timeouts des SDongle ([#98](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/98)). Zweite Anlage im Aufbau: SUN2000 10 kWp mit 10-kWh-Akku |
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
+| Solakon ONE / Modbus TCP (read-only) | `solakon_modbus` | Kurzer Hardwaretest | Solakon ONE (Firmware 2.034) tagsüber, nur gelesen: Register, Vorzeichen und Netzleistung gegen einen eigenen Netzzähler verglichen. Entladen, Einspeisung, Notstrom und Dauerbetrieb offen; steuert noch nicht |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
 | Sungrow hybrid inverter / Modbus TCP | `sungrow_modbus` | Kurzer Hardwaretest | SH10RT-20 am LAN-Anschluss mit Pylontech-Akku: Messwerte, Einrichtung, Netzladen nach Plan, Entladesperre, Freigabe, Neustart während des Netzladens ([#281](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/281)). Offen: Ende des Netzladens ohne Lebenszeichen, Dauerbetrieb, WiNet-S und andere Bauarten |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
@@ -830,6 +831,53 @@ Steuerung stammen aus Projekten wie evcc und Nutzerberichten, nicht aus einer SM
 Implementierung ist mit einem lokalen Geräteemulator geprüft. An einem Sunny Tripower Smart
 Energy (STP10.0-3SE-40) wurden Messwerte, Entladesperre, Entladegrenze, Netzladen und Freigabe
 jeweils kurz geprüft. Ein Dauerbetrieb und die anderen Bauarten stehen aus.
+
+## Solakon ONE über Modbus TCP
+
+Das Plugin `solakon_modbus` liest eine Solakon ONE lokal über Modbus TCP. Es liest nur: Es
+schreibt keine Register, EOS plant mit dem Akku, steuert ihn aber noch nicht
+([#368](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/368)). Die Integration von
+Solakon ist dafür nicht nötig, kann aber daneben weiterlaufen. Die Solakon ONE gehört unter
+**Speicher**; PV und Akku hängen an einem Gerät.
+
+**Voraussetzungen**
+
+- Die Solakon ONE im lokalen Netz mit fester IP-Adresse, Modbus TCP erreichbar.
+- Für Netz- und Hauswerte ein Zähler, der in der Solakon-App eingerichtet ist (Zähler 1).
+
+**Adresse:** Ist die Home-Assistant-Integration `solakon_one` eingerichtet, übernimmt die
+Einrichtung deren Adresse. Im Netz gesucht wird nicht.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname der Solakon ONE. |
+| `port` | Modbus-TCP-Port, Vorgabe 502. |
+| `unit_id` | Modbus-Adresse, Vorgabe 1. |
+| `grid_meter_enabled` | Netz- und Hauswerte aus Zähler 1 bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
+
+**Messwerte**
+
+| Wert | Register |
+| --- | --- |
+| Ladestand | 39424 |
+| Akkuleistung | 39237, positiv beim Laden |
+| PV-Leistung | 39118, Summe aller Eingänge |
+| AC-Leistung | 39134, positiv bei Abgabe |
+| Netzleistung | 38814 in 0,1 W, positiv bei Bezug; nur wenn 38801 einen verbundenen Zähler meldet |
+| Notstrombetrieb | 39065, Bit 0 (Inselbetrieb) |
+| Akkuspannung | 39227, nur zur Prüfung |
+
+Der Hausverbrauch ist AC-Leistung plus Netzbezug. Die Leistung an der Notstromsteckdose (39216)
+wird nicht gesondert gelesen. Ein fehlender oder nicht lesbarer Zähler blendet nur Netz und Haus
+aus. Ohne Akkuspannung gelten Ladestand und Akkuleistung als nicht gemessen. Fehlende Werte
+werden nie als 0 ausgegeben.
+
+Vor dem ersten Abruf prüft das Plugin den Modellnamen (30000: `MQ2200…` oder `WF2000M…`), bei einer
+neuen Verbindung erneut, wenn die letzte Prüfung mindestens 15 Minuten her ist. Andere Geräte, auch
+die **ONE Pro** (`WF3000…`), lehnt es mit `device_identity` ab; sie sind nicht geprüft.
+
+Quelle: Register nach der Integration
+[solakon-one-homeassistant](https://github.com/solakon-de/solakon-one-homeassistant) (MIT).
 
 ## Sungrow-Hybridwechselrichter über Modbus TCP
 

@@ -570,6 +570,28 @@ def test_a_sungrow_storage_is_a_sure_match_only_as_the_battery_of_the_energy_das
     assert storage.confidence == HIGH
 
 
+def test_a_solakon_one_is_found_with_its_plugin():
+    # Names and translation keys as the integration creates them, in German.
+    devices = [DeviceRecord('one', 'Solakon ONE', 'Solakon', 'ONE')]
+    rows = (('batterie_ladestand', 'battery', '%', 'Batterie Ladestand', 'battery_soc'),
+            ('batterie_leistung', 'power', 'W', 'Batterie Leistung', 'battery_combined_power'),
+            ('batterie_spannung', 'voltage', 'V', 'Batterie Spannung', 'battery1_voltage'),
+            ('pv_leistung', 'power', 'W', 'PV Leistung', 'total_pv_power'),
+            ('leistung', 'power', 'W', 'Leistung', 'active_power'),
+            ('steckdose_leistung', 'power', 'W', 'Steckdose Leistung', 'eps_power'))
+    entities = [EntityRecord(f'sensor.solakon_one_{name}', 'one', 'solakon_one', kind, unit, label, key=key)
+                for name, kind, unit, label, key in rows]
+    entities += [EntityRecord('number.solakon_one_minimaler_ladestand', 'one', 'solakon_one', None, '%',
+                              'Minimaler Ladestand', key='minimum_soc', category='config'),
+                 EntityRecord('select.solakon_one_modus_fernsteuern', 'one', 'solakon_one', None, None,
+                              'Modus fernsteuern', key='remote_control_mode')]
+    found = detect(devices, entities, registries=PLUGINS)
+    (storage,) = found[STORAGE]
+    # The plugin asks the device itself, so no entity is taken over.
+    assert (storage.plugin, storage.values, storage.confidence) == ('solakon_modbus', {}, HIGH)
+    assert not any(found[kind] for kind in (VEHICLE, WALLBOX, APPLIANCE))
+
+
 def test_a_phone_and_a_wallbox_next_to_a_teslamate_car_stay_what_they_are():
     devices, entities = teslamate_package()
     other_devices, other_entities = house()
