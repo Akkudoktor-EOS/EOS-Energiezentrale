@@ -1,8 +1,10 @@
 """Guided first setup against a fake EOS: address, site, PV, devices, tariff, plan check."""
+import asyncio
 from contextlib import ExitStack
 from ipaddress import ip_address
 from datetime import datetime, timedelta, timezone
 import json
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
 import probatio as vol
@@ -513,6 +515,7 @@ class RunningEntry(GuidedSetup):
 
     async def test_a_known_eos_on_a_new_address_updates_the_entry(self):
         self.place('http://192.0.2.10:8503')
+        self.backend.hosts = {'192.0.2.20'}  # The former address is gone.
         self.assertEqual(await async_announced(self.hass, self.entry, self.info('192.0.2.20')), 'moved')
         self.assertEqual((self.entry.data['eos_url'], self.entry.options['eos_url']),
                          ('http://192.0.2.20:8503', 'http://192.0.2.20:8503'))
@@ -521,6 +524,7 @@ class RunningEntry(GuidedSetup):
         self.place('http://eos.local:8503', options={})
         self.assertEqual(await async_announced(self.hass, self.entry, self.info('192.0.2.30')), 'unchanged')
         self.assertEqual(self.entry.data['eos_url'], 'http://eos.local:8503')
+        self.backend.hosts = None
         # A new address where nothing answers, or another server, is not taken over.
         self.place('http://192.0.2.20:8503', options={})
         self.backend.hosts = set()
@@ -528,6 +532,30 @@ class RunningEntry(GuidedSetup):
         self.backend.hosts = None
         with patch(ROOT + 'bridge.discovery.request', return_value={'title': 'Some other server'}):
             self.assertEqual(await async_announced(self.hass, self.entry, self.info('192.0.2.30')), 'unreachable')
+        self.assertEqual(self.entry.data['eos_url'], 'http://192.0.2.20:8503')
+
+    async def test_an_eos_that_still_answers_keeps_its_address_whatever_is_announced(self):
+        # Any host can announce the id of this EOS, and /v1/health does not name it.
+        self.place('http://192.0.2.10:8503')
+        logger = ROOT + 'bridge.discovery'
+        with self.assertLogs(logger, 'INFO') as log:
+            self.assertEqual(await async_announced(self.hass, self.entry, self.info('192.0.2.66')), 'kept')
+        self.assertEqual((self.entry.data['eos_url'], self.entry.options['eos_url']),
+                         ('http://192.0.2.10:8503', 'http://192.0.2.10:8503'))
+        self.assertEqual([path for _, path, _ in self.backend.calls], ['/v1/health'])  # The announced host is not asked.
+        self.assertEqual(len(log.records), 1)
+        self.assertNotIn('192.0.2.', log.output[0])
+
+    async def test_another_server_at_the_former_address_does_not_hold_it(self):
+        self.place('http://192.0.2.10:8503', options={})
+
+        def request(url, *args, **kwargs):
+            if '192.0.2.10' in url:
+                return {'title': 'Some other server'}  # The address went to another device.
+            return self.backend.request(url, *args, **kwargs)
+
+        with patch(ROOT + 'bridge.discovery.request', side_effect=request):
+            self.assertEqual(await async_announced(self.hass, self.entry, self.info('192.0.2.20')), 'moved')
         self.assertEqual(self.entry.data['eos_url'], 'http://192.0.2.20:8503')
 
     async def test_an_address_entered_by_hand_ends_following_the_former_eos(self):
@@ -554,7 +582,8 @@ class RunningEntry(GuidedSetup):
         self.place('http://192.0.2.20:8503/', unique_id=DOMAIN, options={})
         self.assertEqual(await async_announced(self.hass, self.entry, self.info('192.0.2.20')), 'recognized')
         self.assertEqual((self.entry.unique_id, self.entry.data['eos_url']), (EOS_ID, 'http://192.0.2.20:8503/'))
-        # Later address changes are followed.
+        # Later address changes are followed once the former address is gone.
+        self.backend.hosts = {'192.0.2.21'}
         self.assertEqual(await async_announced(self.hass, self.entry, self.info('192.0.2.21')), 'moved')
         self.assertEqual(self.entry.data['eos_url'], 'http://192.0.2.21:8503')
 
@@ -567,9 +596,8 @@ class RunningEntry(GuidedSetup):
         self.assertEqual((self.entry.unique_id, self.entry.data['eos_url']), (DOMAIN, 'http://192.0.2.10:8503'))
         self.assertEqual(self.backend.calls, [])
 
-    async def test_the_running_entry_browses_for_its_eos_and_stops_on_unload(self):
-        from zeroconf import ServiceStateChange
-        self.place('http://192.0.2.10:8503')
+    async def browse(self, announced):
+        """Browsers of the running entry; ``announced``: what a resolved service reports at that moment."""
         browsers = []
 
         class Browser:
@@ -588,23 +616,98 @@ class RunningEntry(GuidedSetup):
                 return True
 
         shared = AsyncMock(return_value=type('Shared', (), {'zeroconf': object()})())
-        with patch('homeassistant.components.zeroconf.async_get_async_instance', new=shared), \
-                patch('zeroconf.asyncio.AsyncServiceBrowser', Browser), patch('zeroconf.asyncio.AsyncServiceInfo', Service), \
-                patch('homeassistant.components.zeroconf.discovery.info_from_service',
-                      side_effect=lambda service: self.info('192.0.2.20')):
-            # Without the zeroconf integration of Home Assistant nothing is browsed.
-            await async_follow_announcements(self.hass, self.entry)
-            self.assertEqual(browsers, [])
-            self.hass.config.components.add('zeroconf')
-            await async_follow_announcements(self.hass, self.entry)
-            self.assertEqual(browsers[0].service_type, '_akkudoktor-eos._tcp.local.')
-            browsers[0].handlers[0](zeroconf=None, service_type='_akkudoktor-eos._tcp.local.',
-                                    name='EOS (keller)._akkudoktor-eos._tcp.local.', state_change=ServiceStateChange.Added)
-            await self.hass.async_block_till_done(wait_background_tasks=True)
-        self.assertEqual(self.entry.data['eos_url'], 'http://192.0.2.20:8503')
+        for stand_in in (patch('homeassistant.components.zeroconf.async_get_async_instance', new=shared),
+                         patch('zeroconf.asyncio.AsyncServiceBrowser', Browser),
+                         patch('zeroconf.asyncio.AsyncServiceInfo', Service),
+                         patch('homeassistant.components.zeroconf.discovery.info_from_service',
+                               side_effect=lambda service: announced())):
+            stand_in.start()
+            self.addCleanup(stand_in.stop)
+        # Without the zeroconf integration of Home Assistant nothing is browsed.
+        await async_follow_announcements(self.hass, self.entry)
+        self.assertEqual(browsers, [])
+        self.hass.config.components.add('zeroconf')
+        await async_follow_announcements(self.hass, self.entry)
+        return browsers
+
+    def announce(self, browsers, state_change=None):
+        from zeroconf import ServiceStateChange
+        browsers[0].handlers[0](zeroconf=None, service_type='_akkudoktor-eos._tcp.local.',
+                                name='EOS (keller)._akkudoktor-eos._tcp.local.',
+                                state_change=state_change or ServiceStateChange.Added)
+
+    async def unload(self):
         await self.entry._async_process_on_unload(self.hass)
         await self.hass.async_block_till_done()
+
+    async def test_the_running_entry_browses_for_its_eos_and_stops_on_unload(self):
+        self.place('http://192.0.2.10:8503')
+        self.backend.hosts = {'192.0.2.20'}
+        browsers = await self.browse(lambda: self.info('192.0.2.20'))
+        self.assertEqual(browsers[0].service_type, '_akkudoktor-eos._tcp.local.')
+        self.announce(browsers)
+        await self.settle()
+        self.assertEqual(self.entry.data['eos_url'], 'http://192.0.2.20:8503')
+        await self.unload()
         self.assertTrue(browsers[0].cancelled)
+
+    def second_checks(self):
+        """A pause of the discovery that ends when the test says so; returns the asked delays and the switch."""
+        delays, proceed = [], asyncio.Event()
+
+        async def pause(delay):
+            delays.append(delay)
+            await proceed.wait()
+
+        stand_in = patch(ROOT + 'bridge.discovery.asyncio', SimpleNamespace(sleep=pause))
+        stand_in.start()
+        self.addCleanup(stand_in.stop)
+        return delays, proceed
+
+    async def until(self, condition):
+        async with asyncio.timeout(5):
+            while not condition():
+                await asyncio.sleep(0.01)
+
+    async def test_an_eos_that_moves_is_followed_by_a_second_check_after_a_while(self):
+        from zeroconf import ServiceStateChange
+        self.place('http://192.0.2.10:8503')
+        delays, proceed = self.second_checks()
+        browsers = await self.browse(lambda: self.info('192.0.2.20'))
+        # Both addresses answer for a moment while EOS moves; the same service may be reported twice.
+        self.announce(browsers)
+        self.announce(browsers, ServiceStateChange.Updated)
+        await self.until(lambda: delays and len(self.backend.calls) == 2)
+        self.assertEqual(self.entry.data['eos_url'], 'http://192.0.2.10:8503')
+        self.backend.hosts = {'192.0.2.20'}
+        proceed.set()
+        await self.settle()
+        self.assertEqual(self.entry.data['eos_url'], 'http://192.0.2.20:8503')
+        self.assertEqual(delays, [60])
+
+    async def test_an_eos_that_stays_is_looked_at_once_more_and_then_left_alone(self):
+        self.place('http://192.0.2.10:8503')
+        delays, proceed = self.second_checks()
+        browsers = await self.browse(lambda: self.info('192.0.2.66'))
+        self.announce(browsers)
+        await self.until(lambda: delays)
+        proceed.set()
+        await self.settle()
+        self.assertEqual([path for _, path, _ in self.backend.calls], ['/v1/health'] * 2)
+        self.assertEqual((self.entry.data['eos_url'], delays), ('http://192.0.2.10:8503', [60]))
+
+    async def test_a_pending_second_check_ends_with_the_entry(self):
+        self.place('http://192.0.2.10:8503')
+        delays, _ = self.second_checks()
+        browsers = await self.browse(lambda: self.info('192.0.2.20'))
+        self.announce(browsers)
+        await self.until(lambda: delays)
+        self.backend.hosts = {'192.0.2.20'}
+        async with asyncio.timeout(5):
+            await self.unload()
+            await self.settle()
+        self.assertEqual(self.entry.data['eos_url'], 'http://192.0.2.10:8503')
+        self.assertEqual(len(self.backend.calls), 1)
 
 
 class Plan(GuidedSetup):

@@ -329,8 +329,11 @@ EOS announces itself on the network as `_akkudoktor-eos._tcp`. Home Assistant th
 - The integration controls one system and allows one entry: once it exists, the page of the integration no
   longer shows **Add hub** and Home Assistant offers no further EOS.
 - The entry remembers the identifier of EOS. While it is running, the integration itself watches the
-  announcement: if EOS gets a new IP address, the entry takes it over and reloads; if EOS does not answer
-  there, the old one stays. An address with a name (such as `http://homeassistant.local:8503`) is left
+  announcement: if EOS gets a new IP address, the entry takes it over and reloads. The new address only
+  counts once EOS no longer answers at the old one, though, because any device on the network can announce
+  itself with this identifier. If the old one still answers, the integration looks once more after about a
+  minute; if the old EOS keeps running, switch it off and reload the integration. If EOS does not answer at
+  the new address, the old one stays. An address with a name (such as `http://homeassistant.local:8503`) is left
   alone because it keeps working. If you enter a different address yourself (Configure → Connection), the
   entry no longer follows the previous EOS; it takes over the identifier of the new one as soon as that one
   announces itself at this address. This needs the Zeroconf integration of Home Assistant (part of the

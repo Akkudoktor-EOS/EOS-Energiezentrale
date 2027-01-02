@@ -5,8 +5,10 @@ The integration allows one entry (``single_config_entry`` in the manifest): once
 Assistant hides "Add hub" and aborts every discovery flow before it starts
 (``homeassistant/config_entries.py``, ``ConfigEntriesFlowManager.async_init``). A new IP address of the
 EOS of the entry is therefore followed by the running integration: it browses for the service and
-updates the entry when EOS answers at the new address; the update listener reloads it.
+updates the entry when EOS no longer answers at the former address but does at the new one; the update
+listener reloads it.
 """
+import asyncio
 import ipaddress
 import logging
 import re
@@ -24,6 +26,8 @@ SERVICE_TYPE = '_akkudoktor-eos._tcp.local.'
 PROBE_TIMEOUT_S = 3
 # Time to wait for the address and TXT record of an announced service.
 RESOLVE_TIMEOUT_MS = 3000
+# A moving EOS may answer at both addresses for a moment: one more look after this time.
+RECHECK_S = 60
 # What any host on the network announces is shown in the frontend, which renders Markdown.
 INSTANCE_ID = re.compile(r'[A-Za-z0-9-]{1,64}')
 
@@ -80,8 +84,9 @@ async def async_announced(hass, entry, discovery_info):
     """Keep the entry in line with an announced EOS; returns what was done, for logs and tests.
 
     The EOS of the entry is the one with its id; an entry set up by hand (id ``DOMAIN``) gets the id of
-    the EOS at its address. A new IP address is taken only if EOS answers there; an address with a host
-    name stays. Another EOS is left alone: the integration controls one site."""
+    the EOS at its address. A new IP address is taken only if EOS no longer answers at the former one
+    and does there: any host can announce the id, and ``/v1/health`` does not name it. An address with
+    a host name stays. Another EOS is left alone: the integration controls one site."""
     identity, url = instance_id(discovery_info), discovered_url(discovery_info)
     if identity is None or url is None:
         return 'ignored'
@@ -93,6 +98,9 @@ async def async_announced(hass, entry, discovery_info):
         return 'other'
     if same_url(current, url) or not follows_address_changes(current):
         return 'unchanged'
+    if await hass.async_add_executor_job(eos_health, current) == 'ok':
+        _LOGGER.info('EOS still answers at its address; the announced one is not taken over')
+        return 'kept'
     if await hass.async_add_executor_job(eos_health, url) != 'ok':
         return 'unreachable'
     # The options override the data (``entry_options``); the address may be in both.
@@ -114,13 +122,24 @@ async def async_follow_announcements(hass, entry):
     from zeroconf.asyncio import AsyncServiceBrowser, AsyncServiceInfo
 
     shared = await zeroconf.async_get_async_instance(hass)
+    waiting = set()  # Announced addresses with a second look pending.
 
     async def resolve(name):
         service = AsyncServiceInfo(SERVICE_TYPE, name)
         if not await service.async_request(shared.zeroconf, RESOLVE_TIMEOUT_MS):
             return
-        if (discovery_info := info_from_service(service)) is not None:
+        if (discovery_info := info_from_service(service)) is None:
+            return
+        url = discovered_url(discovery_info)
+        if await async_announced(hass, entry, discovery_info) != 'kept' or url in waiting:
+            return
+        # Once, as a task of the entry that ends when it unloads; never a steady poll.
+        waiting.add(url)
+        try:
+            await asyncio.sleep(RECHECK_S)
             await async_announced(hass, entry, discovery_info)
+        finally:
+            waiting.discard(url)
 
     @callback
     def changed(zeroconf, service_type, name, state_change):  # noqa: ARG001 - signature of the browser

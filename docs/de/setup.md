@@ -358,8 +358,11 @@ meldet sich EOS im Netz als `_akkudoktor-eos._tcp`. Home Assistant zeigt dann un
 - Die Integration steuert eine Anlage und erlaubt einen Eintrag: Sobald er besteht, zeigt die
   Integrationsseite kein **Hub hinzufügen** mehr, und Home Assistant bietet kein weiteres EOS an.
 - Der Eintrag merkt sich die Kennung von EOS. Solange er läuft, achtet die Integration selbst auf
-  die Ankündigung: Bekommt EOS eine neue IP-Adresse, übernimmt der Eintrag sie und lädt neu;
-  antwortet EOS dort nicht, bleibt die alte. Eine Adresse mit Namen (etwa
+  die Ankündigung: Bekommt EOS eine neue IP-Adresse, übernimmt der Eintrag sie und lädt neu. Die
+  neue Adresse gilt aber erst, wenn EOS unter der alten nicht mehr antwortet, denn jedes Gerät im
+  Netz kann sich mit dieser Kennung ankündigen. Antwortet die alte noch, prüft die Integration nach
+  etwa einer Minute noch einmal; läuft das alte EOS weiter, schalte es ab und lade die Integration
+  neu. Antwortet EOS unter der neuen Adresse nicht, bleibt die alte. Eine Adresse mit Namen (etwa
   `http://homeassistant.local:8503`) bleibt unverändert, weil sie weiter funktioniert. Trägst du
   selbst eine andere Adresse ein (Konfigurieren → Verbindung), folgt der Eintrag dem bisherigen EOS
   nicht mehr; die Kennung des neuen übernimmt er, sobald es sich unter dieser Adresse meldet. Dafür muss
