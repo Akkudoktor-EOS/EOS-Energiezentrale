@@ -335,3 +335,13 @@ def test_invalid_parameters_fail_without_network_access(params):
     with patch('socket.create_connection') as connect,pytest.raises(ValueError):
         BATTERY_DRIVERS['deye_modbus'](None,params)
     connect.assert_not_called()
+
+
+@pytest.mark.parametrize('registers,expected',[({},True),({111:2},False),({587:0},False)])
+def test_an_inverter_says_whether_a_battery_is_connected(registers,expected):
+    from custom_components.eos_energiezentrale.energy.plugins.deye_modbus import DeyeInverter
+    with deye() as (_,server,_params):
+        server.registers.update(registers)
+        inverter=DeyeInverter(None,{'host':'127.0.0.1','port':server.server_address[1]})
+        assert inverter.has_storage() is expected
+        assert not inverter.connection.client.connected and not server.writes

@@ -87,23 +87,30 @@ def stored_plane(row, index):
             'source': row.get('source') or ''}
 
 
+def position(row):
+    """Name, size and position of a plane: what tells it from the others when its ``source`` changed."""
+    return tuple(row.get(field) for field in ('name', 'peakpower', 'surface_tilt', 'surface_azimuth'))
+
+
 def plane_rows(planes, loaded):
     """Planes of the answers for the draft, each tied to the plane EOS has now.
 
     An earlier try of the same setup may have written a plane again: its ``source`` then changed, and the plane
-    with the same name, size and position is meant. Planes with the same values share one ``source``.
+    with the same name, size and position is meant, or with those it had before it was corrected (``earlier``).
+    Planes with the same values share one ``source``.
     """
     free = list(loaded)
     rows = []
     for row in planes:
         source = row.get('source') or ''
+        known = (position(row), *reversed(row.get('earlier', ())))
         if source:
-            match = next((value for value in free if value['source'] == source), None) or next((value for value in free if all(
-                value.get(field) == row[field] for field in ('name', 'peakpower', 'surface_tilt', 'surface_azimuth'))), None)
+            match = next((value for value in free if value['source'] == source), None) or next(
+                (value for before in known for value in free if position(value) == before), None)
             if match is not None:
                 free.remove(match)
                 source = match['source']
-        rows.append({**row, 'source': source})
+        rows.append({**{key: value for key, value in row.items() if key != 'earlier'}, 'source': source})
     return rows
 
 
@@ -471,6 +478,24 @@ def check_plan(plan, hardware):
             'missing_resources': [row['resource'] for row in absent]}
 
 
+def read_plan(url, hardware):
+    """The check of the plan EOS already has, without starting one (blocking, executor).
+
+    A device missing in it is only named: this EOS is set up elsewhere, and its next plan may have it."""
+    try:
+        plan = request(url + '/v1/energy-management/plan')
+    except HTTPError as error:
+        if error.code != 404:
+            return failure(error)
+        plan = None
+    except (OSError, ValueError) as error:
+        return failure(error)
+    result = check_plan(plan, hardware)
+    if 'resources' in result:
+        result.update(valid=True, reasons=[])
+    return result
+
+
 def topics(text):
     """What a planning error is about, from the words EOS uses."""
     lowered = (text or '').lower()
@@ -487,7 +512,7 @@ def failure(error):
         fields = [field for field in getattr(error, 'fields', ()) or () if isinstance(field, str)]
         named = [FIELD_TOPICS[field] for field in fields if field in FIELD_TOPICS]
         if reason in ('no_plan', 'run_timeout', 'setup_unsupported', 'setup_save_failed', 'settings_unconfirmed',
-                      'setup_conflict', 'setup_control_active', 'eos_external_planning'):
+                      'setup_conflict', 'setup_control_active', 'eos_external_planning', 'vehicle_values_missing'):
             return {'valid': False, 'reasons': [reason, *named], 'missing': [], 'detail': None, 'fields': fields}
         return {'valid': False, 'reasons': ['setup_rejected', *dict.fromkeys(named)], 'missing': [], 'detail': None,
                 'fields': fields}

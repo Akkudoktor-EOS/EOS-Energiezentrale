@@ -51,7 +51,6 @@
           "direction": "Wohin zeigen die Module?",
           "tilt": "Dachneigung (°)",
           "more": "Ich habe noch eine weitere Dachfläche",
-          "replace": "Bisherige Flächen ersetzen",
           "inverter_kw": "Nennleistung des Wechselrichters (kW, optional)"
         },
         "data_description": {
@@ -59,6 +58,17 @@
           "direction": "Bei einem Ost-West-Dach trägst du jede Seite als eigene Fläche ein.",
           "tilt": "Flachdach etwa 10°, normales Schrägdach 30–45°. Weißt du es nicht: 30.",
           "more": "Dann fragt die nächste Seite nach dieser Fläche.",
+          "inverter_kw": "Eine feste Zahl vom Typenschild oder aus dem Datenblatt, z. B. 8 – kein Messwert. Weißt du sie nicht, lass das Feld leer: Dann bleibt die Leistung, die EOS schon vor der Einrichtung hatte, sonst gilt die Größe der Solaranlage."
+        }
+      },
+      "planes": {
+        "title": "Deine Solaranlage",
+        "description": "{planes}",
+        "data": {
+          "planes_action": "Was soll mit den Flächen geschehen?",
+          "inverter_kw": "Nennleistung des Wechselrichters (kW, optional)"
+        },
+        "data_description": {
           "inverter_kw": "Eine feste Zahl vom Typenschild oder aus dem Datenblatt, z. B. 8 – kein Messwert. Weißt du sie nicht, lass das Feld leer: Dann bleibt die Leistung, die EOS schon vor der Einrichtung hatte, sonst gilt die Größe der Solaranlage."
         }
       },
@@ -310,8 +320,34 @@
           "devices": "Geräte hinzufügen",
           "remove_devices": "Geräte entfernen oder neu eintragen",
           "tariff": "Strompreis und Einspeisung",
-          "result_failed": "Zurück"
+          "result_failed": "Zurück",
+          "planning": "Umgang mit EOS"
         }
+      },
+      "planning": {
+        "title": "Darf die Energiezentrale EOS einrichten?",
+        "description": "Dieses EOS ist schon eingerichtet. Entscheide zuerst, was mit seiner Konfiguration geschieht. Bis zur Zusammenfassung wird nichts geschrieben.",
+        "data": {
+          "eos_planning": "Umgang mit EOS"
+        },
+        "data_description": {
+          "eos_planning": "**Konfiguration belassen**: Es bleibt alles, wie es ist. Auf Wunsch übergibst du nur das Ladeziel deines E-Autos. **Nur Plan lesen**: Für Anlagen, in denen z. B. Node-RED EOS versorgt."
+        }
+      },
+      "kept_storage": {
+        "title": "Welcher Speicher ist es in EOS?",
+        "description": "EOS kennt mehrere Speicher. Wähle den, der zu deinem gehört.",
+        "data": {
+          "battery_resource": "Speicher in EOS"
+        }
+      },
+      "summary_kept": {
+        "title": "Zusammenfassung",
+        "description": "{summary}\n\n**OK** übernimmt das und liest den Plan, den EOS schon hat. Eine Planung wird nicht gestartet, und geschaltet wird nichts."
+      },
+      "result_kept": {
+        "title": "Fertig",
+        "description": "{devices}\n\nKlick auf **OK**, dann legt Home Assistant die Energiezentrale an. Den Plan siehst du danach links in der Seitenleiste unter **EOS Energiezentrale**. Geschaltet wird erst, wenn du dort die Steuerung für ein Gerät einschaltest."
       },
       "storage_user": {
         "title": "Von welchem Hersteller ist dein Speicher?",
@@ -2442,6 +2478,7 @@
         "data": {
           "name": "Name",
           "capacity_kwh": "Größe (kWh)",
+          "grid_source": "Misst den Netzanschluss",
           "control": "Darf EOS den Speicher steuern?",
           "ac_pv_input_enabled": "PV am Netzeingang lesen",
           "ac_pv_output_enabled": "PV am Ausgang lesen",
@@ -2522,6 +2559,7 @@
         },
         "data_description": {
           "capacity_kwh": "Z. B. 10. Nimm die nutzbare Größe, wenn beide angegeben sind.",
+          "grid_source": "An, wenn der Zähler am Hausanschluss an diesem Gerät hängt (z. B. Smart Meter). Netzbezug, Einspeisung und Hausverbrauch kommen dann von hier. Aus, wenn ein anderes Gerät oder ein eigener Sensor den Netzanschluss misst.",
           "control": "„Nur anzeigen“ ist der sichere Anfang. Die Steuerung kannst du später einrichten: Einstellungen → Geräte & Dienste → EOS Energiezentrale → Speicher → Neu konfigurieren → Steuerung.",
           "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
           "ac_pv_output_enabled": "An, wenn ein PV-Wechselrichter am Ausgang hängt.",
@@ -2936,6 +2974,18 @@
           }
         }
       },
+      "vehicle_charging": {
+        "title": "E-Auto: Ladeleistung",
+        "description": "Die Wallbox ist gefunden. Nur diese beiden Angaben verrät sie nicht; EOS berechnet daraus, wie schnell das Auto lädt.",
+        "data": {
+          "max_current_a": "Größter Ladestrom (A)",
+          "max_phases": "Das Auto lädt"
+        },
+        "data_description": {
+          "max_current_a": "11 kW = 16, 22 kW = 32. Weißt du es nicht: 16.",
+          "max_phases": "Die meisten Autos laden dreiphasig."
+        }
+      },
       "vehicle_wallbox": {
         "title": "E-Auto: Wallbox",
         "description": "Woran lädt das Auto? EOS kann das Laden nur planen, wenn es die Wallbox kennt. Ohne Wallbox wird das Auto nur angezeigt.",
@@ -3107,6 +3157,22 @@
           "state_ready": "Mit Komma getrennt, z. B. ready.",
           "state_running": "Mit Komma getrennt, z. B. run, delayedstart."
         }
+      },
+      "vehicle_goals": {
+        "title": "E-Auto-Ladeplanung",
+        "description": "Soll EOS das Laden deines E-Autos nach deinem Ziel planen? Dann schreibt die Energiezentrale nur Ziel-Ladestand und Abfahrt dieses Fahrzeugs nach EOS und meldet seinen Ladestand. Ein dort schon eingetragenes Ladeziel wird ersetzt. Den Höchstladestand in EOS hebt sie nur an, wenn dein Ziel darüber liegt. Ladeleistung, Ladestufen und Akkugröße übernimmt sie aus EOS, ohne sie zu ändern.",
+        "data": {
+          "eos_vehicle_goals": "Ladeplanung über die Energiezentrale"
+        }
+      },
+      "vehicle_values": {
+        "title": "In EOS fehlen Werte für {name}",
+        "description": "Für das Fahrzeug `{resource}` fehlt in EOS:\n\n{missing}\n\nSoll die Energiezentrale das eintragen? Vorhandene Werte bleiben unverändert. Ohne diese Werte bleibt die Ladeplanung für das Auto aus; **Schnell** und **PV** funktionieren trotzdem.",
+        "data": {
+          "capacity_kwh": "Akkugröße",
+          "max_power_kw": "Höchste Ladeleistung",
+          "write": "In EOS eintragen?"
+        }
       }
     },
     "error": {
@@ -3150,7 +3216,7 @@
       "reason_setup_save_failed": "EOS konnte die Einstellungen nicht dauerhaft speichern.",
       "reason_settings_unconfirmed": "EOS hat die Einstellungen nicht bestätigt. Bitte noch einmal versuchen.",
       "reason_setup_conflict": "Die Einstellungen in EOS wurden gerade anders geändert. Bitte noch einmal versuchen.",
-      "reason_eos_external_planning": "Dieses EOS wird von außen geplant. Die Energiezentrale schreibt nicht hinein. Stelle dafür die Option „Planung in EOS“ auf die Vorgabe.",
+      "reason_eos_external_planning": "Dieses EOS wird von außen geplant oder seine Konfiguration soll unverändert bleiben. Stelle für die Einrichtung die Option „Planung in EOS“ auf die Vorgabe.",
       "reason_setup_control_active": "Die Steuerung ist an. Bitte im Panel ausschalten und noch einmal versuchen.",
       "reason_planning_failed": "EOS konnte nicht planen.",
       "reason_no_plan": "EOS hat keinen Plan erstellt. Ist die Optimierung in EOS eingeschaltet?",
@@ -3196,12 +3262,13 @@
       "band_overlap": "Diese Zeiten überschneiden sich mit den Zeiten darüber. Eine Stunde kann nur einen Preis haben.",
       "several_pv": "Dein Energie-Dashboard nennt mehrere Solaranlagen. Wähle einen Sensor mit ihrer gesamten Leistung, z. B. einen Helfer „Summe mehrerer Entitäten“. Eine einzelne Anlage würde EOS zu wenig PV zeigen; ohne einen solchen Sensor bleibt das Feld leer.",
       "kwp_missing": "Bitte die Größe eintragen, z. B. 9,8. Ohne Solaranlage: Feld leer lassen und den Haken für eine weitere Dachfläche entfernen.",
-      "replace_size_missing": "Zum Ersetzen bitte die neue Größe eintragen, z. B. 9,8. Sollen die bisherigen Flächen bleiben: den Haken „Bisherige Flächen ersetzen“ entfernen.",
+      "kwp_existing": "EOS hat diese Fläche schon und braucht für seine PV-Vorhersage mindestens eine. Bitte die Größe eintragen; ganz entfernen lässt sie sich nur in EOS.",
       "price_needed": "Bitte deinen Preis je kWh eintragen, z. B. 32. Er steht auf deiner Stromrechnung.",
       "fee_needed": "Bitte den Aufschlag eintragen. Er steht im Vertrag oder Preisblatt deines Anbieters.",
       "feedin_price_needed": "Bitte die Vergütung je kWh eintragen, z. B. 8,03. Bekommst du nichts, wähle „Keine Vergütung“.",
       "capacity_missing": "Bitte die Größe in kWh eintragen. Sie steht im Datenblatt oder in der App des Herstellers.",
       "inverter_has_storage": "Dieser Wechselrichter hat einen Akku. Lege ihn stattdessen über „Speicher hinzufügen“ an, sonst plant EOS den Akku nicht ein. Willst du nur die PV-Werte, sende die Seite noch einmal ab.",
+      "inverter_needs_storage": "Dieser Wechselrichter hat einen Akku und lässt sich deshalb nicht als reiner PV-Wechselrichter lesen. Lege ihn über „Speicher hinzufügen“ an; dort kannst du auch „Nur anzeigen“ wählen. PV, Netz und Hausverbrauch liefert er dann mit.",
       "device_unreachable": "Unter dieser Adresse antwortet das Gerät nicht. Stimmt die Adresse, und ist Modbus TCP am Gerät eingeschaltet? Ist es nur gerade aus, sende die Seite noch einmal ab.",
       "st_needed": "Bitte den Normaltarif (ST) eintragen. Er steht im Preisblatt deines Netzbetreibers.",
       "state_values_needed": "Mit Betriebszustand sind beide Zustandslisten nötig, ohne bleiben beide leer.",
@@ -3212,6 +3279,7 @@
       "wallbox_shared": "Diese Wallbox ist schon bei „{other}“ eingetragen. Jede Wallbox gehört nur zu einem E-Auto. Ändere die Felder oder wähle unten, wie es weitergehen soll.",
       "wallbox_shared_advanced": "Ein Wert unter „Erweitert“ gehört schon zur Wallbox von „{other}“. Jede Wallbox gehört nur zu einem E-Auto. Ändere ihn dort oder wähle unten, wie es weitergehen soll.",
       "phases_or_no_switching": "Ohne Phasen-Entität bitte „Phasenumschaltung nutzen“ ausschalten. Die Wallbox lädt dann dreiphasig, bei einem einphasigen Fahrzeug einphasig.",
+      "reason_vehicle_values_missing": "In EOS fehlen Werte des Fahrzeugs (Akkugröße, Ladeleistung oder Ladestufen).",
       "limit_unit_missing": "Diese Entität hat keine Einheit W oder kW. In Home Assistant bei der Entität oder dem Helfer die Einheit (unit_of_measurement) eintragen.",
       "limit_range_unsuitable": "Diese Entität passt nicht als Grenze: Der kleinste Wert darf höchstens 100 W sein, der größte muss darüber liegen.",
       "mode_needed": "Ohne diesen Eintrag kann EOS den Speicher nicht steuern. Kennt dein Speicher dafür nur eine Auswahl, bei „Normal“ und „EOS gibt Grenzen vor“ dieselbe wählen. Soll EOS nicht steuern, bei der Steuerung „Nur anzeigen“ wählen."
@@ -3240,7 +3308,7 @@
         },
         "data_description": {
           "eos_url": "Die Adresse, unter der Home Assistant EOS erreicht, mit :8503 am Ende. Für das Add-on aus dem Repository Akkudoktor-EOS/EOS ist das `{eos_addon_url}`.",
-          "eos_planning": "Wer EOS versorgt und die Planung startet. Wähle „EOS wird von außen versorgt und geplant“, wenn das ein anderes Werkzeug übernimmt: Die Energiezentrale liest dann nur den Plan, schreibt nichts nach EOS und legt dort weder Einrichtung noch Läufe an.",
+          "eos_planning": "Wer EOS versorgt und die Planung startet. Wähle „EOS wird von außen versorgt und geplant“, wenn das ein anderes Werkzeug übernimmt: Die Energiezentrale liest dann nur den Plan, schreibt nichts nach EOS und legt dort weder Einrichtung noch Läufe an. Mit „Konfiguration belassen“ ändert sie die Einrichtung von EOS nicht; die Ladeplanung des E-Autos schaltest du dann unter **E-Auto-Ladeplanung** ein.",
           "battery_resource": "Die Liste zeigt die Speicher, die EOS kennt."
         }
       },
@@ -3330,7 +3398,8 @@
           "regulation": "Regelung (Experte)",
           "history": "Verlauf (InfluxDB)",
           "language_timeout": "Sprache & Wartezeit (Experte)",
-          "rerun_setup": "Einrichtung erneut ausführen"
+          "rerun_setup": "Einrichtung erneut ausführen",
+          "vehicle_goals": "E-Auto-Ladeplanung"
         }
       },
       "site": {
@@ -3353,7 +3422,6 @@
           "direction": "Wohin zeigen die Module?",
           "tilt": "Dachneigung (°)",
           "more": "Ich habe noch eine weitere Dachfläche",
-          "replace": "Bisherige Flächen ersetzen",
           "inverter_kw": "Nennleistung des Wechselrichters (kW, optional)"
         },
         "data_description": {
@@ -3361,6 +3429,17 @@
           "direction": "Bei einem Ost-West-Dach trägst du jede Seite als eigene Fläche ein.",
           "tilt": "Flachdach etwa 10°, normales Schrägdach 30–45°. Weißt du es nicht: 30.",
           "more": "Dann fragt die nächste Seite nach dieser Fläche.",
+          "inverter_kw": "Eine feste Zahl vom Typenschild oder aus dem Datenblatt, z. B. 8 – kein Messwert. Weißt du sie nicht, lass das Feld leer: Dann bleibt die Leistung, die EOS schon vor der Einrichtung hatte, sonst gilt die Größe der Solaranlage."
+        }
+      },
+      "planes": {
+        "title": "Deine Solaranlage",
+        "description": "{planes}",
+        "data": {
+          "planes_action": "Was soll mit den Flächen geschehen?",
+          "inverter_kw": "Nennleistung des Wechselrichters (kW, optional)"
+        },
+        "data_description": {
           "inverter_kw": "Eine feste Zahl vom Typenschild oder aus dem Datenblatt, z. B. 8 – kein Messwert. Weißt du sie nicht, lass das Feld leer: Dann bleibt die Leistung, die EOS schon vor der Einrichtung hatte, sonst gilt die Größe der Solaranlage."
         }
       },
@@ -3599,6 +3678,22 @@
           "tariff": "Strompreis und Einspeisung",
           "result_failed": "Zurück"
         }
+      },
+      "vehicle_goals": {
+        "title": "E-Auto-Ladeplanung",
+        "description": "Soll EOS das Laden deines E-Autos nach deinem Ziel planen? Dann schreibt die Energiezentrale nur Ziel-Ladestand und Abfahrt dieses Fahrzeugs nach EOS und meldet seinen Ladestand. Ein dort schon eingetragenes Ladeziel wird ersetzt. Den Höchstladestand in EOS hebt sie nur an, wenn dein Ziel darüber liegt. Ladeleistung, Ladestufen und Akkugröße übernimmt sie aus EOS, ohne sie zu ändern.",
+        "data": {
+          "eos_vehicle_goals": "Ladeplanung über die Energiezentrale"
+        }
+      },
+      "vehicle_values": {
+        "title": "In EOS fehlen Werte für {name}",
+        "description": "Für das Fahrzeug `{resource}` fehlt in EOS:\n\n{missing}\n\nSoll die Energiezentrale das eintragen? Vorhandene Werte bleiben unverändert. Ohne diese Werte bleibt die Ladeplanung für das Auto aus; **Schnell** und **PV** funktionieren trotzdem.",
+        "data": {
+          "capacity_kwh": "Akkugröße",
+          "max_power_kw": "Höchste Ladeleistung",
+          "write": "In EOS eintragen?"
+        }
       }
     },
     "error": {
@@ -3632,7 +3727,7 @@
       "reason_setup_save_failed": "EOS konnte die Einstellungen nicht dauerhaft speichern.",
       "reason_settings_unconfirmed": "EOS hat die Einstellungen nicht bestätigt. Bitte noch einmal versuchen.",
       "reason_setup_conflict": "Die Einstellungen in EOS wurden gerade anders geändert. Bitte noch einmal versuchen.",
-      "reason_eos_external_planning": "Dieses EOS wird von außen geplant. Die Energiezentrale schreibt nicht hinein. Stelle dafür die Option „Planung in EOS“ auf die Vorgabe.",
+      "reason_eos_external_planning": "Dieses EOS wird von außen geplant oder seine Konfiguration soll unverändert bleiben. Stelle für die Einrichtung die Option „Planung in EOS“ auf die Vorgabe.",
       "reason_setup_control_active": "Die Steuerung ist an. Bitte im Panel ausschalten und noch einmal versuchen.",
       "reason_planning_failed": "EOS konnte nicht planen.",
       "reason_no_plan": "EOS hat keinen Plan erstellt. Ist die Optimierung in EOS eingeschaltet?",
@@ -3661,16 +3756,18 @@
       "price_missing": "Bitte einen Preis für diese Zeiten eintragen oder die Zeiten leeren.",
       "band_overlap": "Diese Zeiten überschneiden sich mit den Zeiten darüber. Eine Stunde kann nur einen Preis haben.",
       "kwp_missing": "Bitte die Größe eintragen, z. B. 9,8. Ohne Solaranlage: Feld leer lassen und den Haken für eine weitere Dachfläche entfernen.",
-      "replace_size_missing": "Zum Ersetzen bitte die neue Größe eintragen, z. B. 9,8. Sollen die bisherigen Flächen bleiben: den Haken „Bisherige Flächen ersetzen“ entfernen.",
+      "kwp_existing": "EOS hat diese Fläche schon und braucht für seine PV-Vorhersage mindestens eine. Bitte die Größe eintragen; ganz entfernen lässt sie sich nur in EOS.",
       "price_needed": "Bitte deinen Preis je kWh eintragen, z. B. 32. Er steht auf deiner Stromrechnung.",
       "fee_needed": "Bitte den Aufschlag eintragen. Er steht im Vertrag oder Preisblatt deines Anbieters.",
       "feedin_price_needed": "Bitte die Vergütung je kWh eintragen, z. B. 8,03. Bekommst du nichts, wähle „Keine Vergütung“.",
       "pick_choice": "Bitte einen Eintrag aus der Liste wählen.",
-      "st_needed": "Bitte den Normaltarif (ST) eintragen. Er steht im Preisblatt deines Netzbetreibers."
+      "st_needed": "Bitte den Normaltarif (ST) eintragen. Er steht im Preisblatt deines Netzbetreibers.",
+      "reason_vehicle_values_missing": "In EOS fehlen Werte des Fahrzeugs (Akkugröße, Ladeleistung oder Ladestufen)."
     },
     "abort": {
       "not_loaded": "Die Integration läuft gerade nicht.",
-      "control_active": "Die Steuerung ist an. Bitte im Panel ausschalten."
+      "control_active": "Die Steuerung ist an. Bitte im Panel ausschalten.",
+      "eos_external_planning": "Dieses EOS wird von außen geplant oder seine Konfiguration soll unverändert bleiben. Stelle für die Einrichtung die Option „Planung in EOS“ auf die Vorgabe."
     },
     "progress": {
       "apply": "EOS wird eingerichtet und plant. Das dauert bis zu drei Minuten."
@@ -4372,6 +4469,13 @@
         "vehicle": "E-Auto"
       }
     },
+    "planes_action": {
+      "options": {
+        "keep": "So lassen",
+        "add": "Weitere Fläche hinzufügen",
+        "replace": "Alle Flächen neu eingeben"
+      }
+    },
     "feedin_kind": {
       "options": {
         "fixed": "Feste Vergütung je kWh (EEG)",
@@ -4427,6 +4531,10 @@
         "current": "Zurzeit: {current}.",
         "plane": "{kwp} kWp nach {direction}",
         "planes_so_far": "Schon eingetragen: {planes}.",
+        "planes_one": "Schon eingetragen: {planes}. Stimmt das, geh einfach weiter. Änderst du etwas, wird diese Fläche berichtigt und keine zweite angelegt.",
+        "planes_added": "Schon eingetragen und bleibt: {planes}. Trage hier die weitere Fläche ein. Lässt du die Größe leer, geht es zurück zur Auswahl.",
+        "planes_replaced": "Wird ersetzt, sobald du eine Größe einträgst: {planes}. Trage hier die erste Fläche neu ein. Lässt du die Größe leer, bleibt alles, wie es ist.",
+        "inverters_several": "In EOS stehen mehrere Wechselrichter ({powers}). Eine Nennleistung hier gilt für den an deinem Speicher; lässt du das Feld leer, bleiben ihre Leistungen, wie sie sind.",
         "planes_none": "Noch ist keine Dachfläche eingetragen.",
         "line_site": "Zuhause: {annual_kwh} kWh im Jahr, Standort: {location}",
         "line_pv": "Solaranlage: {pv}",
@@ -4447,7 +4555,12 @@
         "line_grid_sign": "Netzsensor: zählt die Einspeisung positiv, die Energiezentrale dreht das Vorzeichen um.",
         "line_house_none": "Messwerte des Hauses: keine; EOS rechnet mit dem Jahresverbrauch. Du kannst sie später unter „Konfigurieren“ eintragen.",
         "pv_inverter": "{pv}, Wechselrichter {kw} kW",
-        "location_ha": "wie in Home Assistant eingestellt"
+        "location_ha": "wie in Home Assistant eingestellt",
+        "kept_vehicle": "{name}: aus EOS übernommen ({resource}): {size} kWh, bis {power} kW",
+        "kept_vehicle_added": "{name}: fehlende Werte werden in EOS eingetragen ({resource}), dann gilt: {size} kWh, bis {power} kW",
+        "kept_goal": "{name}: Ziel-Ladestand und Abfahrt gehen an EOS",
+        "kept_vehicle_paused": "{name}: Ladeplanung bleibt aus, weil in EOS Werte fehlen",
+        "kept_nothing_written": "Die Konfiguration von EOS bleibt bei der Einrichtung unverändert"
       }
     },
     "measurement_check": {
@@ -4525,6 +4638,8 @@
         "on_request": "{name}: EOS sucht die beste Startzeit, sobald die Energiezentrale läuft",
         "no_devices": "Keine Geräte eingerichtet: EOS plant den Strom für dein Haus.",
         "price_forecast": "Zur Preisprognose: Auf einem frisch eingerichteten EOS lädt sie zuerst Wetterdaten und lernt. Das kann länger als eine halbe Stunde dauern. Bis dahin rechnet EOS mit der üblichen Hochrechnung der Preise. Du musst nichts tun.",
+        "unplanned_kept": "{name}: steht noch nicht im aktuellen Plan von EOS",
+        "appliance_kept": "{name}: startet nach dem Plan, sobald du beim Gerät seine Kennung im Plan einträgst",
         "planning_limited": "In EOS waren Planungszeiten außerhalb des erlaubten Bereichs eingestellt. Die Einrichtung hat sie dort geändert: {changes}.",
         "planning_change": "{name} von {before} auf {after}"
       }
@@ -4556,6 +4671,7 @@
     "eos_planning": {
       "options": {
         "own": "Energiezentrale versorgt EOS und startet die Planung (Vorgabe)",
+        "keep": "Konfiguration belassen: EOS plant selbst, auf Wunsch mit Ladeziel des E-Autos",
         "external": "EOS wird von außen versorgt und geplant (nur Plan lesen)"
       }
     },
@@ -4607,6 +4723,21 @@
         "change": "Felder oben ändern (andere Wallbox)",
         "no_wallbox": "Dieses Auto ohne eigene Wallbox speichern",
         "skip": "Es ist dasselbe Auto: nicht noch einmal anlegen"
+      }
+    },
+    "write_values": {
+      "options": {
+        "yes": "Ja, eintragen",
+        "no": "Nein, EOS nicht ändern"
+      }
+    },
+    "vehicle_values": {
+      "options": {
+        "capacity_wh": "Akkugröße",
+        "max_charge_power_w": "Höchste Ladeleistung",
+        "charge_rates": "Ladestufen",
+        "steps": "6 bis {current} A, {phases}-phasig (aus der Wallbox)",
+        "steps_fixed": "aus oder volle Leistung (aus der Wallbox)"
       }
     }
   },
@@ -6767,6 +6898,7 @@
           "data": {
             "name": "Name",
             "capacity_kwh": "Größe (kWh)",
+            "grid_source": "Misst den Netzanschluss",
             "control": "Darf EOS den Speicher steuern?",
             "ac_pv_input_enabled": "PV am Netzeingang lesen",
             "ac_pv_output_enabled": "PV am Ausgang lesen",
@@ -6847,6 +6979,7 @@
           },
           "data_description": {
             "capacity_kwh": "Z. B. 10. Nimm die nutzbare Größe, wenn beide angegeben sind.",
+            "grid_source": "An, wenn der Zähler am Hausanschluss an diesem Gerät hängt (z. B. Smart Meter). Netzbezug, Einspeisung und Hausverbrauch kommen dann von hier. Aus, wenn ein anderes Gerät oder ein eigener Sensor den Netzanschluss misst.",
             "control": "„Nur anzeigen“ ist der sichere Anfang. Die Steuerung kannst du später einrichten: Einstellungen → Geräte & Dienste → EOS Energiezentrale → Speicher → Neu konfigurieren → Steuerung.",
             "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
             "ac_pv_output_enabled": "An, wenn ein PV-Wechselrichter am Ausgang hängt.",
@@ -7296,6 +7429,7 @@
         "other_page_invalid": "Dafür fehlt noch ein Wert auf einer anderen Seite (Messwerte oder Steuerung). Bitte dort ergänzen.",
         "capacity_missing": "Bitte die Größe in kWh eintragen. Sie steht im Datenblatt oder in der App des Herstellers.",
         "inverter_has_storage": "Dieser Wechselrichter hat einen Akku. Lege ihn stattdessen über „Speicher hinzufügen“ an, sonst plant EOS den Akku nicht ein. Willst du nur die PV-Werte, sende die Seite noch einmal ab.",
+        "inverter_needs_storage": "Dieser Wechselrichter hat einen Akku und lässt sich deshalb nicht als reiner PV-Wechselrichter lesen. Lege ihn über „Speicher hinzufügen“ an; dort kannst du auch „Nur anzeigen“ wählen. PV, Netz und Hausverbrauch liefert er dann mit.",
         "device_unreachable": "Unter dieser Adresse antwortet das Gerät nicht. Stimmt die Adresse, und ist Modbus TCP am Gerät eingeschaltet? Ist es nur gerade aus, sende die Seite noch einmal ab.",
         "address_duplicate": "Ein anderes Gerät ist schon mit dieser Adresse, diesem Port und dieser Modbus-Adresse eingerichtet. Ändere eine der Angaben.",
         "phases_or_no_switching": "Ohne Phasen-Entität bitte „Phasenumschaltung nutzen“ ausschalten. Die Wallbox lädt dann dreiphasig, bei einem einphasigen Fahrzeug einphasig."
@@ -7484,6 +7618,18 @@
                 "username": "Nur, wenn die Wallbox eine Anmeldung verlangt."
               }
             }
+          }
+        },
+        "charging": {
+          "title": "E-Auto: Ladeleistung",
+          "description": "Die Wallbox ist gefunden. Nur diese beiden Angaben verrät sie nicht; EOS berechnet daraus, wie schnell das Auto lädt.",
+          "data": {
+            "max_current_a": "Größter Ladestrom (A)",
+            "max_phases": "Das Auto lädt"
+          },
+          "data_description": {
+            "max_current_a": "11 kW = 16, 22 kW = 32. Weißt du es nicht: 16.",
+            "max_phases": "Die meisten Autos laden dreiphasig."
           }
         },
         "wallbox": {

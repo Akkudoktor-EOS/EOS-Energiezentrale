@@ -205,6 +205,45 @@ charging control** each switch one area and are only created if there is a suita
 If EOS from 0.4.0rc4 (OHMRAKEL42) plans only part of the discharging power for self-consumption, the battery discharges at
 most with this part. Details are in [EOS compatibility](../EOS_COMPATIBILITY.md).
 
+## Keeping the configuration of EOS
+
+If EOS is already set up, the first setup asks how the Energiezentrale treats its configuration. With
+**Keep the configuration** (`eos_planning`: `keep`) it changes neither battery nor tariffs, solar system or household
+appliances, sends no battery measurements and starts no planning. EOS therefore has to plan regularly by itself and get the
+state of charge of the battery from another source. Battery and household appliances behave as described under
+[EOS is planned from outside](#eos-is-planned-from-outside). The mode can be changed later under **Configure → Connection →
+Planning in EOS**.
+
+**Electric car charging plan.** It is off until you switch it on in the first setup or under **Configure → Electric car
+charging plan** (`eos_vehicle_goals`). Then, for each assigned vehicle with a wallbox:
+
+| Value | Behaviour |
+|---|---|
+| Target charge and departure | are sent to EOS; a charging goal set there is replaced, and cleared without a goal |
+| Highest state of charge | stays; only a higher goal raises it, and the former value returns afterwards |
+| State of charge and charging power | are sent to EOS as measurements |
+| Battery size, highest charging power, charging steps | are read from EOS every minute and taken over, never changed |
+
+If EOS lacks one of the last three values or the whole vehicle, the setup asks whether the Energiezentrale should add it.
+Battery size and charging power can be adjusted first; the charging steps follow from current and phases of the wallbox.
+Only after **Yes, add them** is anything written, only what is missing and only after the summary; EOS then saves its
+configuration permanently. Charging steps of only 0 count as missing: the default mode leaves them like that while the car is
+unplugged. If you decline or the values go missing later, the charging plan pauses with a note in the panel; **Fast** and
+**PV** keep working.
+
+Without the charging plan the wallbox does not follow the plan of EOS, even if the car is in it; **Fast** and **PV** remain.
+When it is switched off or the mode changes, the Energiezentrale removes the charging goal it sent from EOS
+(remembered in `vehicle_goals.json`). Coming from the default mode, it also sets the highest state of charge to 100 %, so that
+EOS can plan the car again. If EOS does not answer at that moment, the goal and a raised highest state of charge stay there
+and the log says so. If you remove a car or assign another EOS vehicle to it, the Energiezentrale cleans up the former one in
+the same way and tries every minute until EOS answers.
+**Run the setup again** is not offered in this mode, because it would write the configuration.
+
+If the wallbox delivers less than EOS assumes, the Energiezentrale charges with the possible power and names both values in a
+note: EOS then plans too short a time, so adjust the charging power in EOS. If several vehicles share wallboxes, the
+battery size of EOS only applies to the wallbox's own vehicle; another one keeps the size entered for it. If another tool regularly resets the EOS configuration, the charging
+goal is lost; "read the plan only" is meant for that.
+
 ## EOS is planned from outside
 
 Some systems let another tool (such as Node-RED) feed EOS and start the planning every few minutes; this tool also resets
@@ -213,7 +252,7 @@ With **EOS is fed and planned from outside (read the plan only)** the Energiezen
 devices accordingly. It then writes nothing to EOS and starts no planning: no measurements (SoC, power), no battery limits,
 no charging limits and no goal of the vehicle, no runs of household appliances. It still fetches plan, solution, prices,
 feed-in tariff, configuration and state from EOS. The setup (Configure → Run the setup again) writes the EOS configuration and
-starts a planning run; in this mode it is refused with a note that EOS is planned from outside. The profile editor is an
+starts a planning run; it is not offered in this mode. The profile editor is an
 explicit action with its own save and stays unchanged. The panel shows a note, the diagnostics name the mode (`eos_planning`)
 and the log mentions it once at the start.
 

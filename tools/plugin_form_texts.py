@@ -6,7 +6,8 @@ same fields. The texts are shared by all plugins of that kind (``flow/plugin_for
 
 The first setup shows the device pages of the integration page embedded, as steps
 ``<type>_<step>`` of the config flow (``flow/guided_setup.py``); their texts are copies of the
-subentry steps (``EMBEDDED``), with the menu options named like those steps.
+subentry steps (``EMBEDDED``), with the menu options named like those steps. Pages of the options the
+first setup shows as well are copied from there (``OPTION_STEPS``).
 
 Usage (project interpreter, from the repository root):
     python tools/plugin_form_texts.py          # copy into strings.json and translations/*.json
@@ -34,6 +35,8 @@ ERRORS = (('config_subentries', 'storage', 'error'),
           (('config', 'error'), ('config_subentries', 'inverter', 'error'), ('config_subentries', 'vehicle', 'error')))
 # Subentry types whose pages the first setup embeds.
 EMBEDDED = ('storage', 'vehicle', 'appliance')
+# Pages of the options that the first setup shows too (``flow/vehicle_values.py``).
+OPTION_STEPS = ('vehicle_goals', 'vehicle_values')
 
 
 def plugin_keys():
@@ -109,6 +112,8 @@ def embedded(texts):
         errors = node(texts, ('config', 'error'))
         for key, message in subentry.get('error', {}).items():
             errors.setdefault(key, message)
+    for step in OPTION_STEPS:
+        steps[step] = deepcopy(texts['options']['step'][step])
 
 
 def main():

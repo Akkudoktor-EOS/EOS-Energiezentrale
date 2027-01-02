@@ -9,7 +9,7 @@ from ..energy.adapters.eos_api import EOS, EOS_TIMEOUT_S, eos_timeout
 from ..energy.adapters.influx import Influx
 from ..energy.sdk.values import number
 from ..energy.control.drivers import WALLBOX_DRIVERS
-from ..energy.sdk.planning import EOS_PLANNING_OPTION, EOS_PLANNINGS
+from ..energy.sdk.planning import EOS_PLANNING_OPTION, EOS_PLANNINGS, VEHICLE_GOALS_OPTION
 from ..energy.sdk.measurements import GRID_SIGN_OPTION, GRID_SIGNS, SENSOR_OPTIONS
 from ..energy.control.resources import validate_resources
 
@@ -46,6 +46,8 @@ def validate_options(options):
         raise ValueError("Invalid grid power sign")
     if options.get(EOS_PLANNING_OPTION, EOS_PLANNINGS[0]) not in EOS_PLANNINGS:
         raise ValueError("Invalid EOS planning mode")
+    if type(options.get(VEHICLE_GOALS_OPTION, False)) is not bool:
+        raise ValueError("Invalid vehicle goal option")
     peak = number(options.get("pv_peak_w",10000))
     if peak is None or not 1<=peak<=1000000:
         raise ValueError("Invalid PV reference power")

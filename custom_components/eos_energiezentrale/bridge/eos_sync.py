@@ -14,7 +14,7 @@ from time import monotonic
 from ..energy.control.charge_plans import next_departure
 from ..energy.control.controller import Controller
 from ..energy.sdk.issues import failure_details
-from ..energy.sdk.planning import external_planning
+from ..energy.sdk.planning import external_planning, vehicle_goals
 
 _LOGGER = logging.getLogger(__name__)
 # Polling interval per EOS resource in seconds.
@@ -78,6 +78,9 @@ class EOSSync:
         self.goal_last = {}
         self.vehicle_tasks = {}
         self.vehicle_last = {}
+        self.cleanup_task = None
+        self.cleanup_last = float('-inf')
+        self.cleanup_failed = None
         self.measurement_task = None
 
     @property
@@ -85,8 +88,12 @@ class EOSSync:
         return self.coordinator.app
 
     def external(self):
-        """Another tool feeds and plans EOS: nothing here writes to it."""
+        """The EOS configuration is not ours: no limits are written to it."""
         return external_planning(self.app.config.options)
+
+    def external_vehicle(self):
+        """The vehicle goal is not ours either."""
+        return not vehicle_goals(self.app.config.options)
 
     def take_over(self):
         """The coordinator, not the controller's own tick, talks to EOS."""
@@ -118,7 +125,7 @@ class EOSSync:
         self.schedule_measurements()
 
     def cancel(self):
-        tasks = [self.battery_task, self.measurement_task, *self.goal_tasks.values(), *self.vehicle_tasks.values(), *self.poll_tasks.values()]
+        tasks = [self.battery_task, self.measurement_task, self.cleanup_task, *self.goal_tasks.values(), *self.vehicle_tasks.values(), *self.poll_tasks.values()]
         for task in tasks:
             if task and not task.done():
                 task.cancel()
@@ -149,7 +156,11 @@ class EOSSync:
 
     # Vehicle charging limits -----------------------------------------------------------------
     def schedule_vehicles(self):
-        if self.coordinator.closing or self.external():
+        if self.coordinator.closing:
+            return
+        if self.external():
+            self.schedule_vehicle_reads()
+            self.schedule_goal_cleanup()
             return
         for app in self.coordinator.vehicle_controllers():
             desired = app.vehicle_profile
@@ -171,6 +182,55 @@ class EOSSync:
                         ','.join(changes) or 'none', bool(desired[-1]), resource)
             self.vehicle_tasks[resource] = self.coordinator.hass.async_create_background_task(
                 self._sync_vehicle(app, resource, desired), 'EOS vehicle limits sync')
+
+    def schedule_vehicle_reads(self):
+        """Read the charging values EOS has for each vehicle; they are taken over, never written."""
+        for app in self.coordinator.vehicle_controllers():
+            if not isinstance(app, Controller) or not app.reads_eos_vehicle():
+                continue
+            resource = app.config.options['vehicle_resource']
+            task = self.vehicle_tasks.get(resource)
+            if task and not task.done():
+                continue
+            interval = 60 if app.eos_vehicle is not None else 30
+            if resource in self.vehicle_last and monotonic() - self.vehicle_last[resource] < interval:
+                continue
+            self.vehicle_last[resource] = monotonic()
+            self.vehicle_tasks[resource] = self.coordinator.hass.async_create_background_task(
+                self._read_vehicle(app, resource), 'EOS vehicle values')
+
+    def schedule_goal_cleanup(self):
+        """Once per load: a vehicle removed or given another EOS vehicle leaves no goal in a kept configuration."""
+        if (self.external_vehicle() or self.cleanup_failed is False or self.cleanup_task and not self.cleanup_task.done()
+                or monotonic() - self.cleanup_last < 60):
+            return
+        self.cleanup_last = monotonic()
+        current = {app.config.options['vehicle_resource'] for app in self.coordinator.vehicle_controllers()
+                   if app.config.options.get('wallbox_type') != 'none'}
+        self.cleanup_task = self.coordinator.hass.async_create_background_task(
+            self._clean_goals(current), 'EOS goals of removed vehicles')
+
+    async def _clean_goals(self, current):
+        failed = await self.coordinator.hass.async_add_executor_job(self.app.config.eos.release_vehicle_goals, current)
+        if failed and not self.cleanup_failed:
+            # Tried again every minute, named once.
+            for resource, error in failed.items():
+                _LOGGER.warning('Goal of a removed vehicle is still in EOS: resource=%s exception=%s',
+                                resource, type(error).__name__)
+        self.cleanup_failed = bool(failed)
+
+    async def _read_vehicle(self, app, resource):
+        coordinator, values, error = self.coordinator, None, None
+        try:
+            values = await coordinator.hass.async_add_executor_job(app.config.eos.vehicle_values, resource)
+        except Exception as caught:
+            error = caught
+        async with coordinator.work_lock:
+            self.vehicle_tasks.pop(resource, None)
+            if coordinator.closing:
+                return
+            app.apply_eos_vehicle(values, datetime.now(timezone.utc), error)
+            await coordinator.publish_snapshot()
 
     async def _sync_vehicle(self, app, resource, desired):
         coordinator, error = self.coordinator, None
@@ -201,7 +261,7 @@ class EOSSync:
 
     # Vehicle goals ---------------------------------------------------------------------------
     def schedule_goals(self):
-        if self.external() or not isinstance(self.app, Controller) or 'vehicle' not in self.app.control_domains():
+        if self.external_vehicle() or not isinstance(self.app, Controller) or 'vehicle' not in self.app.control_domains():
             return
         for app in self.coordinator.vehicle_controllers():
             if (not app.goal_sync_ready or app.restore_pending

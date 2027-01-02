@@ -446,6 +446,8 @@ class EOSSetup:
                     'current_providers': {key: current.get(key, {}).get('provider') for key in (*PROVIDERS, 'feedintariff')},
                     # None without an inverter in EOS: the draft then only holds the starting value.
                     'inverter_power_w': inverter.get('effective_nominal_power_w'),
+                    # Of every inverter: before the storages are known none can be told to be the one of the draft.
+                    'inverter_powers_w': [row.get('effective_nominal_power_w') for row in inverters.values()],
                     'ha_location': location}
 
     def build(self, draft, current, hardware, layout='genetic'):

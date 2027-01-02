@@ -241,6 +241,48 @@ Plant EOS ab 0.4.0rc4 (OHMRAKEL42) im Eigenverbrauch nur einen Teil der
 Entladeleistung, entlädt der Speicher höchstens mit diesem Teil. Einzelheiten stehen in
 [`docs/EOS_COMPATIBILITY.md`](../EOS_COMPATIBILITY.md).
 
+## Konfiguration von EOS belassen
+
+Ist EOS schon eingerichtet, fragt die Ersteinrichtung zuerst, wie die Energiezentrale mit seiner
+Konfiguration umgeht. Mit **Konfiguration belassen** (`eos_planning`: `keep`) ändert sie weder
+Speicher noch Tarife, Solaranlage oder Haushaltsgeräte, sendet keine Speicher-Messwerte und startet
+keine Planung. EOS muss deshalb selbst regelmäßig planen und den Ladestand des Speichers aus einer
+anderen Quelle bekommen. Für Speicher und Haushaltsgeräte gilt dasselbe wie unter
+[EOS wird von außen geplant](#eos-wird-von-außen-geplant). Später lässt sich der Modus unter
+**Konfigurieren → Verbindung → Planung in EOS** ändern.
+
+**E-Auto-Ladeplanung.** Sie ist aus, bis du sie in der Ersteinrichtung oder unter **Konfigurieren →
+E-Auto-Ladeplanung** (`eos_vehicle_goals`) einschaltest. Dann gilt für jedes zugeordnete Fahrzeug mit Wallbox:
+
+| Wert | Verhalten |
+|---|---|
+| Ziel-Ladestand und Abfahrt | gehen an EOS; ein dort eingetragenes Ladeziel wird ersetzt, ohne Ladeziel gelöscht |
+| Höchstladestand | bleibt; nur ein höheres Ziel hebt ihn an, danach kommt der alte Wert zurück |
+| Ladestand und Ladeleistung | gehen als Messwerte an EOS |
+| Akkugröße, höchste Ladeleistung, Ladestufen | werden jede Minute aus EOS gelesen und übernommen, nie geändert |
+
+Fehlt in EOS einer der drei letzten Werte oder das ganze Fahrzeug, fragt die Einrichtung, ob die
+Energiezentrale ihn eintragen soll. Akkugröße und Ladeleistung lassen sich vorher anpassen, die
+Ladestufen ergeben sich aus Strom und Phasen der Wallbox. Geschrieben wird nur nach **Ja, eintragen**,
+nur das Fehlende und erst nach der Zusammenfassung; danach speichert EOS seine Konfiguration dauerhaft.
+Ladestufen, die nur aus 0 bestehen, zählen als fehlend: So hinterlässt sie der Standardmodus bei
+abgestecktem Auto. Lehnst du ab oder fehlen die Werte später, pausiert die Ladeplanung mit einem Hinweis im Panel;
+**Schnell** und **PV** funktionieren weiter.
+
+Ohne E-Auto-Ladeplanung folgt die Wallbox dem Plan von EOS nicht, auch wenn er das Auto enthält; es bleiben **Schnell**
+und **PV**. Beim Ausschalten und beim Wechsel des Modus löscht die Energiezentrale das von ihr gesendete Ladeziel in EOS
+(gemerkt in `vehicle_goals.json`). Kommt sie von **Energiezentrale versorgt EOS**, setzt sie den Höchstladestand dabei auf
+100 %, damit EOS das Auto wieder einplanen kann. Antwortet EOS in diesem Moment nicht, bleiben Ziel und angehobener
+Höchstladestand stehen; das Log nennt es. Entfernst du ein Auto oder ordnest ihm ein anderes EOS-Fahrzeug zu, räumt die
+Energiezentrale beim bisherigen ebenso auf und versucht es jede Minute, bis EOS antwortet.
+**Einrichtung erneut ausführen** gibt es in diesem Modus nicht, weil sie die Konfiguration schreiben würde.
+
+Liefert die Wallbox weniger, als EOS annimmt, lädt die Energiezentrale mit der möglichen Leistung und
+nennt beide Werte in einem Hinweis: EOS plant dann zu kurz, die Ladeleistung gehört in EOS angepasst.
+Teilen sich mehrere Fahrzeuge Wallboxen, gilt die Akkugröße aus EOS nur für das eigene Fahrzeug der Wallbox; ein anderes
+behält seine eingetragene Größe. Setzt ein anderes Werkzeug die EOS-Konfiguration regelmäßig zurück, geht das Ladeziel
+verloren; dafür ist „nur Plan lesen“ gedacht.
+
 ## EOS wird von außen geplant
 
 Manche Anlagen lassen ein anderes Werkzeug (etwa Node-RED) EOS versorgen und alle paar
@@ -252,7 +294,7 @@ nach EOS und startet keine Planung: keine Messwerte (SoC, Leistung), keine Speic
 keine Ladegrenzen und kein Ziel des Fahrzeugs, keine Haushaltsgeräte-Läufe. Abgerufen werden
 weiter Plan, Lösung, Preise, Einspeisevergütung, Konfiguration und Zustand von EOS. Die
 Einrichtung (Konfigurieren → Einrichtung erneut ausführen) schreibt die EOS-Konfiguration und
-startet eine Planung; sie wird in diesem Modus mit „EOS wird von außen geplant“ abgelehnt.
+startet eine Planung; sie wird in diesem Modus nicht angeboten.
 Der Profil-Editor ist eine ausdrückliche Handlung mit eigenem Speicher und bleibt
 unverändert. Das Panel zeigt einen Hinweis, die Diagnose nennt den Modus (`eos_planning`),
 und das Protokoll nennt ihn einmal beim Start.

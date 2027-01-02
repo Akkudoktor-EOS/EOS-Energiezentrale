@@ -1,5 +1,6 @@
 """Guided first setup against a fake EOS: address, site, PV, devices, tariff, plan check."""
 from contextlib import ExitStack
+from copy import deepcopy
 from ipaddress import ip_address
 from datetime import datetime, timedelta, timezone
 import json
@@ -12,6 +13,8 @@ from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 from custom_components.eos_energiezentrale.bridge.configuration import ENTRY_VERSION, entry_options
 from custom_components.eos_energiezentrale.bridge import measurement_check
 from custom_components.eos_energiezentrale.bridge.discovery import async_announced, async_follow_announcements
+from custom_components.eos_energiezentrale.energy.adapters.eos_api import EOS
+from custom_components.eos_energiezentrale.energy.adapters.goal_records import GoalRecords
 from custom_components.eos_energiezentrale.config_flow import ConfigFlow, URL_CANDIDATES
 from custom_components.eos_energiezentrale.const import DOMAIN
 from custom_components.eos_energiezentrale.energy.eos import guided
@@ -29,7 +32,7 @@ from helpers.measurement_week import scaled, week
 ROOT = 'custom_components.eos_energiezentrale.'
 ROOT_DIR = PROJECT / 'custom_components/eos_energiezentrale/translations'
 REQUESTS = ('energy.eos.setup.request', 'energy.eos.guided.request', 'config_flow.request', 'bridge.discovery.request',
-            'energy.sdk.http.request')
+            'energy.sdk.http.request', 'energy.adapters.eos_api.request')
 MANIFEST = json.loads((PROJECT / 'custom_components/eos_energiezentrale/manifest.json').read_text(encoding='utf-8'))
 DASHBOARD = {'energy_sources': [
     {'type': 'grid', 'stat_energy_from': 'sensor.grid_import_kwh', 'stat_rate': 'sensor.grid_power',
@@ -109,6 +112,9 @@ class GuidedSetup(HomeAssistantCase):
         ``house``: the dashboard names none, the page with the sensors found by name is left as it is."""
         result = await self.start()
         result = await self.step(result, {'eos_url': 'http://eos:8503'})
+        if result['step_id'] == 'planning':
+            # EOS is set up already: this setup may change it, as before.
+            result = await self.step(result, {'eos_planning': 'own'})
         if house:
             self.assertEqual(result['step_id'], 'house')
             result = await self.step(result, {})
@@ -510,6 +516,17 @@ class RunningEntry(GuidedSetup):
         self.place('http://192.0.2.10:8503')
         self.assertEqual((await self.discover('192.0.2.20'))['reason'], 'single_instance_allowed')
         self.assertEqual(self.backend.calls, [])
+
+    async def test_goals_sent_to_a_known_eos_are_remembered_at_its_new_address(self):
+        self.place('http://192.0.2.10:8503')
+        records = GoalRecords(self.directory / 'vehicle_goals.json')
+        records.put('http://192.0.2.10:8503', 'ev1', {'kept': 60, 'written': [80]})
+        self.entry.runtime_data = Mock()
+        self.entry.runtime_data.app.config.eos = EOS('http://192.0.2.10:8503', goal_records=records)
+        self.assertEqual(await async_announced(self.hass, self.entry, self.info('192.0.2.20')), 'moved')
+        stored = GoalRecords(self.directory / 'vehicle_goals.json')
+        self.assertEqual(stored.get('http://192.0.2.20:8503', 'ev1'), {'kept': 60, 'written': [80]})
+        self.assertEqual(stored.names('http://192.0.2.10:8503'), [])
 
     async def test_a_known_eos_on_a_new_address_updates_the_entry(self):
         self.place('http://192.0.2.10:8503')
@@ -1023,7 +1040,7 @@ class Questions(GuidedSetup):
         fresh = answers_from({'draft': draft, 'current_providers': {}}, location)
         self.assertEqual((fresh['tariff'], fresh['feedin'], fresh['annual_kwh'], fresh.get('inverter_kw')),
                          ({'kind': 'fixed'}, {'kind': 'fixed'}, 4000, None))
-        chosen = answers_from({'draft': {**draft, 'price_provider': 'keep'}, 'inverter_power_w': 8000, 'current_providers': {
+        chosen = answers_from({'draft': {**draft, 'price_provider': 'keep'}, 'inverter_powers_w': [8000], 'current_providers': {
             'elecprice': 'ElecPriceEnergyCharts', 'load': 'LoadAkkudoktor', 'feedintariff': 'FeedInTariffFixed'}}, location)
         self.assertEqual((chosen['tariff']['kind'], chosen['feedin'], chosen['annual_kwh'], chosen['inverter_kw']),
                          ('dynamic', {'kind': 'fixed', 'price_ct': 8.2}, 5000, 8))
@@ -1064,18 +1081,21 @@ class Questions(GuidedSetup):
             self.backend.hosts = hosts
             if between and answers is second:
                 between()
-            result, after = await rest(await self.step(result, {**page, **answers}))
+            *further, last = answers if isinstance(answers, tuple) else (answers,)
+            for values in further:
+                result = await self.step(result, {**page, **values})
+            result, after = await rest(await self.step(result, {**page, **last}))
         self.assertEqual(result['step_id'], 'result')
         self.manager.async_abort(result['flow_id'])
         return before, after
 
     async def test_an_inverter_of_a_failed_try_follows_the_corrected_size_of_the_solar_system(self):
         for name, first, second, expected in (
-                ('typing error in the size', {'kwp': 1}, {'kwp': 10, 'replace': True}, (1000, 10000)),
-                ('a further roof', {'kwp': 6}, {'kwp': 4}, (6000, 10000)),
-                ('entered power taken back', {'kwp': 6, 'inverter_kw': 3}, {}, (3000, 6000)),
+                ('typing error in the size', {'kwp': 1}, {'kwp': 10}, (1000, 10000)),
+                ('a further roof', {'kwp': 6}, ({'kwp': 6, 'more': True}, {'kwp': 4}), (6000, 10000)),
+                ('entered power taken back', {'kwp': 6, 'inverter_kw': 3}, {'kwp': 6}, (3000, 6000)),
                 ('solar system forgotten', {}, {'kwp': 5}, (10000, 5000)),
-                ('entered power stays', {'kwp': 6}, {'kwp': 9, 'replace': True, 'inverter_kw': 8}, (6000, 8000))):
+                ('entered power stays', {'kwp': 6}, {'kwp': 9, 'inverter_kw': 8}, (6000, 8000))):
             with self.subTest(name=name):
                 self.backend.current['devices']['inverters'] = None
                 self.backend.current['pvforecast'] = {}
@@ -1084,7 +1104,7 @@ class Questions(GuidedSetup):
     async def test_an_inverter_eos_had_before_the_setup_keeps_its_power_after_a_failed_try(self):
         self.backend.current['devices']['inverters'] = {'inverter1': inverter(6000.)}
         # As large as the first solar system by chance: an empty field leaves it alone, only an entered power changes it.
-        self.assertEqual(await self.corrected({'kwp': 6}, {'kwp': 9, 'replace': True}), (6000, 6000))
+        self.assertEqual(await self.corrected({'kwp': 6}, {'kwp': 9}), (6000, 6000))
         self.assertEqual(await self.corrected({'kwp': 6}, {'kwp': 9, 'inverter_kw': 8}), (6000, 8000))
         # A power entered by mistake and taken back does not stay either.
         for between, expected in ((None, 6000), (7000., 7000)):
@@ -1098,17 +1118,17 @@ class Questions(GuidedSetup):
             with self.subTest(name=name):
                 self.backend.current['devices']['inverters'] = existing
                 self.backend.current['pvforecast'] = {}
-                self.assertEqual(await self.corrected({'kwp': 1}, {'kwp': 10, 'replace': True}), (1000, 10000))
+                self.assertEqual(await self.corrected({'kwp': 1}, {'kwp': 10}), (1000, 10000))
                 if name == 'of another storage':
                     self.assertEqual(self.backend.current['devices']['inverters']['inverter1']['effective_nominal_power_w'], 6000)
 
     async def test_a_try_eos_never_got_neither_hides_nor_claims_an_inverter(self):
-        self.assertEqual(await self.corrected({'kwp': 1}, {'kwp': 10, 'replace': True}, unreachable={'kwp': 5, 'replace': True}),
+        self.assertEqual(await self.corrected({'kwp': 1}, {'kwp': 10}, unreachable={'kwp': 5}),
                          (1000, 10000))
         self.backend.current['devices']['inverters'] = None
         self.backend.current['pvforecast'] = {}
         # Created in EOS by the user meanwhile, as large as the try that was never written.
-        self.assertEqual(await self.corrected({'kwp': 1}, {'kwp': 10, 'replace': True}, unreachable={'kwp': 5, 'replace': True},
+        self.assertEqual(await self.corrected({'kwp': 1}, {'kwp': 10}, unreachable={'kwp': 5},
                                               between=lambda: self.backend.current['devices'].update(inverters={'inverter1': inverter(5000.)})),
                          (1000, 5000))
 
@@ -1150,7 +1170,7 @@ class Questions(GuidedSetup):
         self.assertEqual(guided.power_before_setup({'draft': {'inverter_id': 'inverter2'}, 'inverter_power_w': 5000}, own), (5000, frozenset()))
 
     async def test_a_power_changed_in_eos_between_two_tries_stays(self):
-        self.assertEqual(await self.corrected({'kwp': 1}, {'kwp': 10, 'replace': True},
+        self.assertEqual(await self.corrected({'kwp': 1}, {'kwp': 10},
                                               between=lambda: self.backend.current['devices'].update(inverters={'inverter1': inverter(7000.)})),
                          (1000, 7000))
 
@@ -1166,6 +1186,27 @@ class Questions(GuidedSetup):
         self.assertEqual(flow.answers['inverter_kw'], 8)
         self.assertIn('- Solaranlage: 8,5 kWp nach Süd, 4 kWp nach West, Wechselrichter 8 kW',
                       (await flow.summary_placeholders())['summary'].split('\n'))
+
+    async def test_the_only_inverter_of_eos_fills_in_its_rated_power(self):
+        """It belongs to a storage, and the solar system is asked before the storages."""
+        site = {'location': {'latitude': 48.1, 'longitude': 11.6}, 'annual_kwh': 4500}
+        for name, powers, shown, noted in (
+                ('one', (8235.,), 8.235, False), ('several', (6000., 8200.), None, True),
+                ('without a power', (None,), None, False), ('several, one without a power', (6000., None), None, True)):
+            with self.subTest(name=name):
+                self.backend.current['devices']['inverters'] = {
+                    f'inverter{index}': {**inverter(power), 'battery_id': f'battery{index}'} for index, power in enumerate(powers, 1)}
+                result = await self.step(await self.until_site(), site)
+                self.assertEqual((result['step_id'], suggested(form_fields(result)['inverter_kw'][0])), ('pv', shown))
+                text = result['description_placeholders']['planes']
+                self.assertEqual('mehrere Wechselrichter' in text, noted)
+                if name == 'several':
+                    self.assertIn('(6 kW, 8,2 kW)', text)
+                self.manager.async_abort(result['flow_id'])
+
+    async def test_a_filled_in_rated_power_left_as_it_is_changes_nothing_in_eos(self):
+        self.backend.current['devices']['inverters'] = {'inverter1': inverter(8235.)}
+        self.assertEqual(await self.corrected({'kwp': 6, 'inverter_kw': 8.235}, {'kwp': 9, 'inverter_kw': 8.235}), (8235, 8235))
 
     async def test_price_zone_and_vat_follow_the_country_of_home_assistant(self):
         for country, expected in (('AT', ('AT', 20)), ('DE', ('DE-LU', 19)), (None, ('DE-LU', 19))):
@@ -1240,8 +1281,10 @@ class FoundDevices(GuidedSetup):
         result = await self.step(result, {'devices': ticked})
         # A Huawei is a hybrid inverter: no question. Asked is what Home Assistant cannot know.
         self.assertEqual(result['step_id'], 'storage_quick')
-        self.assertEqual([str(key) for key in result['data_schema'].schema], ['name', 'capacity_kwh', 'host', 'control', 'advanced'])
+        self.assertEqual([str(key) for key in result['data_schema'].schema], ['name', 'capacity_kwh', 'host', 'grid_source', 'control', 'advanced'])
         fields = form_fields(result)
+        # The energy dashboard names the grid sensor already.
+        self.assertFalse(fields['grid_source'][0].default())
         self.assertEqual((fields['name'][0].default(), fields['control'][0].default()), ('Huawei LUNA2000', 'observe'))
         answer = {'name': 'Luna', 'capacity_kwh': 10, 'host': 'inverter.local', 'control': 'observe'}
         with patch('socket.create_connection', side_effect=OSError('refused')):
@@ -1342,9 +1385,12 @@ class OneWallboxTwoCars(GuidedSetup):
         self.assertIn('Weiteres E-Auto von Hand eintragen', options)
         result = await self.step(result, {'devices': [wallbox_car, 'manual_storage', 'manual_vehicle']})
         self.assertEqual(result['step_id'], 'vehicle_quick')
-        # The found wallbox needs nothing else: the first car is added without a page of the wallbox.
+        # The found wallbox needs nothing else: only its current and phases are asked, no sensor tells them.
         result = await self.step(result, {'name': 'Auto 1', 'capacity_kwh': 60, 'wallbox_type': 'generic',
                                           'soc_entity': 'sensor.ladepunkt_garage_fahrzeug_soc'})
+        self.assertEqual((result['step_id'], filled_in(result)),
+                         ('vehicle_charging', {'max_current_a': 16, 'max_phases': '3'}))
+        result = await self.step(result, self.charging)
         result = await self.add_storage(result)
         self.assertEqual(result['step_id'], 'vehicle_quick')
         result = await self.step(result, {'name': 'Auto 2', 'capacity_kwh': 50, 'wallbox_type': 'generic'})
@@ -1354,6 +1400,19 @@ class OneWallboxTwoCars(GuidedSetup):
         self.answer = {'power': 'sensor.ladepunkt_garage_ladeleistung',
                        'plugged': 'binary_sensor.ladepunkt_garage_verbunden', 'max_current_a': 16, 'max_phases': '3'}
         return await self.step(result, {**self.answer, **answer})
+
+    # What the car on the found wallbox charges with.
+    charging = {'max_current_a': 16, 'max_phases': '3'}
+
+    async def test_a_single_phase_car_on_a_found_wallbox_is_planned_with_its_power(self):
+        self.charging = {'max_current_a': 20, 'max_phases': '1'}
+        result = await self.second_car()
+        result = await self.step(result, {**self.answer, 'shared_wallbox': 'skip'})
+        config = await self.finished(await self.prices(result, grid_fee=True), 'single_phase')
+        car = self.cars()['Auto 1']
+        self.assertEqual((car['max_current_a'], car['max_phases']), (20, 1))
+        vehicle = config['devices']['electric_vehicles']['ev1']
+        self.assertEqual(vehicle['profile_adjustment']['max_charge_power_w'], 20 * 230)
 
     def cars(self):
         return {row.title: row.data for row in self.created_entry().subentries.values()
@@ -1974,6 +2033,15 @@ ROOF = {'name': 'Dach', 'peakpower': 10.0, 'surface_tilt': 30.0, 'surface_azimut
         'loss': 9.0, 'userhorizon': [0, 10, 20]}
 
 
+EAST = {**ROOF, 'name': 'Garage', 'peakpower': 4.0, 'surface_azimuth': 90.0, 'inverter_paco': 4000}
+
+
+def filled_in(result):
+    """What Home Assistant sends when nothing is changed on the page."""
+    values = {name: suggested(marker) for name, (marker, _) in form_fields(result).items()}
+    return {name: value for name, value in values.items() if value is not None}
+
+
 class ExistingPlanes(GuidedSetup):
     async def test_running_again_for_the_tariff_keeps_everything_of_the_existing_planes(self):
         from custom_components.eos_energiezentrale.config_flow import OptionsFlow
@@ -1991,7 +2059,9 @@ class ExistingPlanes(GuidedSetup):
         flow.context = {'entry_id': self.entry.entry_id, 'language': 'de'}
         await flow.async_step_rerun_setup()
         await flow.async_step_site({'location': {'latitude': 48.1, 'longitude': 11.6}, 'annual_kwh': 4000})
-        await flow.async_step_pv({'direction': 'south', 'tilt': 30, 'more': False})
+        result = await flow.async_step_pv()
+        self.assertEqual(filled_in(result), {'kwp': 10, 'direction': 'south', 'tilt': 30, 'more': False})
+        await flow.async_step_pv(filled_in(result))
         await flow.async_step_tariff({'kind': 'fixed', 'price_ct': 28})
         await flow.async_step_grid_fee_none()
         await flow.async_step_feedin({'kind': 'fixed', 'price_ct': 7})
@@ -2005,7 +2075,7 @@ class ExistingPlanes(GuidedSetup):
         self.backend.current['pvforecast'].update(provider='PVForecastAkkudoktor', planes=[dict(row) for row in planes or (ROOF,)])
         self.backend.api['components']['schemas']['PVForecastPlaneSetting']['properties']['userhorizon'] = {'type': 'array'}
         result = await self.step(await self.until_site(), {'location': {'latitude': 48.1, 'longitude': 11.6}, 'annual_kwh': 4500})
-        self.assertIn('replace', form_fields(result))
+        self.assertEqual(result['step_id'], 'planes' if len(planes) > 1 else 'pv')
         return result
 
     async def written(self, result):
@@ -2018,21 +2088,87 @@ class ExistingPlanes(GuidedSetup):
         return self.backend.current['pvforecast']['planes']
 
     async def test_a_further_roof_leaves_the_existing_one_as_it_is(self):
-        result = await self.step(await self.to_pv(), {'kwp': 4, 'direction': 'west', 'tilt': 20, 'more': False})
-        planes = await self.written(result)
+        result = await self.to_pv()
+        result = await self.step(result, {**filled_in(result), 'more': True})
+        planes = await self.written(await self.step(result, {'kwp': 4, 'direction': 'west', 'tilt': 20, 'more': False}))
         self.assertEqual(planes[0], ROOF)
         self.assertEqual((len(planes), planes[1]['peakpower']), (2, 4))
 
     async def test_the_first_setup_can_correct_a_plane(self):
-        result = await self.step(await self.to_pv(), {'kwp': 9, 'direction': 'south', 'tilt': 30, 'more': False, 'replace': True})
-        planes = await self.written(result)
-        self.assertEqual([row['peakpower'] for row in planes], [9])
-        self.assertNotIn('userhorizon', planes[0])
+        """Only what was changed is written: the exact direction, losses, horizon and own power limit stay."""
+        result = await self.to_pv()
+        self.assertIn('keine zweite angelegt', result['description_placeholders']['planes'])
+        planes = await self.written(await self.step(result, {**filled_in(result), 'kwp': 9}))
+        self.assertEqual(planes, [{**ROOF, 'peakpower': 9}])
+
+    async def test_a_changed_direction_and_pitch_replace_the_exact_ones(self):
+        result = await self.to_pv()
+        planes = await self.written(await self.step(result, {**filled_in(result), 'direction': 'west', 'tilt': 20}))
+        self.assertEqual(planes, [{**ROOF, 'surface_azimuth': 270, 'surface_tilt': 20}])
+
+    async def test_values_finer_than_the_page_shows_stay(self):
+        exact = {**ROOF, 'peakpower': 9.876, 'surface_tilt': 32.4}
+        self.assertEqual(await self.unchanged(exact), [exact])
+
+    async def test_a_power_limit_that_followed_the_size_follows_the_corrected_one(self):
+        result = await self.to_pv({**ROOF, 'inverter_paco': 10000})
+        planes = await self.written(await self.step(result, {**filled_in(result), 'kwp': 12.5}))
+        self.assertEqual((planes[0]['peakpower'], planes[0]['inverter_paco']), (12.5, 12500))
+
+    async def test_a_plane_corrected_again_after_a_failed_try_is_no_conflict(self):
+        self.backend.run_failure = 422
+        result = await self.to_pv()
+        for size in (9, 8):
+            with self.subTest(size=size):
+                result = await self.step(result, {**filled_in(result), 'kwp': size})
+                result = await self.through_devices(result)
+                result = await self.step(result, {'kind': 'fixed', 'price_ct': 32.5})
+                result = await self.apply(await self.step(result, {'kind': 'fixed', 'price_ct': 8}))
+                self.assertEqual(result['step_id'], 'result_failed')
+                self.assertEqual(self.backend.current['pvforecast']['planes'], [{**ROOF, 'peakpower': size}])
+                result = await self.step(await self.step(result, {'next_step_id': 'change'}), {'next_step_id': 'pv'})
+
+    async def test_a_plane_eos_has_cannot_be_cleared_but_one_just_entered_can(self):
+        result = await self.to_pv()
+        result = await self.step(result, {'direction': 'south', 'tilt': 30, 'more': False})
+        self.assertEqual((result['step_id'], result['errors']), ('pv', {'kwp': 'kwp_existing'}))
+        self.assertEqual(await self.written(await self.step(result, {'kwp': 10, 'direction': 'south', 'tilt': 30, 'more': False})), [ROOF])
+
+    async def test_a_size_entered_by_mistake_can_be_taken_back(self):
+        self.backend.current['pvforecast'] = {}
+        result = await self.step(await self.until_site(), {'location': {'latitude': 48.1, 'longitude': 11.6}, 'annual_kwh': 4500})
+        result = await self.step(result, {'kwp': 6, 'direction': 'south', 'tilt': 30, 'more': False})
+        flow = self.manager._progress[result['flow_id']]
+        self.assertEqual(filled_in(await flow.async_step_pv())['kwp'], 6)
+        await flow.async_step_pv({'direction': 'south', 'tilt': 30, 'more': False})
+        self.assertEqual((flow.answers['planes'], flow.answers['feedin']), ([], {'kind': 'none'}))
+
+    async def test_several_planes_are_listed_and_can_be_extended_or_entered_anew(self):
+        new = {'kwp': 5, 'direction': 'north', 'tilt': 10, 'more': False}
+        for action, expected in (('add', ['Dach', 'Garage', 'PV 3']), ('replace', ['PV 1'])):
+            with self.subTest(action=action):
+                result = await self.to_pv(ROOF, EAST)
+                self.assertEqual(result['description_placeholders']['planes'],
+                                 'Schon eingetragen: 10 kWp nach Süd, 4 kWp nach Ost.')
+                # Without a size nothing happens to the planes and the list is back.
+                page = await self.step(result, {'planes_action': action})
+                self.assertEqual((page['step_id'], suggested(form_fields(page)['kwp'][0])), ('pv', None))
+                result = await self.step(page, {'direction': 'south', 'tilt': 30, 'more': False})
+                self.assertEqual(result['step_id'], 'planes')
+                result = await self.step(await self.step(result, {'planes_action': action}), new)
+                planes = await self.written(result)
+                self.assertEqual([row['name'] for row in planes], expected)
+                if action == 'add':
+                    self.assertEqual(planes[:2], [ROOF, EAST])
+
+    async def test_six_planes_offer_no_further_one(self):
+        result = await self.to_pv(*[ROOF] * 6)
+        self.assertEqual(form_fields(result)['planes_action'][1].config['options'], ['keep', 'replace'])
 
     async def unchanged(self, *planes):
         """The planes EOS has after a setup in which nothing was entered on the page of the solar system."""
         result = await self.to_pv(*planes)
-        return await self.written(await self.step(result, {'direction': 'south', 'tilt': 30, 'more': False}))
+        return await self.written(await self.step(result, filled_in(result)))
 
     async def test_planes_with_the_same_values_are_all_kept(self):
         self.assertEqual(await self.unchanged(ROOF, ROOF), [ROOF, ROOF])
@@ -2045,15 +2181,12 @@ class ExistingPlanes(GuidedSetup):
         self.assertEqual(await self.unchanged({**ROOF, 'name': ' '}, {**ROOF, 'inverter_paco': 0, 'loss': 0}),
                          [{**ROOF, 'name': 'PV 1'}, {**ROOF, 'inverter_paco': 10000, 'loss': 0}])
 
-    async def test_replacing_without_a_size_asks_for_it_and_keeps_the_planes(self):
-        result = await self.to_pv()
-        for size, error in (({}, 'replace_size_missing'), ({'kwp': 0}, 'kwp_missing')):
-            with self.subTest(size=size):
-                result = await self.step(result, {**size, 'direction': 'south', 'tilt': 30, 'more': False, 'replace': True})
-                self.assertEqual((result['step_id'], result['errors']), ('pv', {'kwp': error}))
-                self.assertTrue(form_fields(result)['replace'][0].default())
-        result = await self.step(result, {'direction': 'south', 'tilt': 30, 'more': False, 'replace': False})
-        self.assertEqual(await self.written(result), [ROOF])
+    async def test_replacing_with_no_size_keeps_the_planes(self):
+        result = await self.step(await self.to_pv(ROOF, EAST), {'planes_action': 'replace'})
+        result = await self.step(result, {'kwp': 0, 'direction': 'south', 'tilt': 30, 'more': False})
+        self.assertEqual((result['step_id'], result['errors']), ('pv', {'kwp': 'kwp_missing'}))
+        result = await self.step(result, {'direction': 'south', 'tilt': 30, 'more': False})
+        self.assertEqual(await self.written(await self.step(result, filled_in(result))), [ROOF, EAST])
 
     def test_a_second_try_finds_equal_planes_the_first_one_wrote(self):
         rows = [guided.stored_plane({**ROOF, 'name': None, 'source': 'before'}, index) for index in (1, 2)]
@@ -2106,6 +2239,251 @@ class SeveralSolarSystems(GuidedSetup):
             with self.subTest(systems=systems):
                 found = suggestions(self.hass, {'energy_sources': systems})
                 self.assertEqual((found.get('pv_entity'), found.get('several_pv')), (one, several))
+
+
+class PlanningMode(GuidedSetup):
+    """An EOS that is set up already: its configuration is kept unless the user agrees."""
+    CAR = {'device_id': 'e-auto', 'capacity_wh': 58000, 'max_charge_power_w': 11040, 'charge_rates': [0., .5, 1.]}
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.backend.current['devices'].update(batteries={'akku': {'capacity_wh': 10000}}, electric_vehicles={'e-auto': dict(self.CAR)})
+        self.backend.plan = self.backend.planned()
+        self.before = deepcopy(self.backend.current)
+
+    def writes(self):
+        return [(method, path, payload) for method, path, payload in self.backend.calls if method != 'GET']
+
+    async def planning(self, mode):
+        result = await self.step(await self.start(), {'eos_url': 'http://eos:8503'})
+        self.assertEqual(result['step_id'], 'planning')
+        # Whether EOS is written to is not decided for the user.
+        marker = form_fields(result)['eos_planning'][0]
+        self.assertTrue(isinstance(marker, vol.Required) and marker.default is vol.UNDEFINED)
+        return await self.step(result, {'eos_planning': mode})
+
+    async def car(self, result):
+        """One car with a wallbox, assigned to the vehicle EOS has."""
+        self.assertEqual(result['step_id'], 'devices')
+        result = await self.step(result, {'devices': ['manual_vehicle']})
+        result = await self.step(result, {'name': 'E-Auto', 'capacity_kwh': 60, 'wallbox_type': 'goe_http_v2'})
+        self.assertEqual(result['step_id'], 'vehicle_control')
+        values = {'url': 'http://charger.local', 'max_current_a': 16, 'max_phases': '3'}
+        if 'resource' in form_fields(result):
+            values['resource'] = 'e-auto'
+        return await self.step(result, values)
+
+    async def finish_kept(self, result):
+        self.assertEqual(result['step_id'], 'summary_kept')
+        result = await self.step(result, {})
+        self.assertEqual(result['type'], 'progress')
+        await self.hass.async_block_till_done()
+        result = await self.step(result)
+        self.assertEqual(result['step_id'], 'result_kept', result.get('description_placeholders'))
+        created = await self.step(result, {})
+        self.assertEqual(created['type'], 'create_entry')
+        return result, created
+
+    async def test_a_fresh_eos_is_set_up_without_the_question(self):
+        self.backend.current['devices'] = {'batteries': None, 'electric_vehicles': None, 'inverters': None}
+        result = await self.step(await self.start(), {'eos_url': 'http://eos:8503'})
+        self.assertEqual(result['step_id'], 'site')
+
+    async def test_only_reading_the_plan_writes_nothing_at_all(self):
+        result = await self.car(await self.planning('external'))
+        shown, created = await self.finish_kept(result)
+        self.assertIn('E-Auto: im Plan', shown['description_placeholders']['devices'])
+        self.assertEqual((created['data']['eos_planning'], created['data']['eos_vehicle_goals']), ('external', False))
+        self.assertEqual((self.writes(), self.backend.current), ([], self.before))
+
+    async def test_a_complete_vehicle_is_taken_over_without_a_further_question(self):
+        result = await self.car(await self.planning('keep'))
+        self.assertEqual(result['step_id'], 'vehicle_goals')
+        # Off unless it is switched on.
+        self.assertIs(form_fields(result)['eos_vehicle_goals'][0].default(), False)
+        result = await self.step(result, {'eos_vehicle_goals': True})
+        self.assertIn('58 kWh, bis 11,04 kW', result['description_placeholders']['summary'])
+        _, created = await self.finish_kept(result)
+        self.assertEqual((created['data']['eos_planning'], created['data']['eos_vehicle_goals']), ('keep', True))
+        self.assertEqual((self.writes(), self.backend.current), ([], self.before))
+
+    async def test_missing_values_are_written_only_after_a_yes(self):
+        self.backend.current['devices']['electric_vehicles']['e-auto'].update(charge_rates=[0.], max_charge_power_w=None)
+        before = deepcopy(self.backend.current)
+        for answer in ('no', 'yes'):
+            with self.subTest(answer=answer):
+                result = await self.step(await self.car(await self.planning('keep')), {'eos_vehicle_goals': True})
+                self.assertEqual(result['step_id'], 'vehicle_values')
+                fields = form_fields(result)
+                self.assertEqual(set(fields), {'max_power_kw', 'write'})
+                self.assertIn('Ladestufen: 6 bis 16 A', result['description_placeholders']['missing'])
+                result = await self.step(result, {'max_power_kw': 11.04, 'write': answer})
+                self.assertEqual(result['step_id'], 'summary_kept')
+                # Nothing before the summary is confirmed.
+                self.assertEqual(self.writes(), [])
+                if answer == 'no':
+                    self.assertIn('Ladeplanung bleibt aus', result['description_placeholders']['summary'])
+                    self.manager.async_abort(result['flow_id'])
+                    self.assertEqual(self.backend.current, before)
+                    continue
+                await self.finish_kept(result)
+                self.assertEqual([path for _, path, _ in self.writes()], ['/v1/config', '/v1/config/file'])
+                car = self.backend.current['devices']['electric_vehicles']['e-auto']
+                self.assertEqual((car['capacity_wh'], car['max_charge_power_w'], car['charge_rates'][-1]), (58000, 11040, 1.))
+                self.assertEqual({key: value for key, value in self.backend.current.items() if key != 'devices'},
+                                 {key: value for key, value in before.items() if key != 'devices'})
+
+    async def test_the_missing_size_is_offered_as_entered_for_the_car(self):
+        self.backend.current['devices']['electric_vehicles']['e-auto']['capacity_wh'] = None
+        result = await self.step(await self.car(await self.planning('keep')), {'eos_vehicle_goals': True})
+        fields = form_fields(result)
+        self.assertEqual((set(fields), fields['capacity_kwh'][0].default()), ({'capacity_kwh', 'write'}, 60))
+
+    async def test_a_car_eos_does_not_know_is_created_only_after_a_yes(self):
+        self.backend.current['devices']['electric_vehicles'] = None
+        result = await self.step(await self.car(await self.planning('keep')), {'eos_vehicle_goals': True})
+        self.assertEqual(set(form_fields(result)), {'capacity_kwh', 'max_power_kw', 'write'})
+        result = await self.step(result, {'capacity_kwh': 60, 'max_power_kw': 11.04, 'write': 'yes'})
+        shown, _ = await self.finish_kept(result)
+        self.assertEqual(list(self.backend.current['devices']['electric_vehicles']), ['ev1'])
+        self.assertIn('E-Auto: steht noch nicht im aktuellen Plan', shown['description_placeholders']['devices'])
+
+    async def test_a_car_removed_after_a_failed_try_is_not_written_any_more(self):
+        self.backend.current['devices']['electric_vehicles'] = None
+        result = await self.step(await self.car(await self.planning('keep')), {'eos_vehicle_goals': True})
+        result = await self.step(result, {'capacity_kwh': 60, 'max_power_kw': 11.04, 'write': 'yes'})
+        with patch(ROOT + 'energy.adapters.eos_api.request', side_effect=OSError('offline')):
+            result = await self.step(result, {})
+            await self.hass.async_block_till_done()
+            result = await self.step(result)
+        self.assertEqual(result['step_id'], 'result_failed')
+        result = await self.step(result, {'next_step_id': 'change'})
+        result = await self.step(result, {'next_step_id': 'remove_devices'})
+        result = await self.step(result, {'devices': [form_fields(result)['devices'][1].config['options'][0]['value']]})
+        result = await self.step(result, {'next_step_id': 'result_failed'})
+        result = await self.step(result, {'next_step_id': 'retry'})
+        await self.hass.async_block_till_done()
+        await self.step(result)
+        self.assertEqual(self.writes(), [])
+
+    async def test_without_a_plan_the_reason_is_named(self):
+        self.backend.plan = None
+        result = await self.step(await self.car(await self.planning('keep')), {'eos_vehicle_goals': False})
+        result = await self.step(result, {})
+        await self.hass.async_block_till_done()
+        result = await self.step(result)
+        self.assertEqual((result['type'], result['step_id']), ('menu', 'result_failed'))
+        self.assertIn('keinen Plan', result['description_placeholders']['reasons'])
+        result = await self.step(result, {'next_step_id': 'change'})
+        self.assertEqual(set(result['menu_options']), {'planning', 'devices', 'remove_devices', 'result_failed'})
+        self.assertEqual(self.writes(), [])
+
+    async def test_a_storage_is_assigned_to_one_eos_has(self):
+        self.backend.current['devices']['batteries']['keller'] = {'capacity_wh': 5000}
+        result = await self.planning('external')
+        # The solar system was not asked for: whether the storage shares a device with it is.
+        result = await self.add_storage(await self.step(result, {'devices': ['manual_storage']}))
+        self.assertEqual(result['step_id'], 'kept_storage')
+        result = await self.step(result, {'battery_resource': 'keller'})
+        _, created = await self.finish_kept(result)
+        self.assertEqual((created['data']['battery_resource'], self.writes()), ('keller', []))
+
+    async def test_an_unreadable_configuration_is_asked_about_instead_of_written_over(self):
+        def request(url, *args, **values):
+            if url.endswith('/v1/config') and len([call for call in self.backend.calls if call[1] == '/v1/config']) >= 1:
+                raise TimeoutError()
+            return self.backend.request(url, *args, **values)
+        result = await self.start()
+        self.backend.calls.clear()
+        # The address is accepted, the read after it fails.
+        with patch(ROOT + 'config_flow.request', side_effect=request):
+            result = await self.step(result, {'eos_url': 'http://eos:8503'})
+        self.assertEqual(result['step_id'], 'planning')
+        self.assertEqual(self.writes(), [])
+
+    async def options(self, **data):
+        from homeassistant.config_entries import ConfigSubentry
+        from types import MappingProxyType
+        from custom_components.eos_energiezentrale.config_flow import OptionsFlow
+        for subentry in list(self.entry.subentries):
+            self.hass.config_entries.async_remove_subentry(self.entry, subentry)
+        self.hass.config_entries.async_update_entry(self.entry, options={'eos_url': 'http://eos:8503', **data})
+        self.hass.config_entries.async_add_subentry(self.entry, ConfigSubentry(
+            subentry_type='vehicle', title='E-Auto', unique_id=None, data=MappingProxyType({
+                'id': 'car', 'name': 'E-Auto', 'resource': 'e-auto', 'capacity_wh': 60000, 'wallbox_type': 'goe_http_v2',
+                'wallbox_parameters': {'url': 'http://charger.local'}, 'max_current_a': 16, 'max_phases': 1})))
+        flow = OptionsFlow()
+        flow.hass, flow.handler = self.hass, self.entry.entry_id
+        flow.context = {'entry_id': self.entry.entry_id, 'language': 'de'}
+        return flow
+
+    async def test_the_options_offer_the_charging_plan_only_with_a_kept_configuration(self):
+        for mode, offered in (('own', False), ('keep', True), ('external', False)):
+            menu = await (await self.options(eos_planning=mode)).async_step_init()
+            self.assertIs('vehicle_goals' in menu['menu_options'], offered, mode)
+
+    async def test_another_mode_switches_the_charging_plan_off(self):
+        for mode, goals in (('keep', True), ('own', False), ('external', False)):
+            with self.subTest(mode=mode):
+                flow = await self.options(eos_planning='keep', eos_vehicle_goals=True)
+                result = await flow.async_step_connection(
+                    {'eos_url': 'http://eos:8503', 'eos_planning': mode, 'battery_resource': 'battery1'})
+                self.assertEqual((result['type'], result['data']['eos_vehicle_goals']), ('create_entry', goals))
+
+    async def test_the_setup_is_not_offered_while_eos_is_not_written_to(self):
+        for mode, offered in (('own', True), ('keep', False), ('external', False)):
+            with self.subTest(mode=mode):
+                flow = await self.options(eos_planning=mode)
+                self.assertIs('rerun_setup' in (await flow.async_step_init())['menu_options'], offered)
+                if not offered:
+                    self.entry.runtime_data = Mock()
+                    self.assertEqual((await flow.async_step_rerun_setup())['reason'], 'eos_external_planning')
+
+    async def test_a_goal_that_was_sent_is_removed_when_the_charging_plan_ends(self):
+        connection = {'eos_url': 'http://eos:8503', 'battery_resource': 'battery1'}
+        other = {**connection, 'eos_url': 'http://other:8503'}
+        for before, step, answer, cleared in (
+                ('keep', 'vehicle_goals', {'eos_vehicle_goals': False}, True),
+                ('keep', 'vehicle_goals', {'eos_vehicle_goals': True}, False),
+                ('keep', 'connection', {**connection, 'eos_planning': 'external'}, True),
+                ('keep', 'connection', {**connection, 'eos_planning': 'keep'}, False),
+                ('keep', 'connection', {**other, 'eos_planning': 'keep'}, True),
+                ('own', 'connection', {**connection, 'eos_planning': 'keep'}, True),
+                ('own', 'connection', {**connection, 'eos_planning': 'external'}, True),
+                ('own', 'connection', {**connection, 'eos_planning': 'own'}, False),
+                ('external', 'connection', {**connection, 'eos_planning': 'own'}, False)):
+            for error in (None, TimeoutError()):
+                with self.subTest(before=before, step=step, answer=answer, error=error):
+                    flow = await self.options(eos_planning=before, eos_vehicle_goals=before == 'keep')
+                    self.entry.runtime_data = Mock()
+                    release = self.entry.runtime_data.app.config.eos.release_vehicle_goals
+                    release.return_value = {'e-auto': error} if error else {}
+                    result = await getattr(flow, 'async_step_' + step)(answer)
+                    self.assertEqual(result['type'], 'create_entry')
+                    self.assertEqual(release.call_count, int(cleared))
+                    if step == 'connection' and cleared:
+                        self.assertIs(result['data']['eos_vehicle_goals'], False)
+
+    def test_a_wallbox_with_its_own_limits_is_suggested_with_its_full_power(self):
+        from custom_components.eos_energiezentrale.flow.vehicle_values import charger
+        data = {'wallbox_type': 'goe_http_v2', 'wallbox_parameters': {'url': 'http://charger.local'}, 'max_phases': 3}
+        self.assertEqual(charger({**data, 'max_current_a': 32}), (22080, False))
+        self.assertEqual(charger({**data, 'max_current_a': 16}), (11040, False))
+
+    async def test_missing_values_can_be_added_later_in_the_options(self):
+        self.backend.current['devices']['electric_vehicles']['e-auto']['charge_rates'] = [0.]
+        flow = await self.options(eos_planning='keep')
+        result = await flow.async_step_vehicle_goals({'eos_vehicle_goals': True})
+        self.assertEqual((result['step_id'], set(form_fields(result))), ('vehicle_values', {'write'}))
+        self.backend.fail_save = True
+        result = await flow.async_step_vehicle_values({'write': 'yes'})
+        self.assertEqual((result['step_id'], result['errors']), ('vehicle_goals', {'base': 'reason_setup_save_failed'}))
+        self.backend.fail_save = False
+        result = await flow.async_step_vehicle_goals({'eos_vehicle_goals': True})
+        self.assertEqual((result['type'], result['data']['eos_vehicle_goals']), ('create_entry', True))
+        # Whole amperes on one phase, relative to the 11.04 kW EOS plans with.
+        self.assertEqual(self.backend.current['devices']['electric_vehicles']['e-auto']['charge_rates'][-1], round(3680 / 11040, 9))
+        self.assertTrue(self.backend.saved)
 
 
 class ClearedOptions(HomeAssistantCase):

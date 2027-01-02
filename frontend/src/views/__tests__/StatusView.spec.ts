@@ -57,6 +57,12 @@ describe('status band', () => {
     }
   })
 
+  it('names the power EOS plans the car with and the lower one of the wallbox', async () => {
+    const { text } = open(view({ armed: true, eos_planning: 'keep', eos_vehicle: { max_charge_power_w: 11000, wallbox_power_w: 3680 } }), { route: 'notices' })
+    await flush()
+    expect(text('#notices-view')).toMatch(/EOS plant das E-Auto mit 11(,0)?\skW, die Wallbox liefert höchstens 3,7\skW\./)
+  })
+
   it('shows active control without notices and names the next battery change', async () => {
     const { $, text, messages } = open({ ...view({ armed: true }), next_mode: { battery: { time: '2026-11-08T14:00:00Z', mode: 'SELF_CONSUMPTION' } } })
     await flush()

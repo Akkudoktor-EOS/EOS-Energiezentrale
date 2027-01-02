@@ -9,8 +9,9 @@ from zoneinfo import ZoneInfo
 
 from ..sdk.states import ENTITY
 from ..adapters.eos_api import EOS, EOS_TIMEOUT_S
+from ..adapters.goal_records import FILE as GOAL_FILE, GoalRecords
 from ..adapters.influx import Influx
-from ..sdk.planning import external_planning
+from ..sdk.planning import external_planning, planning_mode, vehicle_goals
 from ..sdk.values import instant, number
 from .drivers import BATTERY_DRIVERS, WALLBOX_DRIVERS
 from ..sdk.failures import BackendError
@@ -172,9 +173,10 @@ def influx_credential(options, environment=None):
 
 
 class Configuration:
-    def __init__(self, options, ha, directory, shadow=None):
+    def __init__(self, options, ha, directory, shadow=None, goal_records=None):
         """``shadow``: the shadow mode state shared with other configurations of one site (the
-        vehicles of a fleet); without it this configuration owns and loads its own."""
+        vehicles of a fleet); without it this configuration owns and loads its own.
+        ``goal_records``: shared in the same way, independent of the order of the vehicles."""
         from ..sdk.power_supply import validate_supply_options
         validate_supply_options(options)
         self.shadow = shadow if shadow is not None else ShadowState()
@@ -217,10 +219,14 @@ class Configuration:
                                                        ('battery_discharge_w','discharge_w'))}}
             self.options = options
         self.wallbox = WALLBOX_DRIVERS[options["wallbox_type"]](self.area_adapter(ha,'vehicle'), json.loads(options["wallbox_parameters"]))
-        self.eos = EOS(options["eos_url"], options.get("eos_timeout_s", EOS_TIMEOUT_S), external_planning(options))
+        self.goal_records = GoalRecords(Path(directory) / GOAL_FILE) if goal_records is None else goal_records
+        self.eos = EOS(options["eos_url"], options.get("eos_timeout_s", EOS_TIMEOUT_S), external_planning(options),
+                       vehicle_goals(options), self.goal_records)
         # The mode is fixed for this load; changing the option reloads the entry.
         self.external_planning = external_planning(options)
-        _LOGGER.info('EOS planning: %s', 'external (plan is only read)' if self.external_planning else 'own')
+        mode = planning_mode(options)
+        kept = 'configuration kept, vehicle goals ' + ('sent' if vehicle_goals(options) else 'off')
+        _LOGGER.info('EOS planning: %s', {'external': 'external (plan is only read)', 'keep': kept}.get(mode, mode))
         self.influx = Influx(options["influx_url"], options["influx_database"],
                              options["influx_user"], influx_credential(options))
         self.directory = Path(directory)

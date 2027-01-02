@@ -51,7 +51,6 @@
           "direction": "Which way do the modules face?",
           "tilt": "Roof pitch (°)",
           "more": "I have another roof area",
-          "replace": "Replace the areas entered so far",
           "inverter_kw": "Rated power of the inverter (kW, optional)"
         },
         "data_description": {
@@ -59,6 +58,17 @@
           "direction": "With an east-west roof you enter each side as its own area.",
           "tilt": "Flat roof about 10°, a usual pitched roof 30–45°. If you do not know: 30.",
           "more": "The next page then asks for that area.",
+          "inverter_kw": "A fixed number from the type plate or the data sheet, e.g. 8 – not a reading. If you do not know it, leave the field empty: the power EOS had before the setup stays, otherwise the size of the solar system is used."
+        }
+      },
+      "planes": {
+        "title": "Your solar system",
+        "description": "{planes}",
+        "data": {
+          "planes_action": "What should happen to the areas?",
+          "inverter_kw": "Rated power of the inverter (kW, optional)"
+        },
+        "data_description": {
           "inverter_kw": "A fixed number from the type plate or the data sheet, e.g. 8 – not a reading. If you do not know it, leave the field empty: the power EOS had before the setup stays, otherwise the size of the solar system is used."
         }
       },
@@ -310,8 +320,34 @@
           "devices": "Add devices",
           "remove_devices": "Remove devices or enter them again",
           "tariff": "Electricity price and feed-in",
-          "result_failed": "Back"
+          "result_failed": "Back",
+          "planning": "Handling of EOS"
         }
+      },
+      "planning": {
+        "title": "May the Energiezentrale set up EOS?",
+        "description": "This EOS is already set up. First decide what happens to its configuration. Nothing is written before the summary.",
+        "data": {
+          "eos_planning": "Handling of EOS"
+        },
+        "data_description": {
+          "eos_planning": "**Keep the configuration**: everything stays as it is. If you like, only the charging goal of your car is sent. **Only read the plan**: for systems where e.g. Node-RED feeds EOS."
+        }
+      },
+      "kept_storage": {
+        "title": "Which battery is it in EOS?",
+        "description": "EOS knows several batteries. Choose the one that is yours.",
+        "data": {
+          "battery_resource": "Battery in EOS"
+        }
+      },
+      "summary_kept": {
+        "title": "Summary",
+        "description": "{summary}\n\n**OK** applies this and reads the plan EOS already has. No planning is started and nothing is switched."
+      },
+      "result_kept": {
+        "title": "Done",
+        "description": "{devices}\n\nClick **OK** and Home Assistant creates the Energiezentrale. You then find the plan in the sidebar under **EOS Energiezentrale**. Nothing is switched until you turn on the control of a device there."
       },
       "storage_user": {
         "title": "Who made your battery?",
@@ -2442,6 +2478,7 @@
         "data": {
           "name": "Name",
           "capacity_kwh": "Size (kWh)",
+          "grid_source": "Measures the grid connection",
           "control": "May EOS control the battery?",
           "ac_pv_input_enabled": "Read PV on the grid input",
           "ac_pv_output_enabled": "Read PV on the output",
@@ -2522,6 +2559,7 @@
         },
         "data_description": {
           "capacity_kwh": "E.g. 10. Take the usable size if both are given.",
+          "grid_source": "On if the meter at the grid connection is attached to this device (e.g. a smart meter). Grid import, feed-in and house consumption then come from here. Off if another device or a sensor of your own measures the grid connection.",
           "control": "\"Show only\" is the safe start. You can set up the control later: Settings → Devices & services → EOS Energiezentrale → battery → Reconfigure → Control.",
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
           "ac_pv_output_enabled": "On if a PV inverter is connected to the output.",
@@ -2936,6 +2974,18 @@
           }
         }
       },
+      "vehicle_charging": {
+        "title": "Electric car: charging power",
+        "description": "The wallbox has been found. Only these two details are missing; EOS uses them to work out how fast the car charges.",
+        "data": {
+          "max_current_a": "Maximum charge current (A)",
+          "max_phases": "The car charges"
+        },
+        "data_description": {
+          "max_current_a": "11 kW = 16, 22 kW = 32. If you do not know: 16.",
+          "max_phases": "Most cars charge on three phases."
+        }
+      },
       "vehicle_wallbox": {
         "title": "Electric car: wallbox",
         "description": "Where does the car charge? EOS can only plan the charging if it knows the wallbox. Without a wallbox the car is only shown.",
@@ -3107,6 +3157,22 @@
           "state_ready": "Separated by commas, e.g. ready.",
           "state_running": "Separated by commas, e.g. run, delayedstart."
         }
+      },
+      "vehicle_goals": {
+        "title": "Electric car charging plan",
+        "description": "Should EOS plan the charging of your car towards your goal? The Energiezentrale then writes only the target charge and departure of this vehicle to EOS and reports its state of charge. A charging goal already set there is replaced. The highest state of charge in EOS is only raised when your goal is above it. Charging power, charging steps and battery size are taken over from EOS without changing them.",
+        "data": {
+          "eos_vehicle_goals": "Charging plan through the Energiezentrale"
+        }
+      },
+      "vehicle_values": {
+        "title": "EOS lacks values for {name}",
+        "description": "For the vehicle `{resource}` EOS lacks:\n\n{missing}\n\nShould the Energiezentrale add this? Existing values stay unchanged. Without these values the charging plan of the car stays off; **Fast** and **PV** still work.",
+        "data": {
+          "capacity_kwh": "Battery size",
+          "max_power_kw": "Highest charging power",
+          "write": "Add to EOS?"
+        }
       }
     },
     "error": {
@@ -3150,7 +3216,7 @@
       "reason_setup_save_failed": "EOS could not save the settings permanently.",
       "reason_settings_unconfirmed": "EOS did not confirm the settings. Please try again.",
       "reason_setup_conflict": "The EOS settings were just changed elsewhere. Please try again.",
-      "reason_eos_external_planning": "This EOS is planned externally. The Energiezentrale does not write to it. Switch the option \"Planning in EOS\" to the default to use this.",
+      "reason_eos_external_planning": "This EOS is planned externally or its configuration is to stay unchanged. Switch the option \"Planning in EOS\" to the default to use the setup.",
       "reason_setup_control_active": "Control is on. Please switch it off in the panel and try again.",
       "reason_planning_failed": "EOS could not plan.",
       "reason_no_plan": "EOS created no plan. Is the optimization switched on in EOS?",
@@ -3196,12 +3262,13 @@
       "band_overlap": "These times overlap with the times above. An hour can only have one price.",
       "several_pv": "Your energy dashboard names several solar systems. Choose a sensor with their total power, e.g. a \"Sum of several entities\" helper. One system alone would show EOS too little PV; leave the field empty without such a sensor.",
       "kwp_missing": "Please enter the size, e.g. 9.8. Without a solar system: leave the field empty and untick the further roof area.",
-      "replace_size_missing": "Please enter the new size to replace the planes, e.g. 9.8. To keep the existing planes: untick \"Replace the areas entered so far\".",
+      "kwp_existing": "EOS already has this area and needs at least one for its PV forecast. Please enter the size; it can only be removed altogether in EOS.",
       "price_needed": "Please enter your price per kWh, e.g. 32. It is on your electricity bill.",
       "fee_needed": "Please enter the surcharge. It is in the contract or price sheet of your supplier.",
       "feedin_price_needed": "Please enter the payment per kWh, e.g. 8.03. If you get nothing, choose \"No payment\".",
       "capacity_missing": "Please enter the size in kWh. It is on the data sheet or in the app of the maker.",
       "inverter_has_storage": "This inverter has a battery. Add it with \"Add storage\" instead, otherwise EOS does not plan with the battery. If you only want the PV values, submit the page again.",
+      "inverter_needs_storage": "This inverter has a battery and therefore cannot be read as a PV-only inverter. Add it with \"Add storage\"; you can choose to only display it there. It then also provides PV, grid and house consumption.",
       "device_unreachable": "The device does not answer at this address. Is the address right, and is Modbus TCP switched on at the device? If it is just off right now, submit the page again.",
       "st_needed": "Please enter the standard tariff (ST). It is in the price sheet of your grid operator.",
       "state_values_needed": "With an operating state both lists of states are needed; without one both stay empty.",
@@ -3212,6 +3279,7 @@
       "wallbox_shared": "This wallbox is already set up for “{other}”. A wallbox belongs to one electric car only. Change the fields or choose below how to continue.",
       "wallbox_shared_advanced": "A value under \"Advanced\" already belongs to the wallbox of “{other}”. A wallbox belongs to one electric car only. Change it there or choose below how to continue.",
       "phases_or_no_switching": "Without a phase entity, please turn off \"Use phase switching\". The wallbox then charges on three phases, or on one for a single-phase vehicle.",
+      "reason_vehicle_values_missing": "EOS lacks values of the vehicle (battery size, charging power or charging steps).",
       "limit_unit_missing": "This entity has no unit W or kW. Enter the unit (unit_of_measurement) at the entity or helper in Home Assistant.",
       "limit_range_unsuitable": "This entity does not fit as a limit: its lowest value may be at most 100 W and its highest must be above that.",
       "mode_needed": "EOS cannot control the storage without this entry. If your storage has only one option for it, pick the same one for \"Normal\" and \"EOS sets limits\". If EOS should not control it, choose \"Show only\" for the control."
@@ -3240,7 +3308,7 @@
         },
         "data_description": {
           "eos_url": "The address Home Assistant reaches EOS at, ending in :8503. For the add-on from the repository Akkudoktor-EOS/EOS it is `{eos_addon_url}`.",
-          "eos_planning": "Who feeds EOS and starts its planning. Choose \"EOS is fed and planned from outside\" when another tool does that: the Energiezentrale then only reads the plan, writes nothing to EOS and creates no setup or runs there.",
+          "eos_planning": "Who feeds EOS and starts its planning. Choose \"EOS is fed and planned from outside\" when another tool does that: the Energiezentrale then only reads the plan, writes nothing to EOS and creates no setup or runs there. With \"Keep the configuration\" it does not change the setup of EOS; the charging plan of the car is then switched on under **Electric car charging plan**.",
           "battery_resource": "The list shows the storages EOS knows."
         }
       },
@@ -3330,7 +3398,8 @@
           "regulation": "Control (expert)",
           "history": "History (InfluxDB)",
           "language_timeout": "Language & timeout (expert)",
-          "rerun_setup": "Run the setup again"
+          "rerun_setup": "Run the setup again",
+          "vehicle_goals": "Electric car charging plan"
         }
       },
       "site": {
@@ -3353,7 +3422,6 @@
           "direction": "Which way do the modules face?",
           "tilt": "Roof pitch (°)",
           "more": "I have another roof area",
-          "replace": "Replace the areas entered so far",
           "inverter_kw": "Rated power of the inverter (kW, optional)"
         },
         "data_description": {
@@ -3361,6 +3429,17 @@
           "direction": "With an east-west roof you enter each side as its own area.",
           "tilt": "Flat roof about 10°, a usual pitched roof 30–45°. If you do not know: 30.",
           "more": "The next page then asks for that area.",
+          "inverter_kw": "A fixed number from the type plate or the data sheet, e.g. 8 – not a reading. If you do not know it, leave the field empty: the power EOS had before the setup stays, otherwise the size of the solar system is used."
+        }
+      },
+      "planes": {
+        "title": "Your solar system",
+        "description": "{planes}",
+        "data": {
+          "planes_action": "What should happen to the areas?",
+          "inverter_kw": "Rated power of the inverter (kW, optional)"
+        },
+        "data_description": {
           "inverter_kw": "A fixed number from the type plate or the data sheet, e.g. 8 – not a reading. If you do not know it, leave the field empty: the power EOS had before the setup stays, otherwise the size of the solar system is used."
         }
       },
@@ -3599,6 +3678,22 @@
           "tariff": "Electricity price and feed-in",
           "result_failed": "Back"
         }
+      },
+      "vehicle_goals": {
+        "title": "Electric car charging plan",
+        "description": "Should EOS plan the charging of your car towards your goal? The Energiezentrale then writes only the target charge and departure of this vehicle to EOS and reports its state of charge. A charging goal already set there is replaced. The highest state of charge in EOS is only raised when your goal is above it. Charging power, charging steps and battery size are taken over from EOS without changing them.",
+        "data": {
+          "eos_vehicle_goals": "Charging plan through the Energiezentrale"
+        }
+      },
+      "vehicle_values": {
+        "title": "EOS lacks values for {name}",
+        "description": "For the vehicle `{resource}` EOS lacks:\n\n{missing}\n\nShould the Energiezentrale add this? Existing values stay unchanged. Without these values the charging plan of the car stays off; **Fast** and **PV** still work.",
+        "data": {
+          "capacity_kwh": "Battery size",
+          "max_power_kw": "Highest charging power",
+          "write": "Add to EOS?"
+        }
       }
     },
     "error": {
@@ -3632,7 +3727,7 @@
       "reason_setup_save_failed": "EOS could not save the settings permanently.",
       "reason_settings_unconfirmed": "EOS did not confirm the settings. Please try again.",
       "reason_setup_conflict": "The EOS settings were just changed elsewhere. Please try again.",
-      "reason_eos_external_planning": "This EOS is planned externally. The Energiezentrale does not write to it. Switch the option \"Planning in EOS\" to the default to use this.",
+      "reason_eos_external_planning": "This EOS is planned externally or its configuration is to stay unchanged. Switch the option \"Planning in EOS\" to the default to use the setup.",
       "reason_setup_control_active": "Control is on. Please switch it off in the panel and try again.",
       "reason_planning_failed": "EOS could not plan.",
       "reason_no_plan": "EOS created no plan. Is the optimization switched on in EOS?",
@@ -3661,16 +3756,18 @@
       "price_missing": "Please enter a price for these times or clear the times.",
       "band_overlap": "These times overlap with the times above. An hour can only have one price.",
       "kwp_missing": "Please enter the size, e.g. 9.8. Without a solar system: leave the field empty and untick the further roof area.",
-      "replace_size_missing": "Please enter the new size to replace the planes, e.g. 9.8. To keep the existing planes: untick \"Replace the areas entered so far\".",
+      "kwp_existing": "EOS already has this area and needs at least one for its PV forecast. Please enter the size; it can only be removed altogether in EOS.",
       "price_needed": "Please enter your price per kWh, e.g. 32. It is on your electricity bill.",
       "fee_needed": "Please enter the surcharge. It is in the contract or price sheet of your supplier.",
       "feedin_price_needed": "Please enter the payment per kWh, e.g. 8.03. If you get nothing, choose \"No payment\".",
       "pick_choice": "Please pick an entry from the list.",
-      "st_needed": "Please enter the standard tariff (ST). It is in the price sheet of your grid operator."
+      "st_needed": "Please enter the standard tariff (ST). It is in the price sheet of your grid operator.",
+      "reason_vehicle_values_missing": "EOS lacks values of the vehicle (battery size, charging power or charging steps)."
     },
     "abort": {
       "not_loaded": "The integration is not running right now.",
-      "control_active": "Control is on. Please switch it off in the panel."
+      "control_active": "Control is on. Please switch it off in the panel.",
+      "eos_external_planning": "This EOS is planned externally or its configuration is to stay unchanged. Switch the option \"Planning in EOS\" to the default to use the setup."
     },
     "progress": {
       "apply": "EOS is being set up and plans. This takes up to three minutes."
@@ -4372,6 +4469,13 @@
         "vehicle": "Electric car"
       }
     },
+    "planes_action": {
+      "options": {
+        "keep": "Leave them as they are",
+        "add": "Add another area",
+        "replace": "Enter all areas anew"
+      }
+    },
     "feedin_kind": {
       "options": {
         "fixed": "Fixed payment per kWh (feed-in tariff)",
@@ -4427,6 +4531,10 @@
         "current": "Currently: {current}.",
         "plane": "{kwp} kWp facing {direction}",
         "planes_so_far": "Already entered: {planes}.",
+        "planes_one": "Already entered: {planes}. If that is right, just go on. If you change something, this area is corrected and no second one is added.",
+        "planes_added": "Already entered and kept: {planes}. Enter the further area here. Leave the size empty to go back to the choice.",
+        "planes_replaced": "Replaced as soon as you enter a size: {planes}. Enter the first area anew here. Leave the size empty to keep everything as it is.",
+        "inverters_several": "EOS has several inverters ({powers}). A rated power entered here applies to the one of your battery; if you leave it empty, their powers stay as they are.",
         "planes_none": "No roof area has been entered yet.",
         "line_site": "Home: {annual_kwh} kWh per year, location {location}",
         "line_pv": "Solar system: {pv}",
@@ -4447,7 +4555,12 @@
         "line_grid_sign": "Grid sensor: it counts export as positive; the Energiezentrale turns the sign.",
         "line_house_none": "Measurements of the home: none; EOS works with the yearly consumption. You can enter them later under \"Configure\".",
         "pv_inverter": "{pv}, inverter {kw} kW",
-        "location_ha": "as set in Home Assistant"
+        "location_ha": "as set in Home Assistant",
+        "kept_vehicle": "{name}: taken over from EOS ({resource}): {size} kWh, up to {power} kW",
+        "kept_vehicle_added": "{name}: missing values are added to EOS ({resource}), then: {size} kWh, up to {power} kW",
+        "kept_goal": "{name}: target charge and departure are sent to EOS",
+        "kept_vehicle_paused": "{name}: the charging plan stays off because EOS lacks values",
+        "kept_nothing_written": "The setup leaves the configuration of EOS unchanged"
       }
     },
     "measurement_check": {
@@ -4525,6 +4638,8 @@
         "on_request": "{name}: EOS looks for the best start time once the Energiezentrale runs",
         "no_devices": "No devices set up: EOS plans the electricity for your home.",
         "price_forecast": "About the price forecast: on a freshly set up EOS it first loads weather data and learns. This can take more than half an hour. Until then EOS uses the usual extrapolation of the prices. You do not need to do anything.",
+        "unplanned_kept": "{name}: not in the current plan of EOS yet",
+        "appliance_kept": "{name}: starts by the plan once you enter its plan ID at the appliance",
         "planning_limited": "EOS had planning times outside the permitted range. The setup changed them there: {changes}.",
         "planning_change": "{name} from {before} to {after}"
       }
@@ -4556,6 +4671,7 @@
     "eos_planning": {
       "options": {
         "own": "Energiezentrale feeds EOS and starts the planning (default)",
+        "keep": "Keep the configuration: EOS plans by itself, optionally with the charging goal of the car",
         "external": "EOS is fed and planned from outside (read the plan only)"
       }
     },
@@ -4607,6 +4723,21 @@
         "change": "Change the fields above (another wallbox)",
         "no_wallbox": "Save this car without a wallbox of its own",
         "skip": "It is the same car: do not add it again"
+      }
+    },
+    "write_values": {
+      "options": {
+        "yes": "Yes, add them",
+        "no": "No, do not change EOS"
+      }
+    },
+    "vehicle_values": {
+      "options": {
+        "capacity_wh": "Battery size",
+        "max_charge_power_w": "Highest charging power",
+        "charge_rates": "Charging steps",
+        "steps": "6 to {current} A, {phases}-phase (from the wallbox)",
+        "steps_fixed": "off or full power (from the wallbox)"
       }
     }
   },
@@ -6767,6 +6898,7 @@
           "data": {
             "name": "Name",
             "capacity_kwh": "Size (kWh)",
+            "grid_source": "Measures the grid connection",
             "control": "May EOS control the battery?",
             "ac_pv_input_enabled": "Read PV on the grid input",
             "ac_pv_output_enabled": "Read PV on the output",
@@ -6847,6 +6979,7 @@
           },
           "data_description": {
             "capacity_kwh": "E.g. 10. Take the usable size if both are given.",
+            "grid_source": "On if the meter at the grid connection is attached to this device (e.g. a smart meter). Grid import, feed-in and house consumption then come from here. Off if another device or a sensor of your own measures the grid connection.",
             "control": "\"Show only\" is the safe start. You can set up the control later: Settings → Devices & services → EOS Energiezentrale → battery → Reconfigure → Control.",
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
             "ac_pv_output_enabled": "On if a PV inverter is connected to the output.",
@@ -7296,6 +7429,7 @@
         "other_page_invalid": "A value on another page (measurements or control) is still missing. Please add it there.",
         "capacity_missing": "Please enter the size in kWh. It is on the data sheet or in the app of the maker.",
         "inverter_has_storage": "This inverter has a battery. Add it with \"Add storage\" instead, otherwise EOS does not plan with the battery. If you only want the PV values, submit the page again.",
+        "inverter_needs_storage": "This inverter has a battery and therefore cannot be read as a PV-only inverter. Add it with \"Add storage\"; you can choose to only display it there. It then also provides PV, grid and house consumption.",
         "device_unreachable": "The device does not answer at this address. Is the address right, and is Modbus TCP switched on at the device? If it is just off right now, submit the page again.",
         "address_duplicate": "Another device is already set up with this address, port and Modbus address. Change one of them.",
         "phases_or_no_switching": "Without a phase entity, please turn off \"Use phase switching\". The wallbox then charges on three phases, or on one for a single-phase vehicle."
@@ -7484,6 +7618,18 @@
                 "username": "Only if the wallbox asks for a login."
               }
             }
+          }
+        },
+        "charging": {
+          "title": "Electric car: charging power",
+          "description": "The wallbox has been found. Only these two details are missing; EOS uses them to work out how fast the car charges.",
+          "data": {
+            "max_current_a": "Maximum charge current (A)",
+            "max_phases": "The car charges"
+          },
+          "data_description": {
+            "max_current_a": "11 kW = 16, 22 kW = 32. If you do not know: 16.",
+            "max_phases": "Most cars charge on three phases."
           }
         },
         "wallbox": {

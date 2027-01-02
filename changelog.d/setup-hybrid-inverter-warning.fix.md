@@ -1,0 +1,1 @@
+Huawei SUN2000 und Deye (Modbus) mit Akku, als reiner PV-Wechselrichter angelegt: Die Einrichtung weist jetzt wie bei SMA darauf hin, dass das Gerät unter **Speicher** gehört, weil EOS den Akku sonst nicht einplant. Sollen nur die PV-Werte gelesen werden, die Seite noch einmal absenden.

@@ -8,6 +8,8 @@ from .fronius_modbus import FroniusModbus
 
 class FroniusInverter(InverterDriver):
     info = PluginInfo('fronius_modbus', 'Fronius PV inverter / Modbus TCP', 'inverter')
+    # Every reading fails while the battery is active (``FroniusModbus._generation``).
+    reads_beside_storage = False
     configuration = tuple(field for field in FroniusModbus.configuration if field.key not in {
         'battery_capacity_wh', 'additional_inverters', 'grid_discharge_supported', 'backup_detection_enabled', 'backup_api_url'})
 
@@ -37,6 +39,12 @@ class FroniusInverter(InverterDriver):
 
     def close(self):
         self.driver.close()
+
+    def has_storage(self):
+        try:
+            return self.driver.has_battery()
+        finally:
+            self.close()
 
 
 class GenericInverter(InverterDriver):

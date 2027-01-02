@@ -23,19 +23,21 @@ from .energy.sdk.http import request
 from .flow.validation import validate_options
 from .flow.config_logging import configuration_failure, configuration_success
 from .flow.plugin_forms import plugin_configuration_error
-from .energy.sdk.planning import EOS_PLANNING_OPTION, EOS_PLANNINGS
+from .energy.sdk.planning import EOS_PLANNING_OPTION, EOS_PLANNINGS, VEHICLE_GOALS_OPTION, external_planning, planning_mode, vehicle_goals
 from .energy.sdk.measurements import GRID_SIGN_OPTION, GRID_SIGNS, SENSOR_OPTIONS, grid_factor
 from .flow.menus import show_menu
-from .flow.subentry_flows import SUBENTRY_FLOWS
+from .flow.plugin_forms import FoldedSchema
+from .flow.subentry_flows import SUBENTRY_FLOWS, choice, option_texts
 from .bridge.first_setup import eos_setup, setup_hardware
 from .energy.eos import guided
 from .energy.eos.setup import factory_location
 from .energy.sdk.failures import BackendError
 from .flow.energy_prefs import async_suggestions
 from .flow.device_pages import HINTS, best_entity, candidates
-from .flow.guided_setup import FirstSetupDevicesMixin, GuidedSetupMixin
+from .flow.guided_setup import FirstSetupDevicesMixin, GuidedSetupMixin, decimal
 from .flow.house_check import HouseCheckMixin, battery_sensor
 from .flow.translations import flow_language
+from .flow.vehicle_values import VehicleValuesMixin
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -227,7 +229,7 @@ def announced_version(properties):
     return version if VERSION_TEXT.fullmatch(version) else '?'
 
 
-class ConfigFlow(HouseCheckMixin, FirstSetupDevicesMixin, GuidedSetupMixin, config_entries.ConfigFlow, domain=DOMAIN):
+class ConfigFlow(HouseCheckMixin, VehicleValuesMixin, FirstSetupDevicesMixin, GuidedSetupMixin, config_entries.ConfigFlow, domain=DOMAIN):
     """Guided first setup: EOS address, site, solar system, devices, tariff, check of the plan.
 
     The measurements of the house come from the energy dashboard without a page; the page is shown only when
@@ -387,6 +389,131 @@ class ConfigFlow(HouseCheckMixin, FirstSetupDevicesMixin, GuidedSetupMixin, conf
                                     description_placeholders=dict(self.discovered))
 
     async def after_address(self):
+        """An EOS somebody set up already: first whether its configuration may be changed at all."""
+        def settled():
+            try:
+                return already_set_up(request(self.values['eos_url'] + '/v1/config',
+                                              timeout=eos_timeout(self.values['eos_timeout_s'])))
+            except (OSError, ValueError, TypeError):
+                return True  # Unknown: ask rather than write over a configuration that was not seen.
+        if await self.hass.async_add_executor_job(settled):
+            return await self.async_step_planning()
+        return await self.after_planning()
+
+    async def async_step_planning(self, user_input=None):
+        errors = {}
+        if user_input is not None:
+            mode = user_input.get(EOS_PLANNING_OPTION)
+            if mode in EOS_PLANNINGS:
+                self.values = {**self.values, EOS_PLANNING_OPTION: mode, VEHICLE_GOALS_OPTION: False}
+                self.goals, self.agreed = False, {}
+                return await self.after_planning()
+            errors[EOS_PLANNING_OPTION] = 'pick_choice'
+        # Nothing is preselected on the first visit: the answer decides whether EOS is written to.
+        marker = (vol.Required(EOS_PLANNING_OPTION) if self.answers is None else
+                  vol.Required(EOS_PLANNING_OPTION, default=planning_mode(self.values)))
+        return self.async_show_form(step_id='planning', last_step=False, errors=errors, data_schema=FoldedSchema({
+            marker: choice(list(EOS_PLANNINGS), EOS_PLANNING_OPTION)}))
+
+    def kept(self):
+        """The EOS configuration stays as it is: only devices are asked and nothing is planned from here."""
+        return external_planning(self.values)
+
+    def pv_unknown(self):
+        return self.kept()
+
+    async def after_devices(self):
+        if not self.kept():
+            return await super().after_devices()
+        from .bridge.configuration import STORAGE
+        if self.of_kind(STORAGE):
+            self.eos_storages = await self.hass.async_add_executor_job(eos_batteries, self.values)
+            if len(self.eos_storages) > 1:
+                return await self.async_step_kept_storage()
+            if self.eos_storages:
+                self.values = {**self.values, 'battery_resource': self.eos_storages[0]}
+        return await self.after_storage()
+
+    async def async_step_kept_storage(self, user_input=None):
+        """Which storage of EOS the one of this setup is."""
+        errors = {}
+        if user_input is not None:
+            if user_input.get('battery_resource') in self.eos_storages:
+                self.values = {**self.values, 'battery_resource': user_input['battery_resource']}
+                return await self.after_storage()
+            errors['battery_resource'] = 'pick_choice'
+        current = self.values['battery_resource']
+        return self.async_show_form(step_id='kept_storage', last_step=False, errors=errors, data_schema=FoldedSchema({
+            vol.Required('battery_resource', default=current if current in self.eos_storages else self.eos_storages[0]):
+                choice(self.eos_storages)}))
+
+    async def after_storage(self):
+        if planning_mode(self.values) == 'keep' and self.goal_vehicles():
+            return await self.async_step_vehicle_goals()
+        self.goals, self.agreed = False, {}
+        return await self.after_vehicle_values()
+
+    def goal_options(self):
+        return self.values
+
+    def goal_vehicles(self):
+        from .bridge.configuration import VEHICLE
+        return [(subentry.title, dict(subentry.data)) for subentry in self.of_kind(VEHICLE)
+                if subentry.data.get('wallbox_type', 'none') != 'none' and subentry.data.get('resource')]
+
+    async def after_vehicle_values(self):
+        self.values = {**self.values, VEHICLE_GOALS_OPTION: self.goals}
+        return await self.after_tariff()
+
+    def change_steps(self):
+        if not self.kept():
+            return super().change_steps()
+        return ['planning', 'devices', *(('remove_devices',) if self.pending else ()), 'result_failed']
+
+    async def async_step_summary(self, user_input=None):
+        if not self.kept():
+            return await super().async_step_summary(user_input)
+        return await self.async_step_summary_kept()
+
+    async def async_step_summary_kept(self, user_input=None):
+        """What is taken over from EOS and, only where the user agreed, what is added to it."""
+        if user_input is not None:
+            self.apply_task = None
+            return await self.async_step_apply()
+        texts = await self.hass.async_add_executor_job(option_texts, flow_language(self), 'summary_text')
+        lines = [*self.device_lines(texts)]
+        for name, data in self.goal_vehicles() if self.goals else ():
+            values, added = self.eos_values[data['resource']], self.agreed.get(data['resource']) or {}
+            known = {key: added[key] if values[key] is None and added.get(key) is not None else values[key] for key in values}
+            if None in known.values():
+                lines.append(texts['kept_vehicle_paused'].format(name=name))
+                continue
+            lines.append(texts['kept_vehicle_added' if added else 'kept_vehicle'].format(
+                name=name, resource=data['resource'], size=f"{known['capacity_wh'] / 1000:g}",
+                power=f"{known['max_charge_power_w'] / 1000:g}"))
+            lines.append(texts['kept_goal'].format(name=name))
+        lines += self.house_lines(texts)
+        if not self.agreed:
+            lines.append(texts['kept_nothing_written'])
+        return self.async_show_form(step_id='summary_kept', last_step=True, data_schema=FoldedSchema({}),
+                                    description_placeholders={'summary': decimal(flow_language(self), '\n'.join('- ' + line for line in lines))})
+
+    async def async_step_result(self, user_input=None):
+        if not self.kept() or not (self.outcome or {}).get('valid'):
+            return await super().async_step_result(user_input)
+        return await self.async_step_result_kept()
+
+    async def async_step_result_kept(self, user_input=None):
+        if user_input is not None:
+            return await self.finish()
+        texts = await self.hass.async_add_executor_job(option_texts, flow_language(self), 'result_text')
+        checked, others = self.planned_devices(self.outcome)
+        lines = [texts['planned' if planned else 'unplanned_kept'].format(name=name) for name, planned in checked]
+        lines += [texts['appliance_kept' if reason == 'on_request' else reason].format(name=name) for name, reason in others]
+        return self.async_show_form(step_id='result_kept', last_step=True, data_schema=FoldedSchema({}),
+                                    description_placeholders={'devices': '\n'.join('- ' + line for line in lines or [texts['no_devices']])})
+
+    async def after_planning(self):
         """The measurements of the house from the energy dashboard, without a page; else the page, if Home
         Assistant has sensors that look like them; else none (EOS then plans with the yearly consumption)."""
         self.suggestions = await async_suggestions(self.hass)
@@ -419,6 +546,8 @@ class ConfigFlow(HouseCheckMixin, FirstSetupDevicesMixin, GuidedSetupMixin, conf
         if 'feedin_ct' in self.suggestions and self.answers['feedin']['kind'] == 'fixed':
             # The energy dashboard knows what a kWh fed in earns.
             self.answers['feedin'] = {'kind': 'fixed', 'price_ct': self.suggestions['feedin_ct']}
+        if self.kept():
+            return await self.async_step_devices()
         return await self.async_step_site()
 
     async def async_step_house(self, user_input=None):
@@ -500,6 +629,11 @@ class ConfigFlow(HouseCheckMixin, FirstSetupDevicesMixin, GuidedSetupMixin, conf
     async def setup_job(self):
         options = self.site_options()
         hardware = await self.hass.async_add_executor_job(setup_hardware, options)
+        if self.kept():
+            def adopt():
+                self.write_agreed()
+                return guided.read_plan(options['eos_url'], hardware)
+            return await self.hass.async_add_executor_job(adopt)
         setup = eos_setup(options)
         return await self.hass.async_add_executor_job(guided.run, setup, setup.eos.url, hardware, self.location(),
                                                       self.run_answers())
@@ -512,7 +646,8 @@ class ConfigFlow(HouseCheckMixin, FirstSetupDevicesMixin, GuidedSetupMixin, conf
                                             match_context={'source': config_entries.SOURCE_ZEROCONF}):
             self.hass.config_entries.flow.async_abort(flow['flow_id'])
         return self.async_create_entry(title='EOS Energiezentrale',
-                                       data={**self.global_values(), GUIDED_TARIFF: self.stored_tariff()},
+                                       data={**self.global_values(),
+                                             **({} if self.kept() else {GUIDED_TARIFF: self.stored_tariff()})},
                                        subentries=self.subentries_data())
 
     @staticmethod
@@ -521,7 +656,7 @@ class ConfigFlow(HouseCheckMixin, FirstSetupDevicesMixin, GuidedSetupMixin, conf
         return OptionsFlow()
 
 
-class OptionsFlow(HouseCheckMixin, GuidedSetupMixin, config_entries.OptionsFlow):
+class OptionsFlow(HouseCheckMixin, VehicleValuesMixin, GuidedSetupMixin, config_entries.OptionsFlow):
     """Global settings; devices are changed on the integration page (subentries)."""
     translation_section = 'options'
     rerun = True
@@ -547,13 +682,55 @@ class OptionsFlow(HouseCheckMixin, GuidedSetupMixin, config_entries.OptionsFlow)
 
     async def async_step_init(self, user_input=None):
         # The guided setup first: it is what most people look for here.
-        return await show_menu(self,'options','init',['rerun_setup', *GROUPS])
+        options = global_options(self.config_entry)
+        first = ('vehicle_goals',) if planning_mode(options) == 'keep' else () if external_planning(options) else ('rerun_setup',)
+        return await show_menu(self,'options','init',[*first, *GROUPS])
+
+    async def async_step_vehicle_goals(self, user_input=None, errors=None):
+        """Charging plan of the vehicles while the EOS configuration is kept."""
+        if user_input is None:
+            self.goals = global_options(self.config_entry).get(VEHICLE_GOALS_OPTION) is True
+        return await super().async_step_vehicle_goals(user_input, errors)
+
+    def goal_options(self):
+        return global_options(self.config_entry)
+
+    def goal_vehicles(self):
+        from .bridge.configuration import VEHICLE
+        return [(subentry.title, dict(subentry.data)) for subentry in self.config_entry.subentries.values()
+                if subentry.subentry_type == VEHICLE and subentry.data.get('wallbox_type', 'none') != 'none'
+                and subentry.data.get('resource')]
+
+    async def after_vehicle_values(self):
+        try:
+            await self.hass.async_add_executor_job(self.write_agreed)
+        except (BackendError, OSError, ValueError) as error:
+            reason = guided.failure(error)['reasons'][0]
+            _LOGGER.warning('Vehicle values were not added to EOS: reason=%s', reason)
+            return await self.async_step_vehicle_goals({VEHICLE_GOALS_OPTION: True}, {'base': 'reason_' + reason})
+        if not self.goals:
+            await self.clear_goals()
+        return self.async_create_entry(title='', data={**self.config_entry.options, VEHICLE_GOALS_OPTION: self.goals})
+
+    async def clear_goals(self):
+        """Take the goals this integration sent out of an EOS it no longer plans the vehicles of; nobody else would.
+
+        Only a hint in the log when EOS does not answer: nothing here follows its charging plan any more."""
+        coordinator = getattr(self.config_entry, 'runtime_data', None)
+        if not vehicle_goals(global_options(self.config_entry)) or not hasattr(coordinator, 'app'):
+            return
+        failed = await self.hass.async_add_executor_job(coordinator.app.config.eos.release_vehicle_goals)
+        for resource, error in failed.items():
+            _LOGGER.warning('Vehicle goal was not removed from EOS: resource=%s exception=%s', resource, type(error).__name__)
 
     async def async_step_rerun_setup(self, user_input=None):
         """The guided setup again, with the devices of the integration page; only with control off."""
         coordinator = getattr(self.config_entry, 'runtime_data', None)
         if coordinator is None or not hasattr(coordinator, 'app') or not hasattr(coordinator.app, 'config'):
             return self.async_abort(reason='not_loaded')
+        if external_planning(global_options(self.config_entry)):
+            # EOS is not written to in this mode: said before the pages are filled in, not after.
+            return self.async_abort(reason='eos_external_planning')
         if coordinator.app.armed or coordinator.app.owned:
             return self.async_abort(reason='control_active')
         from .bridge.commissioning import Commissioning
@@ -621,8 +798,16 @@ class OptionsFlow(HouseCheckMixin, GuidedSetupMixin, config_entries.OptionsFlow)
                 if group == 'connection' and not same_url(base.get('eos_url'), values['eos_url']):
                     # Another address may be another EOS: until it announces itself there, the entry follows none.
                     self.hass.config_entries.async_update_entry(self.config_entry, unique_id=DOMAIN)
-                return self.async_create_entry(title="", data=without_devices(
-                    {**global_options(self.config_entry), **user_input}))
+                saved = {**global_options(self.config_entry), **user_input}
+                if group == 'connection':
+                    mode, before = planning_mode(saved), planning_mode(base)
+                    other_eos = not same_url(base.get('eos_url'), values['eos_url'])
+                    if not mode == before == 'keep' or other_eos:
+                        # Off until it is switched on for the configuration that is kept from now on.
+                        saved[VEHICLE_GOALS_OPTION] = False
+                    if mode != before or other_eos and before == 'keep':
+                        await self.clear_goals()
+                return self.async_create_entry(title="", data=without_devices(saved))
         resources = await self.hass.async_add_executor_job(eos_batteries, values) if group == 'connection' else None
         return self.async_show_form(step_id=group, data_schema=schema_for(group, values, resources), errors=errors,
                                     description_placeholders={'eos_addon_url': EOS_ADDON_URL} if group == 'connection' else None,

@@ -338,8 +338,8 @@ Beispiel: drei Wechselrichter, davon zwei mit Batterie:
 `additional_inverters` bleibt als bisheriges JSON-Format lesbar. Neue Geräte
 werden stattdessen einzeln unter **Geräte → Gerät hinzufügen** eingerichtet;
 die allgemeine Liste erlaubt unterschiedliche Plugins pro Gerät. Beim Speichern
-wird nur die Konfiguration geprüft; es werden
-keine Verbindungen oder Steuerbefehle ausgelöst. Doppelte Kombinationen aus
+wird die Konfiguration geprüft; ein direkt angebundener PV-Wechselrichter wird dabei
+nur lesend gefragt, ob er einen Akku hat. Steuerbefehle werden nicht ausgelöst. Doppelte Kombinationen aus
 Host, Port und Unit-ID sind unzulässig. Unterschiedliche DNS-/IP-Aliase desselben
 physischen Geräts dürfen ebenfalls nicht mehrfach eingetragen werden.
 
@@ -349,6 +349,9 @@ wenn dieses fehlt, aus `DCW` des SunSpec-Wechselrichtermodells 101–103/111–1
 Vorhandene, aber ungültige MPPT-Daten werden nicht durch andere Quellen ersetzt.
 Ein als PV-Gerät konfigurierter Wechselrichter mit erkennbarer Batterieaktivität
 wird als unvollständige Messquelle behandelt; seine Batterie muss konfiguriert werden.
+Die Einrichtung erkennt den Akku am Ladestand oder an seiner Leistung und nimmt ein solches
+Gerät nicht als Wechselrichter an, sondern verweist auf **Speicher hinzufügen**. Für schon so
+angelegte Geräte nennt das Panel die Ursache (`inverter_has_storage`, siehe `docs/LOGGING.md`).
 Es gelten die offiziellen [SunSpec-Invertermodelle](https://github.com/sunspec/models/tree/master/json)
 und die vorhandenen Fronius-Registerkonventionen; reine 700er-Modelle bleiben ausgeschlossen.
 
@@ -726,7 +729,9 @@ Bei einem Speicher steht die Adresse am Anfang. Danach liest die Einrichtung Gr�
 Entladeleistung und die Bauart (Hybrid oder eigener Batteriewechselrichter) vom Gerät und füllt damit
 die **Eckdaten** aus. Misst es gerade Leistung am Netzanschluss und hat das Haus noch keine Netzquelle,
 ist **Misst den Netzanschluss** vorgeschlagen. Alle Werte lassen sich ändern. Die erste Einrichtung mit nur
-einer Seite übernimmt den Netzanschluss ohne eigene Frage; er lässt sich danach unter **Messwerte** ändern.
+einer Seite fragt ebenfalls **Misst den Netzanschluss**, wenn das Plugin einen eigenen Netzzähler lesen kann. Sagt das
+Gerät nichts dazu (z. B. Fronius), ist die Frage mit Ja vorbelegt, solange das Haus noch keine Netzquelle hat; das gilt
+auch unter **Speicher hinzufügen**. Victron über Home Assistant braucht dafür den Sensor der Netzleistung.
 Zwei Geräte unter derselben Adresse brauchen verschiedene Ports oder Modbus-Adressen.
 
 | Parameter | Bedeutung |

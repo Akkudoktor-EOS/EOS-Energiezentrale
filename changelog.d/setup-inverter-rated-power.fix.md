@@ -1,0 +1,1 @@
+Einrichtungsassistent, Nennleistung des Wechselrichters: Das Feld blieb leer, obwohl EOS den Wechselrichter kennt, sobald er dort zu einem Speicher gehört. Hat EOS genau einen, ist seine Leistung jetzt vorbelegt, auch beim erneuten Ausführen; bei mehreren nennt die Seite die vorhandenen Leistungen und lässt das Feld leer.

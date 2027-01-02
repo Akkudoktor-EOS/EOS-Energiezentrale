@@ -105,6 +105,8 @@ class InverterDriver(ABC):
     """Read-only generation device, with the same measurement safety boundary."""
     provides_site_consumption: ClassVar[bool] = False
     measurement_keys: ClassVar[tuple[str, ...]] = ("solar", "inverter_ac")
+    #: Whether a device with a battery (``has_storage``) can still be read here for its PV values alone.
+    reads_beside_storage: ClassVar[bool] = True
     info: ClassVar[PluginInfo]
     configuration: ClassVar[tuple[PluginField, ...]]
     ids: Mapping[str, str]

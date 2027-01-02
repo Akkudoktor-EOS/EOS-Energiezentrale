@@ -40,7 +40,7 @@ from ..energy.control.appliances import (
 )
 from ..energy.control.devices import DeviceSite, DuplicateDevice, REGISTRIES, device_rows
 from ..energy.control.drivers import WALLBOX_DRIVERS
-from ..energy.sdk.failures import BackendError
+from ..energy.sdk.failures import PluginParameterError, BackendError
 from ..energy.sdk.planning import external_planning
 from ..energy.sdk.values import number as numeric
 from .config_logging import configuration_failure, configuration_success
@@ -48,7 +48,7 @@ from .device_pages import (
     APPLIANCE_DEFAULTS, CAR_PLATFORMS, CONTROL_NEEDS, HINTS, HOST_PLATFORMS, HYBRID, HYBRID_KEYS, INVERTER_SECTION, MAPPED, MODES,
     PLUGIN_PLATFORMS, PLUGIN_TOPOLOGY, SEPARATE, STYLE_KEYS, TOPOLOGIES, TOPOLOGY_ANSWERS, WALLBOX_CONTROLS, Hint,
     affinity, appliance_hint, best_entity, candidates, control_styles, current_style, entity_values, inverter_fields,
-    on_device, page_fields, power_layout, same_device, sibling, style_fields, suggest_fields, suggest_mode_map,
+    on_device, page_fields, power_layout, reads_grid_meter, same_device, sibling, style_fields, suggest_fields, suggest_mode_map,
     uses_mapping,
 )
 from .energy_prefs import async_suggestions
@@ -593,6 +593,21 @@ class StorageFlow(DeviceFlow):
         return bool(global_options(self.entry).get('grid_entity')
                     or any(row.data.get('grid_source') for row in self.others().values()))
 
+    def grid_default(self, grid_entity=None):
+        """Whether a new storage is taken for the source of the grid power: what the device says, else yes while
+        the house has no other source and the plugin reads a meter or a grid sensor is there."""
+        if self.data.get('grid_source'):
+            return True
+        return self.nameplate is None and not self.grid_known() and (reads_grid_meter(self.factory) or bool(grid_entity))
+
+    def grid_missing(self, data):
+        """A field error when a plugin with a grid sensor shall measure the grid connection without one."""
+        if not data.get('grid_source') or data['parameters'].get('grid') \
+                or not any(field.key == 'grid' for field in self.factory.configuration):
+            return {}
+        return plugin_field_errors(self.factory, data['parameters'], PluginParameterError('Grid sensor missing', 'grid'),
+                                   self.factory.configuration)
+
     def in_use(self, host):
         """A field error when another device already has this address; the same address sent again is taken."""
         if host.lower() not in self.used_addresses() or host == self.used_again:
@@ -670,14 +685,16 @@ class StorageFlow(DeviceFlow):
                 errors['capacity_kwh'] = 'capacity_missing'
             else:
                 data = {**self.data, 'name': name, 'capacity_wh': round(size * 1000),
-                        'parameters': {**self.data['parameters'], **submitted}}
+                        'parameters': {**self.data['parameters'], **submitted},
+                        'grid_source': user_input.get('grid_source', self.data.get('grid_source', False)) is True}
                 for key in ('charge', 'discharge'):
                     power = numeric(section_values.get(f'{key}_kw'))
                     said = getattr(self.nameplate, f'{key}_w', None)
                     data[f'{key}_w'] = round(power * 1000 if power and power > 0 else said or size * POWER_PER_SIZE * 1000)
                 if not data.get('id'):
                     data['id'] = slug(name, self.taken_ids((STORAGE, INVERTER)), 'device')
-                errors = page_errors(factory, data['parameters'], shown, self.hidden) or self.duplicate(data) \
+                errors = page_errors(factory, data['parameters'], shown, self.hidden) or self.grid_missing(data) \
+                    or self.duplicate(data) \
                     or await self.unanswered(data)
                 if not errors and observe is not None and (not active or user_input.get('control') != 'control'):
                     data['parameters'].update(dict(observe.fixed))
@@ -718,6 +735,9 @@ class StorageFlow(DeviceFlow):
         fields = {vol.Required('name', default=name): text(),
                   needed('capacity_kwh', size or None): number(0.1, 1000, 0.1, 'kWh'),
                   **own}
+        if reads_grid_meter(factory) or any(field.key == 'grid' for field in shown):
+            grid = self.grid_default(values.get('grid') or suggestions.get('grid'))
+            fields[vol.Required('grid_source', default=given.get('grid_source', grid) is True)] = selector.BooleanSelector()
         if observe is not None and active:
             fields[vol.Required('control', default=given.get('control', 'observe'))] = choice(
                 ['observe', 'control'], 'storage_control')
@@ -750,7 +770,8 @@ class StorageFlow(DeviceFlow):
     async def misplaced(self, data):
         """A field error when a PV inverter says that it has a battery: as a storage EOS plans with it.
 
-        The same address sent again is taken; a device that does not answer is not judged."""
+        The same address sent again is taken, unless the plugin cannot read such a device as an inverter at all;
+        a device that does not answer is not judged."""
         host = data['parameters'].get('host')
         if self.kind != 'inverter' or not host or host == self.with_storage:
             return {}
@@ -763,6 +784,8 @@ class StorageFlow(DeviceFlow):
                 return False
         if not await self.hass.async_add_executor_job(ask):
             return {}
+        if not factory.plugin_class.reads_beside_storage:
+            return {'host': 'inverter_needs_storage'}
         self.with_storage = host
         return {'host': 'inverter_has_storage'}
 
@@ -895,7 +918,7 @@ class StorageFlow(DeviceFlow):
                 grid = user_input.get('grid_source', grid) is True
             data = {**self.data, 'parameters': {**self.data['parameters'], **submitted}, 'grid_source': grid}
             if self.sequence and control_styles(factory):
-                errors = page_errors(factory, data['parameters'], (*shown, *inverter), self.hidden) \
+                errors = page_errors(factory, data['parameters'], (*shown, *inverter), self.hidden) or self.grid_missing(data) \
                     or self.duplicate(data) or await self.unanswered(data)
                 if not errors:
                     self.data = data
@@ -918,6 +941,10 @@ class StorageFlow(DeviceFlow):
         fields = plugin_fields(factory, values, shown, suggestions, self.hidden, self.exists if self.sequence else None)
         fields = await self.with_addresses(fields, values)
         if self.kind == 'battery':
+            if self.sequence and user_input is None and (reads_grid_meter(factory)
+                                                         or any(field.key == 'grid' for field in shown)):
+                # Kept as well when the browser does not send the section.
+                grid = self.data['grid_source'] = self.grid_default(values.get('grid') or suggestions.get('grid'))
             extra = plugin_fields(factory, values, inverter)
             extra[vol.Required('grid_source', default=grid is True)] = selector.BooleanSelector()
             fields[vol.Optional(INVERTER_SECTION)] = section(vol.Schema(extra), {'collapsed': grid is not True})
@@ -1136,7 +1163,7 @@ class InverterFlow(StorageFlow):
 
 class VehicleFlow(DeviceFlow):
     """A vehicle: with its own wallbox it is a charging point, without one it charges at another."""
-    STEPS = ('user', 'found', 'quick', 'basics', 'measurements', 'wallbox', 'control', 'control_unreadable',
+    STEPS = ('user', 'found', 'quick', 'basics', 'measurements', 'wallbox', 'charging', 'control', 'control_unreadable',
              'control_retry', 'control_cancel')
     detected_kind = VEHICLE
     # The wallbox found with the car (``detect.pair``).
@@ -1323,7 +1350,7 @@ class VehicleFlow(DeviceFlow):
     async def wallbox_chosen(self, wallbox):
         """(errors, result) after the wallbox was chosen: saved without one, else its control page.
 
-        In the first setup a found wallbox that needs nothing else is saved without its page."""
+        In the first setup a found wallbox that needs nothing else is only asked for its current and phases."""
         data = dict(self.data)
         if wallbox != data.get('wallbox_type'):
             found = self.wallbox_seed
@@ -1342,8 +1369,9 @@ class VehicleFlow(DeviceFlow):
         self.data = data
         self.data.setdefault('resource', self.new_resource())
         factory = WALLBOX_DRIVERS[wallbox]
-        # A wallbox with an address of its own is asked for it: a default address is no found one.
-        asked = any(field.kind == 'text' for field in factory.configuration)
+        # A wallbox with an address of its own is asked for it: a default address is no found one. The same goes for
+        # a current or phases of its own (switched socket).
+        asked = any(field.kind == 'text' for field in factory.configuration) or any(own_charging(factory))
         if self.quick and not asked and self.wallbox_seed and self.wallbox_seed.plugin == wallbox \
                 and await self.creates_new_resource():
             values = {**self.data['wallbox_parameters'], **await self.wallbox_suggestions(factory, self.data['wallbox_parameters'])}
@@ -1353,8 +1381,22 @@ class VehicleFlow(DeviceFlow):
                 known = None
             if known is not None and not await self.checked(known, 'vehicle_parameters', wallbox):
                 self.data = known
-                return {}, self.save_vehicle()
+                return {}, await self.async_step_charging()
         return {}, await self.async_step_control()
+
+    async def async_step_charging(self, user_input=None):
+        """Current and phases of a found wallbox: EOS plans with their power, and no sensor tells them."""
+        if self.data.get('wallbox_type', 'none') == 'none':
+            return self.async_abort(reason='no_wallbox')
+        errors = {}
+        if user_input is not None:
+            data = {**self.data, **charging_values(user_input, self.data)}
+            errors = await self.checked(data, 'vehicle_parameters', data['wallbox_type'])
+            if not errors:
+                self.data = data
+                return self.save_vehicle()
+        return self.async_show_form(step_id='charging', errors=errors, last_step=False, data_schema=FoldedSchema(
+            charging_fields({**self.data, **(user_input or {})})))
 
     async def wallbox_suggestions(self, factory, values):
         """Entities for the empty fields a wallbox needs to be read; never those it is controlled with."""
@@ -1423,9 +1465,7 @@ class VehicleFlow(DeviceFlow):
                 self.unsent_control = submitted, user_input, rejected
             return await self.unreadable()
         # A wallbox with its own current or phases is not asked twice.
-        own_current = next((field.key for field in factory.configuration
-                            if field.kind == 'number' and field.key in ('current', 'max_current')), None)
-        own_phases = any(field.key == 'phases' and field.kind == 'choice' for field in factory.configuration)
+        own_current, own_phases = own_charging(factory)
         if user_input is not None:
             data = dict(self.data)
             try:
@@ -1461,10 +1501,7 @@ class VehicleFlow(DeviceFlow):
         suggestions = await self.wallbox_suggestions(factory, values) if self.sequence else {}
         fields = plugin_fields(factory, values, None, suggestions, hidden, self.exists if self.sequence else None)
         collapsed = {key: fields.pop(key) for key in list(fields) if str(key) == ADVANCED}
-        if not own_current:
-            fields[vol.Required('max_current_a', default=given.get('max_current_a', 16))] = number(6, 32, 1, 'A')
-        if not own_phases:
-            fields[vol.Required('max_phases', default=str(given.get('max_phases', 3)))] = choice(['1', '3'], 'phases')
+        fields.update(charging_fields(given, not own_current, not own_phases))
         if len(resources) > 1 or external_planning(global_options(self.entry)) and self.eos_existing:
             # Only asked when EOS already has vehicles to take over; a new one is created without a question.
             default = given.get('resource')
@@ -1535,6 +1572,23 @@ class VehicleFlow(DeviceFlow):
             self.hass.config_entries.async_update_subentry(
                 self.entry, single, data={key: value for key, value in single.data.items() if key != 'single'})
         return self.save(self.data, self.data['name'])
+
+
+def own_charging(factory):
+    """(field of the current, whether there is one of the phases) a wallbox plugin asks for itself."""
+    return (next((field.key for field in factory.configuration
+                  if field.kind == 'number' and field.key in ('current', 'max_current')), None),
+            any(field.key == 'phases' and field.kind == 'choice' for field in factory.configuration))
+
+
+def charging_fields(given, current=True, phases=True):
+    """The largest current and the phases a car charges with, as far as the wallbox plugin does not ask them."""
+    return {**({vol.Required('max_current_a', default=given.get('max_current_a', 16)): number(6, 32, 1, 'A')} if current else {}),
+            **({vol.Required('max_phases', default=str(given.get('max_phases', 3))): choice(['1', '3'], 'phases')} if phases else {})}
+
+
+def charging_values(user_input, data):
+    return {key: int(user_input.get(key, data[key])) for key in ('max_current_a', 'max_phases')}
 
 
 def _eos_vehicles(options):

@@ -5,6 +5,7 @@ DEFAULTS = {'display_transition_s': 30, 'sensor_alignment_s': 10, 'command_settl
  'eos_timeout_s': 10,
  'timezone': 'Europe/Berlin',
  'eos_planning': 'own',
+ 'eos_vehicle_goals': False,
  'battery_resource': 'battery1',
  'vehicle_resource': 'ev1',
  'vehicle_name': 'E-Auto',

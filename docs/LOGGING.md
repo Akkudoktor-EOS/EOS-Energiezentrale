@@ -201,6 +201,9 @@ während einer überbrückten Wallbox-Ablesung die Netzbezugsgrenze, stoppt die 
 die Wallbox trotzdem (`grid_limit_during_wallbox_hold`), ebenso bei erreichtem Ladeziel
 (`no_charge_demand`) und an der Speicher-Untergrenze der PV-Unterstützung
 (`battery_support_floor`). Ein gescheiterter Stopp wird im nächsten Zyklus wiederholt.
+Ein `plugin_read_failed` mit `details.reason` `inverter_has_storage` ist kein Verbindungsfehler:
+Ein Gerät mit Akku ist als reiner PV-Wechselrichter angelegt. Es erscheint sofort, im Panel mit
+eigenem Hinweis gleichen Codes; das Gerät muss als Speicher neu angelegt werden.
 Beginn und Ende einer solchen Überbrückung stehen nur im Debug-Log:
 `Device reading held: area=<wallbox_read|battery_read>` und
 `Device reading hold ended: area=… reason=<valid_reading|not_held>`.
@@ -409,6 +412,12 @@ Ursache aus dem Wallbox-Plugin steht unter `details.reason`, etwa `vehicle_compl
 Ein Ursachenwechsel wird als Änderung, Laden oder das Ende der Freigabe als Behebung
 protokolliert. Der Hinweis beeinflusst die Regelung nicht. Ohne Fahrzeug-SoC (Gastfahrzeug
 oder Fahrzeug ohne SoC-Sensor) erscheint er auch, wenn das Fahrzeug voll ist.
+
+Bleibt die Konfiguration von EOS unverändert (`eos_planning`: `keep`), steht der Hinweis
+`eos_configuration_kept` (Stufe Info). Fehlen in EOS Werte des Fahrzeugs, trägt `vehicle_limits` den
+Grund `vehicle_values_missing` mit den fehlenden Feldern; die Ladeplanung pausiert. Liefert die
+Wallbox weniger Leistung, als EOS annimmt, erscheint `vehicle_power_below_eos` (Stufe Info).
+Zugestimmte Ergänzungen protokolliert INFO `Missing vehicle values added to EOS after confirmation`.
 
 Die Prüfung der Messwerte des Hauses (PV, Netz, Hausverbrauch) liest Stundenmittel von sieben
 Tagen aus der Statistik von Home Assistant und dem lokalen Verlauf, zwei Minuten nach dem
@@ -695,6 +704,9 @@ limit while a wallbox reading is bridged, control still stops the wallbox
 (`grid_limit_during_wallbox_hold`), as it does when the charge target is reached
 (`no_charge_demand`) and at the lowest storage SoC of PV support (`battery_support_floor`).
 A failed stop is repeated in the next cycle.
+A `plugin_read_failed` with `details.reason` `inverter_has_storage` is no connection failure:
+a device with a battery is set up as a PV-only inverter. It appears at once, in the panel with
+its own notice of the same code; the device has to be added again as a storage.
 The start and end of such a bridge are only in the debug log:
 `Device reading held: area=<wallbox_read|battery_read>` and
 `Device reading hold ended: area=… reason=<valid_reading|not_held>`.
@@ -818,6 +830,12 @@ fixed cause is in `details.reason`, e.g. `vehicle_complete`, `vehicle_waiting`,
 as a change; charging or the end of the release as resolved. The notice never affects
 control. Without a vehicle SoC (guest vehicle or vehicle without SoC sensor) it also
 appears when the vehicle is full.
+
+While the EOS configuration is kept (`eos_planning`: `keep`), the notice
+`eos_configuration_kept` (level info) is shown. If EOS lacks values of the vehicle, `vehicle_limits`
+carries the reason `vehicle_values_missing` with the missing fields, and the charging plan pauses. If the
+wallbox delivers less power than EOS assumes, `vehicle_power_below_eos` (level info) appears.
+Additions the user agreed to are logged as INFO `Missing vehicle values added to EOS after confirmation`.
 
 The check of the house measurements (PV, grid, house consumption) reads hourly means of
 seven days from the Home Assistant statistics and the local history, two minutes after
