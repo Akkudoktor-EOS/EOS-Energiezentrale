@@ -56,7 +56,7 @@ bar at the top of every page.
 | Energy control | Explicit permission to control the devices of all controllable areas; survives restarts. Off at the first setup. On as long as at least one area is controlled. |
 | Storage control | Permission for the battery only. Only available if the battery plugin can set charging and discharging limits (e.g. not with Victron without ESS control enabled). |
 | Vehicle charging control | Permission for the wallbox(es) only. Only available if a wallbox is configured. |
-| Battery minimum SoC | 0–99 %; smaller than the maximum SoC. Initial value 20 %. Passed to EOS and respected locally. |
+| Battery minimum SoC | 0–99 %; smaller than the maximum SoC. Initial value 20 % (maximum SoC: 100 %), unless the first setup takes both over [from EOS](setup.md). Passed to EOS and respected locally. |
 | Battery maximum SoC | 1–100 %; larger than the minimum SoC. Initial value 100 %. Passed to EOS and respected locally. |
 | Target SoC | 1–100 %; vehicle target for scheduling and fast charging. |
 | PV target SoC | 1–100 %; separate target for PV surplus charging, also without a departure time. |

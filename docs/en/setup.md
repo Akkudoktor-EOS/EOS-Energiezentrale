@@ -97,6 +97,13 @@ once control for them is turned on in the panel. A household appliance only star
 
 **Run the setup again** (options) shows the same pages without the devices and says what currently applies.
 
+If EOS already has a provider for the PV forecast (e.g. `PVForecastAdaptiveAkkudoktor` or an import) or the load forecast
+(e.g. `LoadAkkudoktorAdjusted`), it stays. Roof areas you enter and the yearly consumption still go to EOS. If such a
+provider delivers no data, finish the setup and choose one of those offered in the [EOS setup wizard](eos-setup.md). The
+first setup also takes over the lowest and highest state of charge of the storage `battery1` from EOS. If the lowest one is
+0 % there (the preset of EOS), 20 % applies; if the highest one is not above
+that either, 20 and 100 % apply.
+
 The panel language (`auto`: language of Home Assistant) and the timeout for EOS (10 s) are only in the
 options under **Language & timeout (expert)**.
 
