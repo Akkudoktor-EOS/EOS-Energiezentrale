@@ -419,6 +419,9 @@ class ConfigFlow(HouseCheckMixin, VehicleValuesMixin, FirstSetupDevicesMixin, Gu
         """The EOS configuration stays as it is: only devices are asked and nothing is planned from here."""
         return external_planning(self.values)
 
+    def pv_unknown(self):
+        return self.kept()
+
     async def after_devices(self):
         if not self.kept():
             return await super().after_devices()
@@ -778,8 +781,11 @@ class OptionsFlow(HouseCheckMixin, VehicleValuesMixin, GuidedSetupMixin, config_
                 if group == 'connection' and not same_url(base.get('eos_url'), values['eos_url']):
                     # Another address may be another EOS: until it announces itself there, the entry follows none.
                     self.hass.config_entries.async_update_entry(self.config_entry, unique_id=DOMAIN)
-                return self.async_create_entry(title="", data=without_devices(
-                    {**global_options(self.config_entry), **user_input}))
+                saved = {**global_options(self.config_entry), **user_input}
+                if group == 'connection' and not planning_mode(saved) == planning_mode(base) == 'keep':
+                    # Off until it is switched on for the configuration that is kept from now on.
+                    saved[VEHICLE_GOALS_OPTION] = False
+                return self.async_create_entry(title="", data=without_devices(saved))
         resources = await self.hass.async_add_executor_job(eos_batteries, values) if group == 'connection' else None
         return self.async_show_form(step_id=group, data_schema=schema_for(group, values, resources), errors=errors,
                                     description_placeholders={'eos_addon_url': EOS_ADDON_URL} if group == 'connection' else None,

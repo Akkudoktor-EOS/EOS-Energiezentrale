@@ -2368,7 +2368,8 @@ class PlanningMode(GuidedSetup):
     async def test_a_storage_is_assigned_to_one_eos_has(self):
         self.backend.current['devices']['batteries']['keller'] = {'capacity_wh': 5000}
         result = await self.planning('external')
-        result = await self.add_storage(await self.step(result, {'devices': ['manual_storage']}), topology=None)
+        # The solar system was not asked for: whether the storage shares a device with it is.
+        result = await self.add_storage(await self.step(result, {'devices': ['manual_storage']}))
         self.assertEqual(result['step_id'], 'kept_storage')
         result = await self.step(result, {'battery_resource': 'keller'})
         _, created = await self.finish_kept(result)
@@ -2407,6 +2408,20 @@ class PlanningMode(GuidedSetup):
         for mode, offered in (('own', False), ('keep', True), ('external', False)):
             menu = await (await self.options(eos_planning=mode)).async_step_init()
             self.assertIs('vehicle_goals' in menu['menu_options'], offered, mode)
+
+    async def test_another_mode_switches_the_charging_plan_off(self):
+        for mode, goals in (('keep', True), ('own', False), ('external', False)):
+            with self.subTest(mode=mode):
+                flow = await self.options(eos_planning='keep', eos_vehicle_goals=True)
+                result = await flow.async_step_connection(
+                    {'eos_url': 'http://eos:8503', 'eos_planning': mode, 'battery_resource': 'battery1'})
+                self.assertEqual((result['type'], result['data']['eos_vehicle_goals']), ('create_entry', goals))
+
+    def test_a_wallbox_with_its_own_limits_is_suggested_with_its_full_power(self):
+        from custom_components.eos_energiezentrale.flow.vehicle_values import charger
+        data = {'wallbox_type': 'goe_http_v2', 'wallbox_parameters': {'url': 'http://charger.local'}, 'max_phases': 3}
+        self.assertEqual(charger({**data, 'max_current_a': 32}), (22080, False))
+        self.assertEqual(charger({**data, 'max_current_a': 16}), (11040, False))
 
     async def test_missing_values_can_be_added_later_in_the_options(self):
         self.backend.current['devices']['electric_vehicles']['e-auto']['charge_rates'] = [0.]

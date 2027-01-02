@@ -1,11 +1,13 @@
 """The EOS configuration is kept: only the vehicle goal and its state of charge are sent, on request."""
 from dataclasses import replace
 from datetime import timedelta
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import pytest
 
+from custom_components.eos_energiezentrale.energy.adapters.eos_api import EOS
 from custom_components.eos_energiezentrale.energy.control.settings import daily_settings
+from custom_components.eos_energiezentrale.energy.eos.measurements import MeasurementSync, device_samples
 from custom_components.eos_energiezentrale.energy.views.status import view_state
 from helpers.common import NOW
 from helpers.controller import case, reading  # noqa: F401 (fixture)
@@ -25,13 +27,16 @@ def keep(case, goals=True, values=VALUES):
     case.app.set_armed(True)
 
 
-def run(case, seconds):
+def run(case, seconds, planned=True):
     view = None
     for offset in seconds:
         now = NOW + timedelta(seconds=offset)
         case.ha.states.return_value = case.states(when=now)
         case.box.read.return_value = replace(reading(), sample=now)
-        case.eos.plan.return_value = case.plan(now, 'FORCED_CHARGE', .5)
+        plan = case.plan(now, 'FORCED_CHARGE', .5)
+        if not planned:
+            plan['instructions'] = plan['instructions'][:1]  # Only the storage.
+        case.eos.plan.return_value = plan
         case.app.tick(now, offset)
         view = view_state(case.app.snapshot(now), now)
     return view
@@ -51,6 +56,15 @@ def test_the_goal_and_only_the_vehicle_soc_are_sent(case):
     case.box.charge.assert_called()
     assert view['eos_planning'] == 'keep' and view['errors'] == {} and view['vehicle_planning'] is None
     assert 'eos_configuration_kept' in codes(view)
+
+
+@pytest.mark.parametrize(('goals', 'sent'), ((True, True), (False, None)))
+def test_the_real_client_lets_the_vehicle_soc_through_only_with_the_goal_option(goals, sent):
+    eos = EOS('http://eos:8503', external=True, vehicle_goals=goals)
+    with patch('custom_components.eos_energiezentrale.energy.adapters.eos_api.request', return_value=['ev1-soc-factor']) as request:
+        assert MeasurementSync().sync(eos, device_samples('ev1', soc=40), NOW, 0) is sent
+    written = [call.kwargs['payload']['data'] for call in request.call_args_list if call.kwargs.get('method') == 'PUT']
+    assert written == ([{NOW.isoformat(): {'ev1-soc-factor': .4}}] if goals else [])
 
 
 def test_the_capacity_of_eos_is_used(case):
@@ -78,6 +92,23 @@ def test_incomplete_values_pause_the_plan_and_are_named_until_they_are_there(cas
     view = run(case, range(200, 500, 15))
     case.eos.set_vehicle_goal.assert_called()
     assert 'vehicle_limits' not in codes(view)
+
+
+@pytest.mark.parametrize(('values', 'charged'), ((dict.fromkeys(VALUES), False), (VALUES, True)))
+def test_only_a_complete_vehicle_without_a_plan_is_charged_by_the_replacement(case, values, charged):
+    keep(case, values=values)
+    run(case, range(0, 1500, 15), planned=False)
+    assert case.box.charge.called is charged
+
+
+@pytest.mark.parametrize(('values', 'charged'), ((dict.fromkeys(VALUES), False), (VALUES, True)))
+def test_as_late_as_possible_waits_for_the_values_of_eos_too(case, values, charged):
+    keep(case, values=values)
+    case.config.daily = daily_settings({'charge_plans': [{
+        'id': 'work', 'schedule': 'once', 'target_soc': 80, 'late': True,
+        'departure': (NOW + timedelta(hours=1)).isoformat()}]}, 20)
+    run(case, range(0, 200, 15), planned=False)
+    assert case.box.charge.called is charged
 
 
 def test_a_failed_read_keeps_the_last_values(case):

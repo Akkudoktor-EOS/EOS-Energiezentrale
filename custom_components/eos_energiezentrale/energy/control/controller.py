@@ -298,6 +298,8 @@ class Controller:
         self.plan_decision = None
         self.plan_hold_since = None
         self.external_vehicle_sync = False
+        # EOS answered without all values of the vehicle: no charging plan, and no replacement for it either.
+        self.eos_vehicle_incomplete = False
         self.eos_measurements = MeasurementSync()
         self.setup_assignment()
         self.last_vehicle_sync = -1000
@@ -833,6 +835,8 @@ class Controller:
 
         A failed read keeps the last values: nothing was written that could be in doubt."""
         missing = () if error is not None else missing_values(values)
+        if error is None:
+            self.eos_vehicle_incomplete = bool(missing)
         if missing:
             error = BackendError('EOS vehicle is incomplete', reason='vehicle_values_missing', fields=missing)
             self.eos_vehicle = None
@@ -2128,7 +2132,10 @@ class Controller:
                    and car_order and car_order.mode == "NON_EXPORT" and (external or self.soc < self.goal_target(now)))
         pv = (not daily["fast"] and ((daily["pv"] and (no_soc or self.soc is not None and self.soc < daily["pv_target_soc"]))
                                      or bool(plan_pv)))
-        late, late_start = self.late_decision(now, departure) if car_enabled and not external else ('off', None)
+        # Without the values EOS needs the charging plan is paused, as the setup says: no grid charging of our own.
+        paused = self.reads_eos_vehicle() and self.eos_vehicle_incomplete
+        late, late_start = (self.late_decision(now, departure) if car_enabled and not external and not paused
+                            else ('off', None))
         if late != self.late_logged:
             # Only the decision; SoC, target and the latest start time are not logged.
             _LOGGER.info('Vehicle late charging decision: state=%s', late)
@@ -2139,7 +2146,8 @@ class Controller:
         elif late == 'hold' and planned > 0:
             # Before the latest start the grid charge waits; PV surplus may still charge.
             planned, plan_pv, pv = 0, True, True
-        fallback = self.fallback_decision(now, clock, departure, car_enabled and late == 'off' and not external)
+        fallback = self.fallback_decision(now, clock, departure,
+                                          car_enabled and late == 'off' and not external and not paused)
         if fallback == 'charge' and planned == 0:
             planned, plan_pv = maximum_power, False
         live['plan_fallback'] = fallback
