@@ -2161,3 +2161,66 @@ class ClearedOptions(HomeAssistantCase):
                 self.assertEqual(result['type'], 'create_entry')
                 values = {**entry_options(self.entry), **result['data']}
                 self.assertEqual((values['influx_password'], values['influx_password_env']), expected)
+
+
+class AnnualEnergy(GuidedSetup):
+    @staticmethod
+    def meter_days(load, count=366):
+        from homeassistant.util import dt as dt_util
+
+        start = dt_util.start_of_local_day() - timedelta(days=366)
+        return [{'start': (start + timedelta(days=day)).timestamp(), 'sum': load(day)}
+                for day in range(count)]
+
+    async def test_site_calculates_annual_consumption_from_separate_meters(self):
+        site = await self.until_site()
+        house, heat, heater = 'sensor.house_energy', 'sensor.heat_energy', 'sensor.heater_energy'
+        statistics = {house: self.meter_days(lambda day: 5000 + 10 * day),
+                      heat: self.meter_days(lambda day: 2000 + 5 * day),
+                      heater: self.meter_days(lambda day: 100 + 2 * day)}
+        with patch(ROOT + 'flow.guided_setup.read_statistics', new=AsyncMock(return_value=statistics)) as read:
+            result = await self.step(site, {'annual_kwh': 4000, 'energy_meters': {'house': house, 'heat': [heat, heater]}})
+        self.assertEqual(result['step_id'], 'annual_energy')
+        self.assertEqual(result['data_schema']({})['annual_kwh'], 6205)
+        report = result['description_placeholders']['meter_report']
+        self.assertIn('`sensor.house_energy`: 365 Tage, 3650,0 kWh.', report)
+        self.assertIn('`sensor.heat_energy`: 365 Tage, 1825,0 kWh.', report)
+        self.assertIn('`sensor.heater_energy`: 365 Tage, 730,0 kWh.', report)
+        self.assertEqual(read.await_args.args[1], [house, heat, heater])
+        self.assertEqual(read.await_args.kwargs, {'period': 'day', 'types': ('sum',), 'units': {'energy': 'kWh'}})
+        result = await self.step(result, {'annual_kwh': 5500})
+        self.assertEqual(result['step_id'], 'pv')
+        result = await self.through_devices(await self.step(result, {}))
+        result = await self.prices(result, feedin=False)
+        await self.apply(result)
+        self.assertEqual(self.backend.current['load']['loadakkudoktor']['loadakkudoktor_year_energy_kwh'], 5500)
+
+    async def test_site_rejects_a_missing_day_hidden_by_a_duplicate_statistic(self):
+        site = await self.until_site()
+        house = 'sensor.house_energy'
+        statistics = self.meter_days(lambda day: 10 * day)
+        statistics[2]['start'] = statistics[1]['start']
+        with patch(ROOT + 'flow.guided_setup.read_statistics', new=AsyncMock(return_value={house: statistics})):
+            result = await self.step(site, {'annual_kwh': 4000, 'energy_meters': {'house': house}})
+        self.assertEqual(result['errors'], {'base': 'annual_energy_unavailable'})
+        self.assertIn('364 von 366 Tageswerten', result['description_placeholders']['meter_report'])
+
+    async def test_site_rejects_duplicate_and_incomplete_energy_statistics(self):
+        site = await self.until_site()
+        house = 'sensor.house_energy'
+        with patch(ROOT + 'flow.guided_setup.read_statistics', new=AsyncMock()) as read:
+            result = await self.step(site, {'annual_kwh': 4000, 'energy_meters': {'house': house, 'heat': [house]}})
+            self.assertEqual(result['errors'], {'base': 'duplicate_energy_meter'})
+            heat = 'sensor.heat_energy'
+            result = await self.step(result, {'annual_kwh': 4000, 'energy_meters': {'house': house, 'heat': [heat, heat]}})
+            self.assertEqual(result['errors'], {'base': 'duplicate_energy_meter'})
+            read.assert_not_awaited()
+            read.return_value = {house: self.meter_days(lambda day: day),
+                                 heat: self.meter_days(lambda day: day, count=100)}
+            result = await self.step(result, {'annual_kwh': 4000, 'energy_meters': {'house': house, 'heat': [heat]}})
+        self.assertEqual(result['errors'], {'base': 'annual_energy_unavailable'})
+        report = result['description_placeholders']['meter_report']
+        self.assertIn('`sensor.house_energy`: 365 Tage', report)
+        self.assertIn('`sensor.heat_energy`: 100 von 366 Tageswerten', report)
+        result = await self.step(result, {'annual_kwh': 4200, 'energy_meters': {}})
+        self.assertEqual(result['step_id'], 'pv')

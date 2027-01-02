@@ -33,7 +33,7 @@
       },
       "site": {
         "title": "Tu casa",
-        "description": "El lugar determina la previsión de sol y tiempo. El consumo anual indica a EOS cuánta electricidad necesita tu casa.",
+        "description": "El lugar determina la previsión de sol y tiempo. El consumo anual indica a EOS cuánta electricidad necesita tu casa.\n\n{meter_report}",
         "data": {
           "location": "Ubicación",
           "annual_kwh": "Consumo eléctrico al año (kWh)"
@@ -41,6 +41,27 @@
         "data_description": {
           "location": "¿Es correcto el punto del mapa? Entonces sigue.",
           "annual_kwh": "Está en tu última factura anual. Si no lo sabes: unas 2500 para 2 personas, unas 4000 para 4."
+        },
+        "sections": {
+          "energy_meters": {
+            "name": "Calcular con contadores de energía de Home Assistant",
+            "description": "Opcional. Se calcula un valor para revisar con las estadísticas de energía de los últimos 365 días completos.",
+            "data": {
+              "house": "Contador de consumo doméstico",
+              "heat": "Contadores eléctricos de calefacción independientes"
+            },
+            "data_description": {
+              "house": "Selecciona un sensor de consumo acumulado. Si autoconsumes energía solar, selecciona el consumo total en lugar de la importación de la red.",
+              "heat": "Selecciona contadores de calefacción cuyo consumo no esté incluido en el contador doméstico. Elige un contador general de calefacción o cada contador por separado, por ejemplo, el de la bomba de calor y el de la resistencia auxiliar. Para contadores en cascada, usa los sensores de consumo ya calculados en Home Assistant."
+            }
+          }
+        }
+      },
+      "annual_energy": {
+        "title": "Revisar el consumo anual",
+        "description": "Revisa el valor calculado con Home Assistant. Puedes modificarlo antes de continuar.\n\n{meter_report}",
+        "data": {
+          "annual_kwh": "Consumo eléctrico al año (kWh)"
         }
       },
       "pv": {
@@ -3110,6 +3131,9 @@
       }
     },
     "error": {
+      "house_energy_required": "Selecciona primero un contador de consumo doméstico.",
+      "duplicate_energy_meter": "Selecciona cada contador una sola vez, incluido el contador doméstico.",
+      "annual_energy_unavailable": "No hay un consumo anual utilizable (500–100.000 kWh). Comprueba las estadísticas a largo plazo o borra la selección e introduce el consumo anual manualmente.",
       "cannot_connect": "EOS no responde. ¿Está EOS en marcha? ¿Termina la dirección en :8503?",
       "invalid_config": "Esto aún no encaja. Revisa los datos.",
       "victron_host": "Nombre de host / IP del GX: introduce un nombre de host o una dirección IP válidos, sin http://, ruta ni puerto.",
@@ -3335,7 +3359,7 @@
       },
       "site": {
         "title": "Tu casa",
-        "description": "El lugar determina la previsión de sol y tiempo. El consumo anual indica a EOS cuánta electricidad necesita tu casa.",
+        "description": "El lugar determina la previsión de sol y tiempo. El consumo anual indica a EOS cuánta electricidad necesita tu casa.\n\n{meter_report}",
         "data": {
           "location": "Ubicación",
           "annual_kwh": "Consumo eléctrico al año (kWh)"
@@ -3343,6 +3367,27 @@
         "data_description": {
           "location": "¿Es correcto el punto del mapa? Entonces sigue.",
           "annual_kwh": "Está en tu última factura anual. Si no lo sabes: unas 2500 para 2 personas, unas 4000 para 4."
+        },
+        "sections": {
+          "energy_meters": {
+            "name": "Calcular con contadores de energía de Home Assistant",
+            "description": "Opcional. Se calcula un valor para revisar con las estadísticas de energía de los últimos 365 días completos.",
+            "data": {
+              "house": "Contador de consumo doméstico",
+              "heat": "Contadores eléctricos de calefacción independientes"
+            },
+            "data_description": {
+              "house": "Selecciona un sensor de consumo acumulado. Si autoconsumes energía solar, selecciona el consumo total en lugar de la importación de la red.",
+              "heat": "Selecciona contadores de calefacción cuyo consumo no esté incluido en el contador doméstico. Elige un contador general de calefacción o cada contador por separado, por ejemplo, el de la bomba de calor y el de la resistencia auxiliar. Para contadores en cascada, usa los sensores de consumo ya calculados en Home Assistant."
+            }
+          }
+        }
+      },
+      "annual_energy": {
+        "title": "Revisar el consumo anual",
+        "description": "Revisa el valor calculado con Home Assistant. Puedes modificarlo antes de continuar.\n\n{meter_report}",
+        "data": {
+          "annual_kwh": "Consumo eléctrico al año (kWh)"
         }
       },
       "pv": {
@@ -3602,6 +3647,9 @@
       }
     },
     "error": {
+      "house_energy_required": "Selecciona primero un contador de consumo doméstico.",
+      "duplicate_energy_meter": "Selecciona cada contador una sola vez, incluido el contador doméstico.",
+      "annual_energy_unavailable": "No hay un consumo anual utilizable (500–100.000 kWh). Comprueba las estadísticas a largo plazo o borra la selección e introduce el consumo anual manualmente.",
       "cannot_connect": "EOS no responde. ¿Está EOS en marcha? ¿Termina la dirección en :8503?",
       "influx_password_choice": "Una contraseña y una variable de entorno no pueden ir juntas. Vacía este campo para usar la contraseña introducida; si no, vale la variable.",
       "invalid_config": "Comprueba las URL, los límites y los parámetros del controlador",
@@ -4390,6 +4438,13 @@
       "options": {
         "night": "Ejemplo: noche barata (p. ej. Go)",
         "heat": "Ejemplo: tarifa de bomba de calor con franja de mediodía y de noche (p. ej. Heat)"
+      }
+    },
+    "annual_energy_report": {
+      "options": {
+        "recorder_unavailable": "Home Assistant no pudo leer las estadísticas a largo plazo.",
+        "contribution": "`{entity}`: 365 días, {energy} kWh.",
+        "incomplete": "`{entity}`: {days} de 366 valores diarios disponibles, incluido el valor inicial. Comprueba si hay lagunas o datos incoherentes."
       }
     },
     "summary_text": {
