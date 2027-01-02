@@ -128,8 +128,8 @@ onBeforeUnmount(() => {
       <template v-else-if="ready">
         <StatusArea />
         <!-- Here once for all pages, so no page can lack the way back. -->
-        <a v-if="page.name !== 'overview'" class="back" data-back="overview" href="#overview">{{ host.t('nav.back') }}</a>
-        <a v-if="page.name === 'notices'" class="back" data-back="check" href="#check">{{ host.t('nav.back_check') }}</a>
+        <a v-if="page.name !== 'overview'" class="back" href="#overview">{{ host.t('nav.back') }}</a>
+        <a v-if="page.name === 'notices'" class="back" href="#check">{{ host.t('nav.back_check') }}</a>
         <section v-if="page.name === 'overview'" id="overview">
           <OverviewView :edit="page.edit === true" />
           <DayBalance :report="snapshot.accounting as Report | null | undefined" />

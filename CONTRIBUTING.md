@@ -89,14 +89,14 @@ Unter Windows Vitest aus einem Pfad mit großem Laufwerksbuchstaben starten
 Struktur (`frontend/src`):
 
 ```text
-App.vue         Titelleiste, Statusband und die Seite der Adresse; stellt alle Stores bereit
+App.vue         Titelleiste, Statusband, Link zur Übersicht und die Seite der Adresse; stellt alle Stores bereit
 main.ts         Einstieg des Bundles; hängt die App in #app ein
 router/         Hash-Routen (#overview, #forecasts, #battery, #car/<id>, #appliances, #usage/<bericht>, #settings, …)
 views/          Seiten, je eine pro Route (Overview, Forecasts, Device/Car, Appliances, PvWeather, Usage, Notices, Settings)
   __tests__/    Komponententests der Seiten (Vitest)
 components/     UI-Bausteine, nach Bereich gruppiert (app/, car/, device/, forecasts/, overview/, settings/, status/, usage/, weather/)
 composables/    Wiederverwendbare Composition-API-Logik (useForecastOverview, useGoalDraft, usePvForecast, useViewport, …)
-layouts/        Seitenrahmen (DeviceLayout: Zurück, Titel, Einstellungen)
+layouts/        Seitenrahmen (DeviceLayout: Titel, Einstellungen)
 stores/         Zustand per provide/inject: app (Verbindung, Sprache, Aktualisierung) und je Bereich
 utils/          Framework-unabhängige Hilfen: Brücke, Formatierung, Texte, Diagrammmodelle
 types/          TypeScript-Typen des Backend-Vertrags und der Host-Schnittstelle
