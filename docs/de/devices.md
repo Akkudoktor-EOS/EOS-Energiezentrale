@@ -609,6 +609,11 @@ Modbus TCP. Beim Speicher kann sie optional Laden und Entladen begrenzen und, ge
 erlaubt, aus dem Netz laden (kurz an einem Sunny Tripower Smart Energy geprüft).
 [Voraussetzungen, Messwerte und Steuerung](../PLUGINS.md#sma-über-modbus-tcp).
 
+Für **SENEC.Home V2, V2.1 und V3** gibt es eine lokale Anbindung ohne Cloud. Sie liest nur, denn für
+eine Entladesperre ist kein lokaler Befehl bekannt (bisher nur mit einem Geräteemulator geprüft).
+P4, V4 und E4 haben keine lokale Schnittstelle.
+[Voraussetzungen und Messwerte](../PLUGINS.md#senechome-v2-v21-und-v3-über-die-lokale-weboberfläche).
+
 Für **Sungrow**-Hybridwechselrichter (SH, MG) gibt es eine lokale Anbindung per Modbus TCP. Sie
 kann optional Laden und Entladen begrenzen und, getrennt erlaubt, aus dem Netz laden (kurz an
 einem SH10RT-20 geprüft).

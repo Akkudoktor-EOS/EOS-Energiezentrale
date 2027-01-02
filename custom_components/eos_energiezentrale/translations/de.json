@@ -3203,6 +3203,7 @@
       "capacity_missing": "Bitte die Größe in kWh eintragen. Sie steht im Datenblatt oder in der App des Herstellers.",
       "inverter_has_storage": "Dieser Wechselrichter hat einen Akku. Lege ihn stattdessen über „Speicher hinzufügen“ an, sonst plant EOS den Akku nicht ein. Willst du nur die PV-Werte, sende die Seite noch einmal ab.",
       "device_unreachable": "Unter dieser Adresse antwortet das Gerät nicht. Stimmt die Adresse, und ist Modbus TCP am Gerät eingeschaltet? Ist es nur gerade aus, sende die Seite noch einmal ab.",
+      "senec_unanswered": "Unter dieser Adresse antwortet kein SENEC-Speicher mit lokaler Schnittstelle. SENEC.Home P4, V4 und E4 haben keine und lassen sich hier nicht anbinden. Bei V2, V2.1 und V3: Stimmt die Adresse? Ist der Speicher nur gerade aus, sende die Seite noch einmal ab.",
       "st_needed": "Bitte den Normaltarif (ST) eintragen. Er steht im Preisblatt deines Netzbetreibers.",
       "state_values_needed": "Mit Betriebszustand sind beide Zustandslisten nötig, ohne bleiben beide leer.",
       "program_required": "Bitte ein Programm wählen.",
@@ -4342,6 +4343,7 @@
         "victron_ha": "Victron – über die Integration „Victron MQTT“ (HACS)",
         "victron_modbus": "Victron – direkt am GX-Gerät (Modbus)",
         "solaredge_ha": "SolarEdge – über die Integration „SolarEdge Modbus“ in Home Assistant",
+        "senec_http": "SENEC.Home V2, V2.1, V3 – direkt am Gerät",
         "sungrow_modbus": "Sungrow-Hybridwechselrichter (Modbus)"
       }
     },
@@ -4538,6 +4540,7 @@
         "victron": "Victron",
         "other": "Anderer Hersteller (über Home Assistant)",
         "solaredge": "SolarEdge",
+        "senec": "SENEC.Home (V2, V2.1, V3)",
         "sungrow": "Sungrow"
       }
     },
@@ -7142,6 +7145,7 @@
         "other_page_invalid": "Dafür fehlt noch ein Wert auf einer anderen Seite (Messwerte oder Steuerung). Bitte dort ergänzen.",
         "capacity_missing": "Bitte die Größe in kWh eintragen. Sie steht im Datenblatt oder in der App des Herstellers.",
         "device_unreachable": "Unter dieser Adresse antwortet das Gerät nicht. Stimmt die Adresse, und ist Modbus TCP am Gerät eingeschaltet? Ist es nur gerade aus, sende die Seite noch einmal ab.",
+        "senec_unanswered": "Unter dieser Adresse antwortet kein SENEC-Speicher mit lokaler Schnittstelle. SENEC.Home P4, V4 und E4 haben keine und lassen sich hier nicht anbinden. Bei V2, V2.1 und V3: Stimmt die Adresse? Ist der Speicher nur gerade aus, sende die Seite noch einmal ab.",
         "address_in_use": "Dieses Gerät ist schon eingerichtet. Sind es wirklich zwei Geräte unter dieser Adresse, sende die Seite noch einmal ab und gib ihnen später verschiedene Ports oder Modbus-Adressen.",
         "address_duplicate": "Ein anderes Gerät ist schon mit dieser Adresse, diesem Port und dieser Modbus-Adresse eingerichtet. Ändere eine der Angaben.",
         "device_configured": "Das gefundene Gerät ist schon eingerichtet. Du findest es auf der Integrationsseite. Willst du ein weiteres hinzufügen, trage seine Adresse ein.",

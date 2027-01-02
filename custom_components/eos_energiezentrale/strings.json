@@ -3203,6 +3203,7 @@
       "capacity_missing": "Please enter the size in kWh. It is on the data sheet or in the app of the maker.",
       "inverter_has_storage": "This inverter has a battery. Add it with \"Add storage\" instead, otherwise EOS does not plan with the battery. If you only want the PV values, submit the page again.",
       "device_unreachable": "The device does not answer at this address. Is the address right, and is Modbus TCP switched on at the device? If it is just off right now, submit the page again.",
+      "senec_unanswered": "No SENEC storage with a local interface answers at this address. SENEC.Home P4, V4 and E4 have none and cannot be connected here. For V2, V2.1 and V3: is the address right? If the storage is just off right now, submit the page again.",
       "st_needed": "Please enter the standard tariff (ST). It is in the price sheet of your grid operator.",
       "state_values_needed": "With an operating state both lists of states are needed; without one both stay empty.",
       "program_required": "Please choose a program.",
@@ -4342,6 +4343,7 @@
         "victron_ha": "Victron – through the \"Victron MQTT\" integration (HACS)",
         "victron_modbus": "Victron – directly at the GX device (Modbus)",
         "solaredge_ha": "SolarEdge – through the \"SolarEdge Modbus\" integration in Home Assistant",
+        "senec_http": "SENEC.Home V2, V2.1, V3 – directly at the device",
         "sungrow_modbus": "Sungrow hybrid inverter (Modbus)"
       }
     },
@@ -4538,6 +4540,7 @@
         "victron": "Victron",
         "other": "Another maker (through Home Assistant)",
         "solaredge": "SolarEdge",
+        "senec": "SENEC.Home (V2, V2.1, V3)",
         "sungrow": "Sungrow"
       }
     },
@@ -7142,6 +7145,7 @@
         "other_page_invalid": "A value on another page (measurements or control) is still missing. Please add it there.",
         "capacity_missing": "Please enter the size in kWh. It is on the data sheet or in the app of the maker.",
         "device_unreachable": "The device does not answer at this address. Is the address right, and is Modbus TCP switched on at the device? If it is just off right now, submit the page again.",
+        "senec_unanswered": "No SENEC storage with a local interface answers at this address. SENEC.Home P4, V4 and E4 have none and cannot be connected here. For V2, V2.1 and V3: is the address right? If the storage is just off right now, submit the page again.",
         "address_in_use": "This device is already set up. If there really are two devices at this address, submit the page again and give them different ports or Modbus addresses later.",
         "address_duplicate": "Another device is already set up with this address, port and Modbus address. Change one of them.",
         "device_configured": "The device found is already set up. You find it on the integration page. To add another one, enter its address.",
