@@ -1653,7 +1653,8 @@ Ladevorgangs nicht von selbst weiterladen, bleiben so in ihrer Sitzung. Meldet d
 Wallbox ein angeschlossenes Fahrzeug, das auf eine Freigabe wartet (`Preparing`
 ohne Ladevorgang), startet das Plugin den Ladevorgang mit `RemoteStartTransaction`
 und der **Autorisierungskennung für den Fernstart** (Standard `EOS`); der Start gilt
-erst mit der zugehörigen `StartTransaction` als bestätigt. Ladevorgänge, die die
+erst mit der zugehörigen `StartTransaction` als bestätigt. Das Plugin prüft das in den folgenden
+Regelzyklen; fehlt sie nach 30 Sekunden, setzt es 0 A und meldet `ocpp_start_unconfirmed`. Ladevorgänge, die die
 Wallbox selbst startet (RFID-Karte, freies Laden), nimmt das Plugin an und regelt
 sie ebenfalls über das Ladeprofil. Die Energiezentrale übernimmt keine
 Zugangskontrolle; diese bleibt Aufgabe der Wallbox.
@@ -1680,7 +1681,7 @@ Phasen umschalten kann. Nicht jede Wallbox meldet das selbst; deshalb entscheide
 Einstellung. Meldet die Wallbox mit `ConnectorSwitch3to1PhaseSupported` ausdrücklich
 `false`, bleibt die Umschaltung aus und ein Hinweis erscheint.
 
-Für einen Wechsel setzt das Plugin 0 A, wartet auf einen neuen Messwert bis 30 W und sendet
+Für einen Wechsel setzt das Plugin 0 A, wartet auf einen neuen Messwert bis 200 W und sendet
 dann das Ladeprofil mit `numberPhases` 1 oder 3, weiterhin mit 0 A. Erst danach gibt die
 Regelung wieder Strom frei. Sinkt die Leistung nicht innerhalb von 120 Sekunden, entfällt
 der Wechsel.
@@ -1692,13 +1693,14 @@ Zeigen zwei Messungen trotz einphasiger Vorgabe mehrere Phasen oder fehlt die Be
 nach 90 Sekunden Laden, lehnt die Wallbox das Profil ab oder nimmt das Fahrzeug nach dem
 Wechsel 180 Sekunden lang keinen Strom auf, erscheint der Hinweis `wallbox_phases_unconfirmed`. Die Regelung
 rechnet dann mit den gemessenen Phasen weiter, ohne Messwerte je Phase mit drei, und wechselt
-bis zum Abstecken nicht mehr. Für ein einphasiges Fahrzeug die Ladephasen des Fahrzeugs auf
+bis zum Abstecken nicht mehr. Das nächste Fahrzeug beginnt wieder mit drei Phasen. Für ein einphasiges Fahrzeug die Ladephasen des Fahrzeugs auf
 `1` setzen, sonst bleibt der Wechsel auf drei Phasen unbestätigt.
 
 Läuft beim Start der Energiezentrale schon ein Ladevorgang, oder war die Wallbox während des
 einphasigen Ladens neu gestartet oder getrennt, pausiert das Plugin das Laden kurz, bevor es
 wieder Strom freigibt: Die Stellung der Umschaltung ist dann unbekannt. Diese eine Pause sendet
-die gemessene oder zuletzt verlangte Phasenzahl, ohne beides drei Phasen. Lädt ein einphasiges
+die gemessene oder zuletzt verlangte Phasenzahl, sonst und nach einem Neustart der Wallbox ohne
+Messwert drei Phasen. Lädt ein einphasiges
 Fahrzeug an drei Phasen oder fehlen die Messwerte je Phase, kann die Wallbox dabei ausnahmsweise
 unter Last umschalten. Nimmt sie eine Pause mit einer Phase nicht an, sendet das Plugin sie mit drei.
 

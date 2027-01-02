@@ -260,7 +260,6 @@ class Server:
         self.password = None
         self.closed = False
         self.connecting = self.station_fault = self.rebooted = False
-        self.start_pending = False
         self.stack_level = 1
         self.rate_unit = 'A'
         self.remote_trigger = True
@@ -278,7 +277,6 @@ class Server:
 
     def forget_transaction(self):
         self.transaction = None
-        self.start_pending = False
         # Without a transaction nothing is drawn; a known zero is a valid measurement.
         self.watts, self.watts_at, self.watts_time = 0., monotonic(), utc_now()
 
@@ -309,22 +307,30 @@ class Server:
     def doubt_phases(self, rebooted=False):
         """After a reboot or reconnect the relay may be back on three phases."""
         self.doubts += 1
-        if self.can_switch() and self.target == 1:
+        if self.can_switch() and 1 in (self.sent, self.target):
             self.settled = False
             if rebooted:
                 self.sent = None
-            self.expect_phases()
+            if self.used == 1:
+                self.expect_phases()
 
     def release_phases(self):
-        """Unplugged: what the last vehicle showed says nothing about the next one."""
-        self.phases_unconfirmed, self.measured, self.used = False, None, self.target
-        self.phases_pending = False
-        if self.can_switch() and self.target == 1:
-            self.expect_phases()
+        """Unplugged: the next vehicle starts with all phases; the last one says nothing about it.
+
+        ``sent`` stays, so the relay only moves once a charge on other phases is requested.
+        """
+        self.expect_phases()
+        self.phases_pending = self.phases_unconfirmed = False
+        self.target = self.used = self.phases
 
     def reject_phases(self, used=None, target=None):
-        """No further switch until the vehicle is unplugged."""
-        self.used, self.target = used or self.used, target or self.target
+        """No further switch until the vehicle is unplugged.
+
+        Only a measured single phase is calculated as one; anything else could draw three
+        times the calculated power.
+        """
+        self.used = used or (1 if self.measured == 1 else self.phases)
+        self.target = target or self.target
         self.phases_pending, self.phases_unconfirmed = False, True
         self.pending_since = self.no_power_since = None
         self.matches = self.contradictions = 0
@@ -536,7 +542,6 @@ class Server:
                 self.session = None
                 self.status = 'unavailable'
                 self.watts = self.watts_at = self.offered = self.limit = None
-                self.start_pending = False
                 self.changed.notify_all()
             await websocket.close()
         return websocket

@@ -6,6 +6,7 @@ charging session. A transaction is only started remotely while a connected
 vehicle waits for authorization.
 """
 import ipaddress
+import logging
 import os
 import re
 from datetime import timedelta
@@ -16,9 +17,10 @@ from ..sdk import (
     parameters, plugin_operation, report_plugin_read,
 )
 
+_LOGGER = logging.getLogger(__name__)
 PROFILE_RENEW_S = 30  # renew a running limit long before its fallback to 0 A
-START_CONFIRM_S = 8
-PHASE_IDLE_W = 30       # the relay is only asked to switch below this power
+START_CONFIRM_S = 30    # a charger may handle a remote start only in its own control cycle
+PHASE_IDLE_W = 200      # above the standby of a wallbox, far below any charge (6 A are 1380 W)
 PHASE_SETTLE_S = 5      # the idle measurement must be this much newer than the pause
 PHASE_IDLE_WAIT_S = 120 # wait this long for a vehicle to stop
 UNCONFIRMED_A = 6       # single-phase charging may still run on three phases until measured
@@ -75,6 +77,7 @@ class OCPPWallbox(WallboxDriver):
         self.server = None
         self.profile_at = -1000.
         self.features = self._features(values['phase_switching'])
+        self.start_at = None  # when the charger accepted a remote start that has no transaction yet
         self.phase_paused = None  # (monotonic, UTC) of the pause before the relay may move
 
     @staticmethod
@@ -113,6 +116,8 @@ class OCPPWallbox(WallboxDriver):
                 amps = 0.
             enabled = connected and server.transaction is not None and (amps or 0) > 0
             server.watch_phases()
+            if server.status == 'Available':
+                self.phase_paused = None  # The wait belonged to the unplugged vehicle.
             phases, self.phase_problem = server.used_phases(), server.phase_problem()
             switching = server.switching and self.phase_problem is None
             self.features = self._features(switching)
@@ -177,7 +182,7 @@ class OCPPWallbox(WallboxDriver):
             return True
         if self.phase_paused is None or not paused:
             self._limit(0)
-            self.phase_paused = self.phase_paused or (monotonic(), utc_now())
+            self.phase_paused = (monotonic(), utc_now())
             return False
         return (state.watts is not None and state.watts <= PHASE_IDLE_W and state.sample is not None
                 and state.sample >= self.phase_paused[1] + timedelta(seconds=PHASE_SETTLE_S))
@@ -196,9 +201,8 @@ class OCPPWallbox(WallboxDriver):
             return False
         with server.changed:
             if not idle:
-                # A vehicle that ignores the pause is regulated all the same, on the phases it uses.
-                kept = server.kept_phases()
-                server.reject_phases(kept, kept)
+                # A vehicle that ignores the pause is regulated all the same, without moving the relay.
+                server.reject_phases(target=server.kept_phases())
             server.settled, server.sent = True, server.target
         return True
 
@@ -213,38 +217,44 @@ class OCPPWallbox(WallboxDriver):
         limited = self._cautious(amps, state)
         repeated, amps = limited < amps, limited
         with server.changed:
-            idle = ((repeated if server.transaction is not None else server.status != 'Preparing')
+            transaction, waiting = server.transaction, server.status == 'Preparing'
+            if transaction is not None or server.status == 'Available' or server.limit is None:
+                self.start_at = None  # Started, unplugged or connected anew.
+            overdue = self.start_at is not None and monotonic() - self.start_at >= START_CONFIRM_S
+            unconfirmed = overdue and bool(server.limit)
+            if overdue:
+                self.start_at = None  # After a pause in between this is a new start.
+            starting = self.start_at is not None
+            idle = ((repeated if transaction is not None else starting or not waiting)
                     and server.limit == amps
                     and monotonic() - self.profile_at < PROFILE_RENEW_S)
+        if unconfirmed:
+            self._without_late_start()
+            self._operation_context = {'stage':'remote_start_transaction'}
+            raise OCPPError('OCPP transaction start was not confirmed', reason='ocpp_start_unconfirmed')
         if idle:
             return  # Without a vehicle session, or held at the least current, the profile is already in place.
         self._limit(amps)
-        with server.changed:
-            transaction, waiting = server.transaction, server.status == 'Preparing'
-            if transaction is None and waiting:
-                server.start_pending = True
-        if transaction is not None or not waiting:
+        if transaction is not None or not waiting or starting:
             # A running transaction resumes with the new limit; a vehicle that has not yet
             # requested a session starts by itself once it does (the default profile applies).
             return
         try:
             self._operation_context = {'stage':'remote_start_transaction'}
             server.request(call.RemoteStartTransaction(connector_id=server.connector, id_tag=self.settings['id_tag']))
-            with server.changed:
-                if not server.changed.wait_for(lambda: server.transaction is not None or server.session is None,
-                                               timeout=START_CONFIRM_S) or server.transaction is None:
-                    raise OCPPError('OCPP transaction start was not confirmed', reason='ocpp_start_unconfirmed')
         except Exception as error:
             error._plugin_failure_context = dict(self._operation_context)
-            # No late start may inherit a positive default profile.
-            try:
-                self._limit(0)
-            except Exception:
-                pass
+            self._without_late_start()
             raise
-        finally:
-            with server.changed:
-                server.start_pending = False
+        # The transaction is checked in the following cycles: waiting here would block all control.
+        self.start_at = monotonic()
+
+    def _without_late_start(self):
+        """No late start may inherit a positive default profile."""
+        try:
+            self._limit(0)
+        except Exception:  # The failed start is reported; the profile itself falls back to 0 A.
+            _LOGGER.debug('OCPP profile was not reset after a failed start')
 
     def stop_holds(self):
         # Without its own confirmed 0 A profile (after a reconnect or reboot) a vehicle could start.
@@ -271,7 +281,7 @@ class OCPPWallbox(WallboxDriver):
             if self._idle_expired():
                 self.phase_paused = None
                 with server.changed:
-                    server.reject_phases()
+                    server.reject_phases(target=server.kept_phases())
             return False
         with server.changed:
             doubts = server.doubts
@@ -282,7 +292,7 @@ class OCPPWallbox(WallboxDriver):
                 raise
             # The charger refuses these phases: continue with the ones it accepted.
             with server.changed:
-                server.reject_phases()
+                server.reject_phases(target=server.kept_phases())
             return False
         with server.changed:
             # A reboot or reconnect during the command leaves the relay unknown.

@@ -221,15 +221,51 @@ def test_rejected_profile_never_starts_a_transaction_and_logs_without_private_fr
 
 
 def test_accepting_remote_start_without_transaction_is_not_a_confirmed_start(monkeypatch):
-    # Only the outcome after the confirmation period matters, not its real length (8 s).
-    monkeypatch.setattr('custom_components.eos_energiezentrale.energy.plugins.ocpp.START_CONFIRM_S', .3)
+    from custom_components.eos_energiezentrale.energy.plugins import ocpp as plugin
     async def scenario():
         async with station() as (box,cp,_,_):
             cp.confirm_start=False
-            with pytest.raises(OCPPError,match='start was not confirmed'):
+            await asyncio.to_thread(box.charge,10,await asyncio.to_thread(read,box))
+            assert not (await asyncio.to_thread(read,box)).enabled
+            monkeypatch.setattr(plugin,'START_CONFIRM_S',0)
+            with pytest.raises(OCPPError,match='start was not confirmed') as failure:
                 await asyncio.to_thread(box.charge,10,await asyncio.to_thread(read,box))
-            assert not box.server.start_pending
+            assert failure.value.reason=='ocpp_start_unconfirmed'
             assert cp.limits()[-1][0]['limit']==0
+            # The next attempt is a new start.
+            await asyncio.to_thread(box.charge,10,await asyncio.to_thread(read,box))
+            assert [command[0] for command in cp.control()]==['profile','start','profile','profile','start']
+    asyncio.run(scenario())
+
+
+def test_a_charger_that_starts_in_its_next_cycle_gets_one_start_and_keeps_its_limit():
+    # openWB handles a remote start in its own control cycle of 10 s.
+    async def scenario():
+        async with station() as (box,cp,_,_):
+            cp.confirm_start=False
+            for _ in range(3):
+                await asyncio.to_thread(box.charge,16,await asyncio.to_thread(read,box))
+            assert [command[0] for command in cp.control()]==['profile','start']
+            await cp.started('EOS')
+            state=await asyncio.to_thread(read,box)
+            assert state.enabled and state.amps==16
+            assert all(period[0]['limit']==16 for period in cp.limits())
+            assert not [row for row in box.telemetry_status if row['code']=='plugin_operation_failed']
+    asyncio.run(scenario())
+
+
+def test_a_pause_while_the_start_is_open_keeps_a_late_start_at_zero(monkeypatch):
+    from custom_components.eos_energiezentrale.energy.plugins import ocpp as plugin
+    async def scenario():
+        async with station() as (box,cp,_,_):
+            cp.confirm_start=False
+            await asyncio.to_thread(box.charge,10,await asyncio.to_thread(read,box))
+            await asyncio.to_thread(box.pause,await asyncio.to_thread(read,box))
+            assert cp.limits()[-1][0]['limit']==0
+            # Long after the pause a new charge is a new start, not a failed old one.
+            monkeypatch.setattr(plugin,'START_CONFIRM_S',0)
+            await asyncio.to_thread(box.charge,10,await asyncio.to_thread(read,box))
+            assert [command[0] for command in cp.control()][-2:]==['profile','start']
     asyncio.run(scenario())
 
 
@@ -1123,16 +1159,43 @@ def test_a_reboot_during_the_switch_leaves_the_relay_unknown(monkeypatch):
     asyncio.run(scenario())
 
 
-def test_a_single_phase_vehicle_does_not_confirm_the_switch_for_the_next_one(monkeypatch):
+def test_the_next_vehicle_starts_with_three_phases_after_an_idle_pause(monkeypatch):
+    async def scenario():
+        async with switching_station(monkeypatch) as (box,cp,state):
+            await on_one_phase(box,cp,state)
+            await cp.status('Available')
+            state = await asyncio.to_thread(read,box)
+            assert state.phases == 3 and box.phase_problem is None
+            await cp.status('Charging')
+            await asyncio.to_thread(box.charge,16,await sampled(box,cp,2300,0,0))
+            assert cp.limits()[-1] == [{'start_period':0,'limit':0.,'number_phases':1}]
+            await asyncio.to_thread(box.charge,16,await sampled(box,cp,0,0,0))
+            assert cp.limits()[-1][0] == {'start_period':0,'limit':16.,'number_phases':3}
+    asyncio.run(scenario())
+
+
+def test_the_standby_power_of_a_wallbox_does_not_prevent_the_switch(monkeypatch):
+    async def scenario():
+        async with switching_station(monkeypatch) as (box,cp,state):
+            assert await asyncio.to_thread(box.phase,1,state) is False
+            assert await asyncio.to_thread(box.phase,1,await sampled(box,cp,40,0,0)) is False
+            assert cp.limits()[-1] == [{'start_period':0,'limit':0.,'number_phases':1}]
+    asyncio.run(scenario())
+
+
+def test_giving_up_an_unmeasured_switch_calculates_with_three_phases(monkeypatch):
+    from custom_components.eos_energiezentrale.energy.plugins import ocpp as plugin
     async def scenario():
         async with switching_station(monkeypatch) as (box,cp,state):
             await asyncio.to_thread(box.charge,10,await switch(box,cp,1,state))
-            for _ in range(2):
-                await sampled(box,cp,1380,0,0)
-            await cp.status('Available')
-            await cp.status('Charging')
-            await asyncio.to_thread(box.charge,16,await sampled(box,cp,0,0,0))
-            assert cp.limits()[-1][0] == {'start_period':0,'limit':6.,'number_phases':1}
+            state = await sampled(box,cp,total=4140)
+            assert await asyncio.to_thread(box.phase,3,state) is False
+            monkeypatch.setattr(plugin,'PHASE_IDLE_WAIT_S',0)
+            assert await asyncio.to_thread(box.phase,3,await sampled(box,cp,total=4140)) is False
+            state = await asyncio.to_thread(read,box)
+            assert state.phases == 3 and box.phase_problem == 'unconfirmed'
+            # Under load the relay is left alone.
+            assert cp.limits()[-1][0]['number_phases'] == 1
     asyncio.run(scenario())
 
 
