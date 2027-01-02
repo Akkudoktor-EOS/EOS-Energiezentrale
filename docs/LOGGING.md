@@ -251,7 +251,12 @@ wiederholt; `runtime` nennt die Ursache unter `details.reason` mit eigenem Hinwe
 (Deye: Register 1100 liefert `0xFFFF`), `forcible_foreign` (fremde
 erzwungene Ladung/Entladung), `telemetry_missing` (kein gültiger Akkuzustand),
 `device_identity` (anderes Gerät am Anschluss), `protocol_unsupported` (Deye: Protokoll
-älter als V104), `power_limits_invalid`, `limit_unit_missing`
+älter als V104),
+`control_unsupported` (KSTAR: Modell oder Akku nur lesbar),
+`remote_control_unsupported` (KSTAR: parallel geschaltete Wechselrichter), `battery_limits_invalid`
+(KSTAR: Lade- oder Entladeleistung am Gerät auf 0, oder die gemerkten Grenzen fehlen oder sind nicht
+lesbar),
+`power_limits_invalid`, `limit_unit_missing`
 (Speicher über Home Assistant: einer Lade- oder Entladegrenze fehlt die Einheit W oder kW)
 oder `limit_range_unsuitable` (ebenso: ungeeigneter Wertebereich, z. B. `min` über 100 W).
 `device_identity` und `protocol_unsupported` verhindern schon das Lesen: Sie stehen auch in
@@ -366,6 +371,10 @@ Fahrzeuge. Bei Victron-Modbusfehlern werden Leseabschnitt, Unit, Registeradresse
 Anzahl und Ausnahme-Code übernommen, soweit vorhanden. Wiederholungen werden pro
 Plugin-Instanz dedupliziert; ein wieder erfolgreicher Abruf erzeugt einen INFO-Eintrag.
 Dies gilt auch für die bisherige Fronius-Speichergruppe.
+
+Kann die Einrichtung einen Speicher nicht nach Größe, Leistung und Netzzähler fragen, steht der
+Grund unter `configuration/device_nameplate` im Log. Die Seite fragt den Benutzer dann selbst
+nach Größe und Leistung; als Netzquelle wird das Gerät nicht übernommen.
 
 Alle drei Victron-Plugins (`victron_modbus`, `victron_ha`, `victron_gx`) erfassen
 zusätzlich Fehler beim Ermitteln der Leistungsgrenzen, bei ESS-Steuerbefehlen und
@@ -552,6 +561,20 @@ Fehlt beim Fronius-Plugin `fronius_modbus` eine MPPT-Leistung, nennt
 meldet „nicht verfügbar“), `scale_invalid` (Skalierungsfaktor außerhalb −10 bis +10)
 oder `out_of_range` (unplausibler skalierter Wert), dazu Stufe `mppt`, Unit-ID und
 Registeradresse.
+
+Beim KSTAR-Plugin `kstar_modbus` heißt `sign_conflict`, dass die Richtung des Akkus oder der Hausverbrauch, den der
+Wechselrichter meldet, nicht zum Vorzeichen der Leistung passt. `settings_unconfirmed` heißt, dass er auch nach drei
+Wiederholungen einen früheren Wert einer Grenze zeigt, oder dass sich geänderte Grenzen 30 Minuten lang nicht prüfen
+ließen, etwa weil sie nicht lesbar sind oder unter der Adresse kein steuerbares Gerät mehr antwortet.
+`control_resume` erscheint auch, wenn das Gerät Abfragen nur mit Nullen oder einer Ablehnung beantwortet oder sein Akku
+gerade nicht bereit ist, etwa bei einer Störung oder während einer Aktualisierung, obwohl es im Netz erreichbar ist.
+
+Begrenzt ein Plugin den Speicher über Einstellungen, die im Gerät stehen bleiben, gibt es zwei Warnungen mit
+seinem Namen davor: `settings_assumed`, wenn die gemerkten eigenen Einstellungen nicht mehr lesbar sind und
+die im Gerät jetzt als die eigenen gelten, obwohl eine Begrenzung von früher darin stehen kann; und
+`device_exchanged`, wenn unter der Adresse ein anderes Gerät antwortet und im alten noch Begrenzungen
+stehen können. Ändert etwas anderes eine Einstellung, mit der das Plugin gerade begrenzt, wird die Steuerung
+mit `forcible_foreign` abgeschaltet.
 
 Das OCPP-Plugin protokolliert nach jeder Verbindung oder jedem Neustart der Wallbox
 das Ergebnis der automatischen Einrichtung als INFO `OCPP charge point setup`
@@ -770,6 +793,9 @@ If the state of a storage forbids a command, nothing is written and nothing is r
 reads `0xFFFF`), `forcible_foreign` (a forced charge/discharge
 from elsewhere), `telemetry_missing` (no valid battery state), `device_identity` (another
 device at the connection), `protocol_unsupported` (Deye: protocol older than V104),
+`control_unsupported` (KSTAR: model or battery can only be read),
+`remote_control_unsupported` (KSTAR: inverters in parallel), `battery_limits_invalid` (KSTAR: charge or
+discharge power set to 0 at the device, or the remembered limits are missing or cannot be read),
 `power_limits_invalid`, `limit_unit_missing` (storage through Home
 Assistant: a charge or discharge limit has no unit W or kW) or `limit_range_unsuitable`
 (likewise: unsuitable range, e.g. `min` above 100 W). `device_identity` and
@@ -954,6 +980,19 @@ If the `fronius_modbus` plugin lacks an MPPT power, `plugin_measurements_incompl
 names the cause per measurement: `not_implemented` (register reports "not
 available"), `scale_invalid` (scale factor outside -10 to +10) or `out_of_range`
 (implausible scaled value), with stage `mppt`, unit ID and register address.
+
+For the KSTAR plugin `kstar_modbus`, `sign_conflict` means that the direction of the battery or the house consumption
+reported by the inverter does not match the sign of the power. `settings_unconfirmed` means that it still shows a former
+value of a limit after three repetitions, or that changed limits could not be checked for 30 minutes, for example
+because they cannot be read or no device that can be controlled answers at the address any more.
+`control_resume` also appears if the device answers requests with zeros only or refuses them, or if its battery is not
+ready, e.g. because of a fault or an update, although the device can be reached in the network.
+
+If a plugin limits the storage by settings that stay in the device, there are two warnings with its name in
+front: `settings_assumed` when the remembered settings of the user cannot be read any more and those in the
+device now count as such, although a limit of before may be left among them; and `device_exchanged` when
+another device answers at the address and the former one may still have limits. If something else changes a
+setting the plugin is limiting with at the moment, control is switched off with `forcible_foreign`.
 
 After every connection or charger reboot, the OCPP plugin logs the result of its
 automatic setup at INFO as `OCPP charge point setup` (stack level, rate unit, remote
