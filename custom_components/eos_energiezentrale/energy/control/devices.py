@@ -149,6 +149,10 @@ class DeviceSite(BatteryDriver):
         return bool(self.batteries) and all(getattr(driver,'writes_via_home_assistant',False) is True
                                             for _,driver in self.batteries)
 
+    @property
+    def grid_charge_available(self):
+        return all(driver.grid_charge_available for _,driver in self.batteries)
+
     def _read(self,states,now):
         samples=[];snapshots=[]
         for row,driver in self.devices:

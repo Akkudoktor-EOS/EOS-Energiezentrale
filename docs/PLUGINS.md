@@ -16,6 +16,7 @@ wird die Tabelle angepasst.
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
+| KACO blueplanet hybrid NH3 / Modbus TCP | `kaco_modbus` | Emulator | Hardwaretest steht aus |
 | Sungrow hybrid inverter / Modbus TCP | `sungrow_modbus` | Kurzer Hardwaretest | SH10RT-20 am LAN-Anschluss mit Pylontech-Akku: Messwerte, Einrichtung, Netzladen nach Plan, Entladesperre, Freigabe, Neustart während des Netzladens ([#281](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/281)). Offen: Ende des Netzladens ohne Lebenszeichen, Dauerbetrieb, WiNet-S und andere Bauarten |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
 | SolarEdge über Home Assistant (`solaredge_modbus`) | `solaredge_ha` | Kurzer Hardwaretest | Rund 40 Minuten mit fester Befehlsliste an einem SE10K, ohne EOS und ohne laufende Energiezentrale. Regelbetrieb steht aus |
@@ -830,6 +831,143 @@ Steuerung stammen aus Projekten wie evcc und Nutzerberichten, nicht aus einer SM
 Implementierung ist mit einem lokalen Geräteemulator geprüft. An einem Sunny Tripower Smart
 Energy (STP10.0-3SE-40) wurden Messwerte, Entladesperre, Entladegrenze, Netzladen und Freigabe
 jeweils kurz geprüft. Ein Dauerbetrieb und die anderen Bauarten stehen aus.
+
+## KACO blueplanet hybrid NH3 über Modbus TCP
+
+Das Plugin `kaco_modbus` liest den Hybridwechselrichter blueplanet hybrid NH3 (6.0 bis 12.0, M2 und M3)
+mit seinem Akku lokal über den AI-Dongle oder WLAN-Stick. Auf Wunsch sperrt es das Laden oder das
+Entladen. Ab Werk ist die Steuerung aus, dann schreibt es nichts.
+
+**Stand:** Bisher nur mit einem Geräteemulator geprüft, noch an keinem echten Gerät. Die Steuerung
+erst einschalten, wenn Ladestand und Leistungen mit der Anzeige des Geräts übereinstimmen.
+
+| Gerät | Messwerte | Steuerung |
+| --- | --- | --- |
+| blueplanet hybrid NH3 mit einem Akku | ja | ja |
+| blueplanet hybrid NH3 mit zwei Akkus | ja | nein (`two_batteries`): Die Ladestandsgrenzen gelten für beide zugleich |
+| blueplanet hybrid 10.0 TL3, blueplanet gridsave, PV-Wechselrichter wie NX3 und TL3 | nein | nein: andere Schnittstelle, das Plugin lehnt sie ab (`device_identity`) |
+
+**Voraussetzungen**
+
+1. AI-Dongle oder WLAN-Stick mit fester IP-Adresse im lokalen Netz; Port 502 muss erreichbar sein.
+2. Aktuelle Firmware des Sticks. Mit einer alten kann die Netzleistung fehlen.
+3. Nur zum Steuern: Betriebsart **Eigenverbrauch** und keine Zeitpläne in der App des Herstellers. Das
+   Plugin stellt die Betriebsart nie um.
+4. Nur zum Steuern: **ein einziger Regler**. evcc und andere Steuerungen dürfen denselben Akku nicht
+   steuern.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Dongles oder Sticks. |
+| `port`, `unit_id` | Modbus-TCP-Port (Vorgabe 502) und Geräteadresse (Vorgabe 3). |
+| `grid_meter_enabled` | Netzwerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. Die erste Einrichtung wählt das Gerät dafür aus, wenn es gerade eine Netzleistung ungleich 0 W meldet und das Haus noch keine Netzquelle hat. |
+| `remote_control` | Steuerung erlauben, Vorgabe aus. |
+| `battery_charge_power`, `battery_discharge_power` | Höchste Lade- und Entladeleistung in W, nötig mit Steuerung. Das Gerät nennt sie nicht. Es gilt der kleinere Wert aus den Datenblättern von Akku und Wechselrichter. |
+
+**Messwerte**
+
+| Wert | Register (Adresse auf der Leitung) |
+| --- | --- |
+| Ladestand, Akkuleistung | 1621, 1618 (zweiter Akku 1754, 1751), Funktion 4 |
+| PV-Leistung | 1600, Funktion 4 |
+| AC-Leistung des Wechselrichters | 1370, Funktion 4 |
+| Netzleistung | 6433, Funktion 3 |
+| Hausverbrauch | AC-Leistung + Netzleistung |
+
+- Die AC-Leistung ist nur durch ein Dokument des Elektronik-Herstellers belegt. Den Hausverbrauch bitte
+  mit der App vergleichen.
+- Mit zwei Akkus ist der Ladestand der Mittelwert beider und die Leistung ihre Summe. Meldet der zweite
+  Leistung oder Ladestand, aber keine Spannung, fehlen beide Werte, und die Steuerung pausiert solange
+  (`invalid_response`).
+
+**Steuerung** (`remote_control`)
+
+Der Wechselrichter kennt keine Leistungsgrenzen. Das Plugin ändert deshalb nur seine beiden
+Ladestandsgrenzen; die Eigenverbrauchsregelung bleibt beim Gerät.
+
+| Befehl | Wirkung |
+| --- | --- |
+| Volle Leistung | Das Gerät regelt selbst innerhalb der eigenen Grenzen. |
+| Entladen sperren | Untere Grenze (1154) auf den aktuellen Ladestand; PV-Laden bleibt möglich |
+| Laden sperren | Obere Grenze (1153) auf den aktuellen Ladestand |
+| Ruhen | beide Grenzen |
+| Teilgrenze | Der Akku regelt frei, solange er die Grenze einhält. Überschreitet er sie um mehr als 300 W, sperrt das Plugin diese Richtung für 30 Minuten. Die Warnung `blocks_above_limit` im Log weist einmal darauf hin. |
+| Netzladen | Wird nicht angeboten: Die Steuerung sperrt stattdessen das Entladen und meldet das. |
+| Freigabe | Beide Grenzen wieder auf die eigenen Werte |
+
+- **Bei einem Ausfall bleiben die Grenzen stehen**, eine Zeitbegrenzung des Geräts ist nicht bekannt. Mit
+  gesperrtem Entladen lädt der Akku weiter aus PV, entlädt aber nicht. Das Plugin merkt sich deshalb die
+  eigenen Grenzen, bevor es sie ändert, und stellt sie nach einem Neustart wieder ein. Vor dem Entfernen
+  der Energiezentrale die Steuerung ausschalten und prüfen, dass beide Grenzen am Gerät wieder stimmen.
+- **Neue IP-Adresse:** Vorher bitte die Steuerung ausschalten, denn die gemerkten Grenzen gehören zur Adresse.
+  **Bekannte Grenze:** Ändert sich die Adresse, während das Plugin sperrt, bleibt die Sperre stehen, und das
+  Plugin hält sie unter der neuen Adresse für eine eigene Grenze: Sie steht auf dem damaligen Ladestand und ist
+  von einer eigenen nicht zu unterscheiden. Nur wenn beide Grenzen gleich sind, steuert es nicht und meldet
+  `soc_limits_invalid`. Dann bitte beide Grenzen am Gerät prüfen. Dasselbe gilt, wenn die Datei
+  `held_limits.json` verloren gegangen ist.
+- **Eigene Grenzen nur bei ausgeschalteter Steuerung ändern.** Findet das Plugin in einer Grenze einen
+  Wert, der weder der eigene noch von ihm ist, lässt es ihn stehen und merkt ihn sich als eigenen. Hat er
+  eine Sperre ersetzt, endet die Steuerung mit `forcible_foreign`. Nach einem Neustart kann es ihn nur
+  außerhalb des Bereichs erkennen, in dem es selbst gesperrt haben könnte.
+- Die Grenzen sind Einstellungen des Geräts. Das Plugin schreibt sie deshalb nur, wenn sich der Befehl
+  ändert; bei einer Teilgrenze sind das je Richtung in der Regel höchstens zwei Schreibvorgänge in
+  30 Minuten. Eine Sperre zieht es erst nach, wenn sich der Ladestand um 2 % von der Grenze entfernt hat
+  und der Akku in die gesperrte Richtung arbeitet.
+- **Hilfe des Speichers fürs E-Auto:** Solange der Speicher beim PV-Laden des Autos aushilft, sperrt ein
+  einzelner Speicher das Laden. Jeder Beginn und jedes Ende der Hilfe ändert dafür eine Grenze, bei
+  wechselnder Bewölkung also öfter. Hat eine Teilgrenze das Entladen gerade für 30 Minuten gesperrt, gibt das
+  Plugin es zu Beginn der Hilfe wieder frei. **Bekannte Grenze:** War das Laden schon vorher gesperrt, erkennt
+  es den Beginn nicht; dann bleibt das Entladen bis zum Ablauf der 30 Minuten gesperrt.
+- **Kurze Ausfälle:** Fehlen Ladestand, Akkuleistung, Betriebsart oder Grenzen, lehnt der Stick eine Abfrage
+  vor einem Befehl ab oder ist er ausgelastet (Modbus-Ausnahme 5 und 6), pausiert die Steuerung
+  (`invalid_response`). Danach macht sie von selbst weiter. Fehlen nur Betriebsart, Zustand, Seriennummer oder Grenzen, während
+  Ladestand und Akkuleistung ankommen, schaltet sie sich nach 30 Minuten aus und stellt die eigenen Grenzen
+  zurück. Lehnt der Stick das Schreiben einer Grenze ab, schaltet sie sich sofort aus. Betrifft das die
+  Hilfe fürs E-Auto, endet nur diese Hilfe, und nach 15 Minuten folgt der nächste Versuch.
+- Zeigt das Gerät nach fünf Minuten noch einen früheren Wert, schreibt das Plugin den aktuellen erneut,
+  höchstens dreimal: eine Sperre nur mit dem nächsten Befehl, die eigenen Grenzen von selbst. Danach
+  meldet es `settings_unconfirmed`. Solange es sperrt, versucht es das alle 6 Stunden wieder, nach dem
+  Zurückstellen nicht mehr. Zeigt das Gerät eine Sperre eine Stunde nach dem letzten Schreiben noch, beginnt
+  die Zählung neu. Dieselbe Meldung kommt, wenn sich die Grenzen 30 Minuten lang nicht lesen
+  lassen, solange eine Sperre oder ihr Zurückstellen offen ist.
+- Ob eine Sperre wirkt, prüft das Plugin an der Akkuleistung. Fließen trotz Sperre mehr als 300 W, sendet
+  es nach 75 s erneut und meldet nach 150 s `readback_mismatch`. Dann schreibt es keine Sperre mehr, sondern
+  nur noch die eigenen Grenzen zurück. Solange die Leistung sinkt (um je 500 W), wartet das Plugin weiter.
+- **Austausch des Wechselrichters:** Mit den eigenen Grenzen merkt sich das Plugin eine Prüfzahl der
+  Seriennummer (SunSpec, Register 50052). Antwortet unter der Adresse ein anderer Wechselrichter, schreibt
+  es nichts und meldet `device_identity`. Bleibt es fünf Minuten dabei, vergisst es die gemerkten Grenzen und
+  warnt im Log mit `device_exchanged`: Der frühere Wechselrichter kann noch gesperrt sein. Nennt ein Gerät
+  keine Seriennummer, liest das Plugin nur und lehnt Befehle mit `invalid_response` ab.
+- Lassen die Grenzen im Gerät keinen Spielraum (untere nicht kleiner als obere), steuert das Plugin nicht
+  und meldet `soc_limits_invalid`. Steht das Gerät auf Vorgabe von außen, meldet es `forcible_foreign`, in
+  einer anderen Betriebsart `storage_mode`.
+- Sind die gemerkten eigenen Grenzen nicht mehr lesbar, schreibt die Freigabe nichts und meldet
+  `soc_limits_invalid`. Der nächste Befehl nimmt dann die Grenzen im Gerät als die eigenen, auch wenn noch
+  eine Sperre darin steht. Die Warnung `settings_assumed` im Log weist einmal darauf hin; bitte beide
+  Grenzen am Gerät prüfen.
+- Bei 0 % Ladestand und einer eigenen unteren Grenze von 0 % sperrt das Plugin das Laden nicht
+  (`limit_not_returnable`): Eine obere Grenze von 0 könnte es nicht von einer leeren Antwort unterscheiden.
+- Meldet der Wechselrichter eine Störung (Register 1308, Funktion 4), sendet das Plugin keine neuen
+  Befehle und meldet `storage_fault`. Danach macht die Steuerung von selbst weiter; dauert die Störung
+  länger als 30 Minuten, schaltet sie sich aus. Das Register ist nur
+  durch das Dokument des Elektronik-Herstellers belegt; kennt der Stick es nicht, entfällt die Prüfung. Hat
+  das Gerät seinen Zustand schon einmal gemeldet und fehlt er dann fünf Minuten lang, sendet das Plugin
+  ebenfalls keine neuen Befehle (`invalid_response`).
+- Beim Ruhen können beide Grenzen gleich sein. Wie sich das Gerät genau dann verhält, ist nicht belegt.
+- **Speichergruppen:** Jeder Wechselrichter regelt weiter selbst und sperrt nur eine Richtung, die der Plan
+  nicht erlaubt. Beim Eigenverbrauch mit voller Leistung ändert das Plugin deshalb keine Grenze. Eine
+  Entladegrenze der Gruppe vergleicht es je Gerät mit dessen Anteil am Verbrauch; ist der um mehr als 300 W
+  größer, sperrt es das Entladen für 30 Minuten. **Bekannte Grenze:** Eine Ladegrenze über 0 W hält es in der
+  Gruppe nicht ein, denn die Gruppe nennt keinem Gerät seinen Anteil am Überschuss.
+- Spitzenkappung arbeitet mit wechselnden Teilgrenzen. Sie ist mit diesem Gerät nur eingeschränkt sinnvoll,
+  weil das Entladen dann oft gesperrt ist.
+
+Entladen ins Netz und eine Einspeisesperre bietet das Plugin nicht an.
+
+Quellen: AISWEI (Hersteller der Elektronik), Registerbeschreibung `MB001_ASW GEN-Modbus-en` V2.1.7, und
+KACO, SunSpec-Tabelle für den hybrid NH3 vom 17.03.2025 (nur Adressen und Werte);
+[evcc](https://github.com/evcc-io/evcc) (MIT) und die Messungen von Nutzern dort im Pull Request 37500.
+Alle Messungen am NH3 stammen von einem einzelnen Gerät.
 
 ## Sungrow-Hybridwechselrichter über Modbus TCP
 
@@ -1934,6 +2072,20 @@ Die Regelung speichert nur Änderungen, sofort auf den Datenträger (`held_limit
 offene Rückgabe nach dem Start nach. Derzeit nutzen das `victron_modbus` und
 `sungrow_modbus`.
 
+**Grenzen, die dauerhaft im Gerät stehen.** Begrenzt ein Plugin den Speicher über Einstellungen ohne
+Zeitlimit, übernimmt `KeptSettings` (`energy/plugins/_transport/kept_settings.py`) das Merken, Bestätigen,
+Wiederholen und Zurückstellen, für jede Einstellung einzeln. Das Plugin leitet eine Klasse ab, nennt
+Register und mögliche Werte und liefert `read`, `write`, `refused` und `possible`; `device` erkennt auf
+Wunsch ein ausgetauschtes Gerät, `valid` Werte, die einzeln möglich sind, aber nicht zusammen passen. Der
+Treiber ruft `confirm` bei jeder Messung, auch einer gescheiterten, `command` für einen Befehl und `give_back`
+für die Freigabe auf. Vor jedem Schreiben werden Gerät und Einstellungen neu gelesen; die Funktion, die `command`
+die Grenzen nennt, läuft danach und rechnet mit der Messung, die dann gilt. Ein Befehl endet mit der ersten
+Anfrage, die scheitert; die Rückgabe macht mit den übrigen Einstellungen weiter. Ein Wert ohne Antwort wird
+höchstens dreimal hintereinander gesendet, dann entscheidet nach `SETTLE_S`, was das Gerät zeigt. Sind die
+gemerkten Werte nicht brauchbar, schreibt die Freigabe nichts und scheitert; der nächste Befehl nimmt die Werte
+im Gerät als die des Nutzers. Ausgenommen sind Werte in `BLOCKS`, die den Speicher sperren: Dann muss der Nutzer
+sie zuerst am Gerät ändern.
+
 Ein Plugin mit eigenem Transport kann den Probebetrieb trotzdem anbieten, wenn es `shadow_capable = True`
 setzt (Klassenattribut von `WallboxDriver`). Es übergibt dann **jeden** Schreibzugriff zuerst an
 `self.ha.hold(schlüssel, wert)` (der Schlüssel ist der eigene Name der Einstellung, etwa `goe.amp`) und
@@ -2100,6 +2252,9 @@ und Wechselrichterleistung abgeleitete Messung nicht als Standortsumme verwendet
 Speicher können `nameplate(self)` implementieren und ein `BatteryNameplate` liefern (Größe, größte
 Lade- und Entladeleistung, Hybrid, misst den Netzanschluss; `None`, wo das Gerät nichts sagt). Die
 Einrichtung fragt es einmal, nachdem die Adresse feststeht, nur lesend, und schlägt die Werte vor.
+Ein Passwortfeld mit `required=True` steht mit auf der Adressseite. Braucht das Plugin weitere Pflichtangaben,
+z. B. eine Zählrichtung, fragt die geführte Einrichtung erst beim Speichern und übernimmt dann nur noch,
+ob das Gerät den Netzanschluss misst.
 
 Speicher können `power_limits(self, states)` implementieren und aktuelle
 Hardwaregrenzen als Tupel `(max_charge_w, max_discharge_w)` melden. `None` verwendet
