@@ -220,7 +220,7 @@ charging plan** (`eos_vehicle_goals`). Then, for each assigned vehicle with a wa
 | Value | Behaviour |
 |---|---|
 | Target charge and departure | are sent to EOS; a charging goal set there is replaced, and cleared without a goal |
-| Highest state of charge | stays; only a higher goal raises it, and the former value returns afterwards (not after a restart in between) |
+| Highest state of charge | stays; only a higher goal raises it, and the former value returns afterwards |
 | State of charge and charging power | are sent to EOS as measurements |
 | Battery size, highest charging power, charging steps | are read from EOS every minute and taken over, never changed |
 
@@ -232,12 +232,14 @@ unplugged. If you decline or the values go missing later, the charging plan paus
 **PV** keep working.
 
 Without the charging plan the wallbox does not follow the plan of EOS, even if the car is in it; **Fast** and **PV** remain.
-When it is switched off or the mode changes, the Energiezentrale removes the charging goal it sent from EOS.
+When it is switched off or the mode changes, the Energiezentrale removes the charging goal it sent from EOS
+(remembered in `vehicle_goals.json`). Coming from the default mode, it also sets the highest state of charge to 100 %, so that
+EOS can plan the car again. If EOS does not answer at that moment, the goal stays there and the log says so.
 **Run the setup again** is not offered in this mode, because it would write the configuration.
 
 If the wallbox delivers less than EOS assumes, the Energiezentrale charges with the possible power and names both values in a
-note: EOS then plans too short a time, so adjust the charging power in EOS. If several vehicles share wallboxes, EOS plans with the
-battery size of the vehicle assigned to the wallbox. If another tool regularly resets the EOS configuration, the charging
+note: EOS then plans too short a time, so adjust the charging power in EOS. If several vehicles share wallboxes, the
+battery size of EOS only applies to the wallbox's own vehicle; another one keeps the size entered for it. If another tool regularly resets the EOS configuration, the charging
 goal is lost; "read the plan only" is meant for that.
 
 ## EOS is planned from outside

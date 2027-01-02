@@ -257,7 +257,7 @@ E-Auto-Ladeplanung** (`eos_vehicle_goals`) einschaltest. Dann gilt für jedes zu
 | Wert | Verhalten |
 |---|---|
 | Ziel-Ladestand und Abfahrt | gehen an EOS; ein dort eingetragenes Ladeziel wird ersetzt, ohne Ladeziel gelöscht |
-| Höchstladestand | bleibt; nur ein höheres Ziel hebt ihn an, danach kommt der alte Wert zurück (nicht nach einem Neustart dazwischen) |
+| Höchstladestand | bleibt; nur ein höheres Ziel hebt ihn an, danach kommt der alte Wert zurück |
 | Ladestand und Ladeleistung | gehen als Messwerte an EOS |
 | Akkugröße, höchste Ladeleistung, Ladestufen | werden jede Minute aus EOS gelesen und übernommen, nie geändert |
 
@@ -270,13 +270,15 @@ abgestecktem Auto. Lehnst du ab oder fehlen die Werte später, pausiert die Lade
 **Schnell** und **PV** funktionieren weiter.
 
 Ohne E-Auto-Ladeplanung folgt die Wallbox dem Plan von EOS nicht, auch wenn er das Auto enthält; es bleiben **Schnell**
-und **PV**. Beim Ausschalten und beim Wechsel des Modus löscht die Energiezentrale das von ihr gesendete Ladeziel in EOS.
+und **PV**. Beim Ausschalten und beim Wechsel des Modus löscht die Energiezentrale das von ihr gesendete Ladeziel in EOS
+(gemerkt in `vehicle_goals.json`). Kommt sie von **Energiezentrale versorgt EOS**, setzt sie den Höchstladestand dabei auf
+100 %, damit EOS das Auto wieder einplanen kann. Antwortet EOS in diesem Moment nicht, bleibt das Ziel stehen; das Log nennt es.
 **Einrichtung erneut ausführen** gibt es in diesem Modus nicht, weil sie die Konfiguration schreiben würde.
 
 Liefert die Wallbox weniger, als EOS annimmt, lädt die Energiezentrale mit der möglichen Leistung und
 nennt beide Werte in einem Hinweis: EOS plant dann zu kurz, die Ladeleistung gehört in EOS angepasst.
-Teilen sich mehrere Fahrzeuge Wallboxen, plant EOS mit der Akkugröße des Fahrzeugs, das der Wallbox
-zugeordnet ist. Setzt ein anderes Werkzeug die EOS-Konfiguration regelmäßig zurück, geht das Ladeziel
+Teilen sich mehrere Fahrzeuge Wallboxen, gilt die Akkugröße aus EOS nur für das eigene Fahrzeug der Wallbox; ein anderes
+behält seine eingetragene Größe. Setzt ein anderes Werkzeug die EOS-Konfiguration regelmäßig zurück, geht das Ladeziel
 verloren; dafür ist „nur Plan lesen“ gedacht.
 
 ## EOS wird von außen geplant

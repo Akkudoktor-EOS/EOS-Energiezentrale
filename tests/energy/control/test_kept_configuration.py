@@ -202,3 +202,55 @@ def test_a_highest_soc_changed_in_eos_meanwhile_counts():
         backend.vehicle['max_soc_percentage'] = 100
         eos.set_vehicle_goal('ev1', 0, None)
     assert backend.vehicle['max_soc_percentage'] == 100
+
+
+def client(tmp_path, external=True):
+    return EOS('http://eos:8503', external=external, vehicle_goals=True, goal_file=tmp_path / 'vehicle_goals.json')
+
+
+@pytest.mark.parametrize('applied', (True, False))
+def test_a_lost_answer_and_a_restart_do_not_lose_the_highest_soc(tmp_path, applied):
+    backend = VehicleInEOS(60)
+
+    def late(url, *, method='GET', **arguments):
+        if method == 'PUT':
+            if applied:
+                backend.request(url, method=method, **arguments)
+            raise TimeoutError
+        return backend.request(url, method=method, **arguments)
+    target = 'custom_components.eos_energiezentrale.energy.adapters.eos_api.request'
+    with patch(target, late), pytest.raises(TimeoutError):
+        client(tmp_path).set_vehicle_goal('ev1', 80, NOW)
+    with patch(target, backend.request):
+        client(tmp_path).set_vehicle_goal('ev1', 80, NOW)
+        assert backend.vehicle['max_soc_percentage'] == 80
+        assert client(tmp_path).release_vehicle_goal('ev1') is True
+        assert (backend.vehicle['min_soc_percentage'], backend.vehicle['max_soc_percentage']) == (0, 60)
+        assert client(tmp_path).release_vehicle_goal('ev1') is False
+
+
+@pytest.mark.parametrize('goal', (80, 0))
+def test_leaving_the_default_mode_lets_eos_plan_the_car_again(tmp_path, goal):
+    backend = VehicleInEOS(90)
+    with patch('custom_components.eos_energiezentrale.energy.adapters.eos_api.request', backend.request):
+        client(tmp_path, external=False).set_vehicle_goal('ev1', goal, NOW if goal else None)
+        assert client(tmp_path, external=False).release_vehicle_goal('ev1') is True
+    assert (backend.vehicle['min_soc_percentage'], backend.vehicle['max_soc_percentage']) == (0, 100)
+
+
+def test_a_goal_of_somebody_else_is_never_removed(tmp_path):
+    backend = VehicleInEOS(90)
+    (tmp_path / 'vehicle_goals.json').write_text('[broken', encoding='utf-8')
+    with patch('custom_components.eos_energiezentrale.energy.adapters.eos_api.request', backend.request):
+        assert client(tmp_path).release_vehicle_goal('ev1') is False
+    assert backend.vehicle['min_soc_percentage'] == 20
+
+
+def test_the_capacity_of_eos_counts_for_the_own_car_of_each_wallbox(case):
+    keep(case)
+    case.app.car_profiles = {'vehicle': {}, 'second': {}}
+    case.app.apply_eos_vehicle(dict(VALUES), NOW)
+    assert case.app.config.options['capacity_wh'] == 60000
+    case.app.assigned_car = 'second'
+    case.app.apply_eos_vehicle({**VALUES, 'capacity_wh': 41000}, NOW)
+    assert case.app.config.options['capacity_wh'] == 60000

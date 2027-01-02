@@ -18,6 +18,7 @@ from ..eos.vehicle_values import completion, missing_values, vehicle_values
 from ..sdk.failures import BatteryMissing, BackendError, SolutionStartUnknown
 from ..sdk.http import base_url, configuration_lock, request, set_backend_timeout
 from ..sdk.values import instant, number
+from .goal_records import GoalRecords
 from .native_forecast import ALGORITHM, FORECAST_HOURS, OUTLOOK, OUTLOOK_HOLD, frame
 from .native_forecast import plan_value as native_plan_value
 
@@ -109,16 +110,15 @@ def devices_without_soc(solution):
 PROFILE_NAME = re.compile(r'[A-Za-z0-9_.-]{1,64}\Z')
 
 class EOS:
-    def __init__(self, url, timeout=None, external=False, vehicle_goals=False):
+    def __init__(self, url, timeout=None, external=False, vehicle_goals=False, goal_file=None):
         """``timeout`` applies to every request to this EOS peer; validation passes none.
 
         ``external``: the configuration of this EOS is not ours, so the writes below are refused;
-        ``vehicle_goals`` still allows the vehicle goal and measured values."""
+        ``vehicle_goals`` still allows the vehicle goal and measured values. ``goal_file`` keeps which goals were sent."""
         self.url = base_url(url)
         self.external = external
         self.vehicle_goals = vehicle_goals
-        # While the configuration is kept: {vehicle: (highest SoC EOS had, the one a higher goal needed)}.
-        self._raised_maximum = {}
+        self.goal_records = GoalRecords(goal_file)
         self._configuration_lock = configuration_lock(self.url)
         if timeout is not None:
             set_backend_timeout(self.url, eos_timeout(timeout))
@@ -614,6 +614,17 @@ class EOS:
         with self._configuration_lock:
             self._set_vehicle_goal(resource, target, departure)
 
+    def release_vehicle_goal(self, resource):
+        """Take a goal of ours out of EOS before the vehicle is no longer planned from here.
+
+        Returns False when none was sent: what EOS has then belongs to somebody else."""
+        self.goal_writable()
+        with self._configuration_lock:
+            if self.goal_records.get(self.url, resource) is None:
+                return False
+            self._set_vehicle_goal(resource, 0, None, release=True)
+        return True
+
     def _cleared_maximum(self, vehicle):
         """Highest SoC [%] without a goal: no charging, but never an empty SoC range.
 
@@ -638,10 +649,11 @@ class EOS:
     def _kept_maximum(self, resource, vehicle):
         """The highest SoC [%] EOS had before a higher goal raised it; None when it has none."""
         current = number(vehicle.get("max_soc_percentage"))
-        original, raised = self._raised_maximum.get(resource, (None, None))
-        return original if raised is not None and current == raised else current
+        entry = self.goal_records.get(self.url, resource) or {}
+        original, written = number(entry.get('kept')), number(entry.get('written'))
+        return original if original is not None and current == written else current
 
-    def _set_vehicle_goal(self, resource, target, departure):
+    def _set_vehicle_goal(self, resource, target, departure, release=False):
         configuration = request(self.url + "/v1/config")
         vehicles = configured_vehicles(configuration)
         if not isinstance(vehicles, dict) or not isinstance(vehicles.get(resource), dict):
@@ -652,13 +664,19 @@ class EOS:
             kept = self._kept_maximum(resource, current)
             maximum = max(kept, target) if kept is not None else current.get("max_soc_percentage")
         else:
-            kept, maximum = None, target or self._cleared_maximum(current)
+            # Released, EOS may plan the vehicle again; without a goal it stays out of the plan.
+            kept, maximum = None, 100 if release else target or self._cleared_maximum(current)
         desired = {"min_soc_percentage": target, "max_soc_percentage": maximum,
                    "min_soc_deadline_datetime": departure.isoformat() if departure else None}
         if departure is None:
             desired["min_soc_max_duration_h"] = None
+        # Without a goal nothing of ours is left in a kept configuration; otherwise the limit still is.
+        ours = None if release or self.external and not target else {'kept': kept, 'written': maximum if self.external else None}
         if all(current.get(key) == value for key, value in desired.items()):
+            self.goal_records.put(self.url, resource, ours)
             return
+        if ours is not None:
+            self.goal_records.put(self.url, resource, ours)
         updated = updated_collection(vehicles,resource,desired)
         request(self.url + "/v1/config/devices/electric_vehicles", method="PUT", payload=updated)
         confirmed = request(self.url + "/v1/config")["devices"]["electric_vehicles"][resource]
@@ -666,7 +684,4 @@ class EOS:
                 or instant(confirmed.get("min_soc_deadline_datetime")) != departure
                 or (departure is None and confirmed.get("min_soc_max_duration_h") is not None)):
             raise BackendError("EOS hat das Ladeziel nicht bestätigt", reason='goal_unconfirmed', fields=desired.keys())
-        if kept is not None and maximum > kept:
-            self._raised_maximum[resource] = (kept, maximum)
-        else:
-            self._raised_maximum.pop(resource, None)
+        self.goal_records.put(self.url, resource, ours)

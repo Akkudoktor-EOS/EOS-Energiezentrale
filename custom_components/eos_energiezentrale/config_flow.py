@@ -713,18 +713,18 @@ class OptionsFlow(HouseCheckMixin, VehicleValuesMixin, GuidedSetupMixin, config_
         return self.async_create_entry(title='', data={**self.config_entry.options, VEHICLE_GOALS_OPTION: self.goals})
 
     async def clear_goals(self):
-        """Take the goals this integration sent out of an EOS whose configuration is kept; nobody else would.
+        """Take the goals this integration sent out of an EOS it no longer plans the vehicles of; nobody else would.
 
         Only a hint in the log when EOS does not answer: nothing here follows its charging plan any more."""
         coordinator = getattr(self.config_entry, 'runtime_data', None)
         if not vehicle_goals(global_options(self.config_entry)) or not hasattr(coordinator, 'vehicle_controllers'):
             return
         for app in coordinator.vehicle_controllers():
-            if getattr(app, 'goal', None) is None:
-                continue
             resource = app.config.options['vehicle_resource']
+            if app.config.options.get('wallbox_type') == 'none' or not resource:
+                continue
             try:
-                await self.hass.async_add_executor_job(app.config.eos.set_vehicle_goal, resource, 0, None)
+                await self.hass.async_add_executor_job(app.config.eos.release_vehicle_goal, resource)
             except (BackendError, OSError, ValueError) as error:
                 _LOGGER.warning('Vehicle goal was not removed from EOS: resource=%s exception=%s', resource, type(error).__name__)
 
@@ -804,10 +804,13 @@ class OptionsFlow(HouseCheckMixin, VehicleValuesMixin, GuidedSetupMixin, config_
                     # Another address may be another EOS: until it announces itself there, the entry follows none.
                     self.hass.config_entries.async_update_entry(self.config_entry, unique_id=DOMAIN)
                 saved = {**global_options(self.config_entry), **user_input}
-                if group == 'connection' and not planning_mode(saved) == planning_mode(base) == 'keep':
-                    # Off until it is switched on for the configuration that is kept from now on.
-                    saved[VEHICLE_GOALS_OPTION] = False
-                    if planning_mode(base) == 'keep':
+                if group == 'connection':
+                    mode, before = planning_mode(saved), planning_mode(base)
+                    other_eos = not same_url(base.get('eos_url'), values['eos_url'])
+                    if not mode == before == 'keep' or other_eos:
+                        # Off until it is switched on for the configuration that is kept from now on.
+                        saved[VEHICLE_GOALS_OPTION] = False
+                    if mode != before or other_eos and before == 'keep':
                         await self.clear_goals()
                 return self.async_create_entry(title="", data=without_devices(saved))
         resources = await self.hass.async_add_executor_job(eos_batteries, values) if group == 'connection' else None

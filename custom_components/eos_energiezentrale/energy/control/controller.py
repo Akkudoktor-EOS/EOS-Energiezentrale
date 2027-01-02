@@ -853,8 +853,8 @@ class Controller:
             self.vehicle_profile_at = now
         self.eos_vehicle = values
         self.errors.pop('vehicle_limits', None)
-        if len(self.car_profiles) < 2:
-            # Several vehicles sharing wallboxes keep their own capacity.
+        if len(self.car_profiles) < 2 or self.assigned_car == self.assignment_point:
+            # Another vehicle at this wallbox keeps its own capacity.
             self.config.options['capacity_wh'] = values['capacity_wh']
 
     def vehicle_limits_ready(self):

@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 
 from ..sdk.states import ENTITY
 from ..adapters.eos_api import EOS, EOS_TIMEOUT_S
+from ..adapters.goal_records import FILE as GOAL_FILE
 from ..adapters.influx import Influx
 from ..sdk.planning import external_planning, planning_mode, vehicle_goals
 from ..sdk.values import instant, number
@@ -218,7 +219,7 @@ class Configuration:
             self.options = options
         self.wallbox = WALLBOX_DRIVERS[options["wallbox_type"]](self.area_adapter(ha,'vehicle'), json.loads(options["wallbox_parameters"]))
         self.eos = EOS(options["eos_url"], options.get("eos_timeout_s", EOS_TIMEOUT_S), external_planning(options),
-                       vehicle_goals(options))
+                       vehicle_goals(options), Path(directory) / GOAL_FILE)
         # The mode is fixed for this load; changing the option reloads the entry.
         self.external_planning = external_planning(options)
         mode = planning_mode(options)
