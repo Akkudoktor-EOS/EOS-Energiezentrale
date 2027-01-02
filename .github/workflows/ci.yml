@@ -254,10 +254,6 @@ jobs:
         with:
           category: integration
           comment: "false"
-          # GitHub's description/topics/license belong to the repository/default
-          # branch. Pending branches validate their own license in the step above.
-          # Keep GitHub metadata checks mandatory once the change reaches main.
-          ignore: ${{ github.ref == 'refs/heads/main' && 'brands' || 'brands description license topics' }}
 
   release_metadata:
     name: Release metadata

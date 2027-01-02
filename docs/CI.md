@@ -19,8 +19,9 @@ Verpflichtender Sammelstatus: **Required checks**. Er hängt ab von:
 - Bandit, Semgrep CE für Python/JavaScript (Regeltests und Scan), pip-audit für
   Entwicklungs-/HA-Testabhängigkeiten und Trivy-Geheimnisscan; auf `main` zusätzlich
   täglich als Zeitplan-Lauf.
-- Home-Assistant-hassfest und HACS-Validierung. Der Brands-Katalog ist für dieses
-  benutzerdefinierte Repository nicht erforderlich und wird nicht geprüft.
+- Home-Assistant-hassfest und HACS-Validierung ohne Ausnahmen, wie sie der
+  HACS-Standardkatalog verlangt. Für die Markenprüfung genügt
+  `custom_components/eos_energiezentrale/brand/icon.png`.
 - Changelog-Kategorien, automatische Versionsplanung und Schutz vor Wiederverwendung eines Tags.
 
 Containerbau, Container-Vulnerability-Scan und GHCR-Publish entfallen, weil kein
@@ -322,15 +323,14 @@ Pfade und Inhalte der ausgelieferten Bundle-Dateien. HACS installiert diesen Tag
 ## HACS-Prüfungen für Repository-Metadaten
 
 HACS liest Beschreibung, Topics und die von GitHub erkannte Lizenz aus den
-Repository-Metadaten. Eine LICENSE-Datei nur im Feature-Branch reicht für die
-GitHub-Lizenzerkennung noch nicht aus. Deshalb werden in Feature-/Bugfix-Branches,
-Pull Requests und der Merge Queue diese drei externen Checks übersprungen;
-`tools/validate_hacs_metadata.py` prüft dort weiterhin die vollständige Apache-2.0-
-Lizenz im Root und Integrationsordner sowie die vorgesehenen Metadaten. Auf main
-bleiben die GitHub-Prüfungen aktiv. Quellcode- und Sicherheitsprüfungen laufen unverändert.
+Repository-Metadaten, also aus den GitHub-Daten des Repositories und nicht aus dem
+geprüften Branch. Diese drei Prüfungen laufen auf allen Branches, in Pull Requests und
+in der Merge Queue; in Forks überspringt die HACS-Action sie selbst.
+`tools/validate_hacs_metadata.py` prüft zusätzlich im Checkout die vollständige
+Apache-2.0-Lizenz im Root und Integrationsordner sowie die vorgesehenen Metadaten.
 
-Vor dem ersten Merge nach main unter GitHub → Repository → **About → Zahnrad**
-eine Beschreibung und Topics setzen. Die vorgesehenen Werte stehen in
+Fehlen Beschreibung oder Topics, unter GitHub → Repository → **About → Zahnrad**
+setzen. Die vorgesehenen Werte stehen in
 `.github/repository-metadata.json`. Beispielbeschreibung:
 
 > Home Assistant integration for Akkudoktor EOS with solar surplus EV charging, battery control and energy dashboards.
@@ -346,7 +346,7 @@ python tools/configure_github.py --repo Akkudoktor-EOS/EOS-Energiezentrale --met
 
 Diese Variante ergänzt fehlende Beschreibung und Topics, erhält vorhandene Topics
 und verändert weder den Hauptbranch noch Branchschutzregeln. Die Apache-Lizenz
-kommt regulär mit dem Pull Request nach main; dafür ist kein direkter Push nötig.
+erkennt GitHub an der Datei `LICENSE` auf main.
 Eine automatische Änderung von GitHub-Repository-Einstellungen ist mit den
 normalen Leserechten dieses CI-Jobs nicht möglich.
 
