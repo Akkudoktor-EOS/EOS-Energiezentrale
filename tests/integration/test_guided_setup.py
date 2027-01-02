@@ -7,6 +7,7 @@ from http.client import BadStatusLine
 import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
+from urllib.error import HTTPError
 
 import probatio as vol
 from homeassistant.config_entries import ConfigEntryState
@@ -570,6 +571,34 @@ class RunningEntry(GuidedSetup):
         with patch(ROOT + 'bridge.discovery.request', side_effect=request):
             self.assertEqual(await async_announced(self.hass, self.entry, self.info('192.0.2.20')), 'moved')
         self.assertEqual(self.entry.data['eos_url'], 'http://192.0.2.20:8503')
+
+    async def test_a_busy_eos_keeps_its_address_within_the_configured_timeout(self):
+        # EOS answers late while it optimizes, or with a server error: it is still there.
+        self.place('http://192.0.2.10:8503', options={})
+        self.hass.config_entries.async_update_entry(self.entry, data={**self.entry.data, 'eos_timeout_s': 20})
+        asked = []
+
+        def request(url, *args, timeout=None, **kwargs):
+            if '192.0.2.10' in url:
+                asked.append(timeout)
+                raise HTTPError(url, 503, 'Service Unavailable', None, None)
+            return self.backend.request(url, *args, **kwargs)
+
+        with patch(ROOT + 'bridge.discovery.request', side_effect=request):
+            self.assertEqual(await async_announced(self.hass, self.entry, self.info('192.0.2.20')), 'kept')
+        self.assertEqual(asked, [20.0])
+        self.assertEqual(self.entry.data['eos_url'], 'http://192.0.2.10:8503')
+
+    async def test_a_former_address_without_the_health_page_does_not_hold_the_eos(self):
+        self.place('http://192.0.2.10:8503', options={})
+
+        def request(url, *args, **kwargs):
+            if '192.0.2.10' in url:
+                raise HTTPError(url, 404, 'Not Found', None, None)  # Another device took the address.
+            return self.backend.request(url, *args, **kwargs)
+
+        with patch(ROOT + 'bridge.discovery.request', side_effect=request):
+            self.assertEqual(await async_announced(self.hass, self.entry, self.info('192.0.2.20')), 'moved')
 
     async def test_an_address_entered_by_hand_ends_following_the_former_eos(self):
         from custom_components.eos_energiezentrale.config_flow import OptionsFlow

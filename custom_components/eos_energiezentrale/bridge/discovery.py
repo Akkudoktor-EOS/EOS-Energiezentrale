@@ -13,11 +13,13 @@ from http.client import HTTPException
 import ipaddress
 import logging
 import re
+from urllib.error import HTTPError
 from urllib.parse import urlsplit
 
 from homeassistant.core import callback
 
 from ..const import DOMAIN
+from ..energy.adapters.eos_api import eos_timeout
 from ..energy.sdk.http import request
 from .configuration import global_options
 
@@ -35,7 +37,7 @@ INSTANCE_ID = re.compile(r'[A-Za-z0-9-]{1,64}')
 
 def eos_probe(url, timeout=PROBE_TIMEOUT_S):
     """``(state, answer)`` of ``GET /v1/health``: state 'ok' for an EOS, 'not_eos' for another server, None when
-    nothing answers in HTTP; ``answer`` is the health document of an EOS (executor)."""
+    there is no successful HTTP answer; ``answer`` is the health document of an EOS (executor)."""
     try:
         answer = request(url.rstrip('/') + '/v1/health', timeout=timeout)
     except (OSError, ValueError, TypeError, HTTPException):
@@ -48,6 +50,19 @@ def eos_probe(url, timeout=PROBE_TIMEOUT_S):
 def eos_health(url, timeout=PROBE_TIMEOUT_S):
     """'ok' for an EOS at ``url``, 'not_eos' for another server, None when nothing answers (executor)."""
     return eos_probe(url, timeout)[0]
+
+
+def still_there(url, timeout):
+    """Whether the EOS at ``url`` is still there: healthy, or busy and answering with a server error (executor).
+
+    ``timeout`` is the configured one: EOS answers late while it optimizes."""
+    try:
+        answer = request(url.rstrip('/') + '/v1/health', timeout=timeout)
+    except HTTPError as error:
+        return error.code >= 500
+    except (OSError, ValueError, TypeError, HTTPException):
+        return False
+    return isinstance(answer, dict) and answer.get('status') == 'alive'
 
 
 def instance_id(discovery_info):
@@ -91,7 +106,8 @@ async def async_announced(hass, entry, discovery_info):
     identity, url = instance_id(discovery_info), discovered_url(discovery_info)
     if identity is None or url is None:
         return 'ignored'
-    current = global_options(entry).get('eos_url')
+    options = global_options(entry)
+    current = options.get('eos_url')
     if entry.unique_id != identity:
         if entry.unique_id == DOMAIN and same_url(current, url):
             hass.config_entries.async_update_entry(entry, unique_id=identity)
@@ -99,7 +115,7 @@ async def async_announced(hass, entry, discovery_info):
         return 'other'
     if same_url(current, url) or not follows_address_changes(current):
         return 'unchanged'
-    if await hass.async_add_executor_job(eos_health, current) == 'ok':
+    if await hass.async_add_executor_job(still_there, current, eos_timeout(options.get('eos_timeout_s'))):
         _LOGGER.info('EOS still answers at its address; the announced one is not taken over')
         return 'kept'
     if await hass.async_add_executor_job(eos_health, url) != 'ok':
