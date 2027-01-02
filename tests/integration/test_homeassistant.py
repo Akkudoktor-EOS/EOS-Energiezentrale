@@ -552,6 +552,38 @@ class HomeAssistantRequirements(HomeAssistantCase):
         self.assertTrue(all(result['data'][key]=='' for key in ('pv_entity','house_entity','grid_entity')))
         self.assertEqual(result['data']['price_entity'],DEFAULTS['price_entity'])
 
+    async def test_saved_power_groups_are_offered_again_and_used_by_the_energy_core(self):
+        from custom_components.eos_energiezentrale.bridge.configuration import entry_options
+        from custom_components.eos_energiezentrale.energy.measurements.sources import resolve_sources
+        from helpers.common import NOW
+        from helpers.controller import state
+
+        groups = {'pv_entity': ['sensor.ecoflow_pv', 'sensor.opendtu_pv'],
+                  'house_entity': ['sensor.main_load', 'sensor.secondary_load']}
+        flow = OptionsFlow()
+        flow.hass, flow.handler = self.hass, self.entry.entry_id
+        flow.context = {'entry_id': self.entry.entry_id}
+        check = await flow.async_step_house_sensors(groups)
+        self.assertEqual(check['step_id'], 'house_check', check.get('errors'))
+        saved = await flow.async_step_house_check({})
+        self.assertEqual(saved['type'], 'create_entry')
+        self.hass.config_entries.async_update_entry(self.entry, options=saved['data'])
+
+        reopened = OptionsFlow()
+        reopened.hass, reopened.handler = self.hass, self.entry.entry_id
+        reopened.context = {'entry_id': self.entry.entry_id}
+        form = await reopened.async_step_house_sensors()
+        fields = {str(key): key for key in form['data_schema'].schema}
+
+        options, rows, _ = resolve_sources(
+            entry_options(self.entry),
+            {'sensor.ecoflow_pv': state(750), 'sensor.opendtu_pv': state(1.25, 'kW'),
+             'sensor.main_load': state(400), 'sensor.secondary_load': state(0.6, 'kW')},
+            (), NOW)
+        for option, expected in (('pv_entity', 2000), ('house_entity', 1000)):
+            self.assertEqual(fields[option].description['suggested_value'], groups[option])
+            self.assertEqual(rows[options[option]]['state'], expected)
+
     async def test_generic_helpers_use_only_the_matching_home_assistant_services(self):
         seen=[]
         async def record(call):seen.append((call.domain,call.service,dict(call.data)))
