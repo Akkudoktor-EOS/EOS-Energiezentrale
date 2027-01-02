@@ -34,6 +34,7 @@ BOOT_WAIT_S = 5          # wait for a spontaneous BootNotification before runnin
 PROFILE_FALLBACK_S = 180 # an unrenewed charging profile drops to 0 A after this
 CLOCK_SLACK_S = 60       # absolute profiles start this early; tolerates a charger clock running behind
 REBASE_S = 45            # only older charger times for this long: its clock was set back
+LATE_GAP_S = 90          # lower meter readings further apart than this are single late blocks
 START_RETRY_S = 30       # a listener that could not start is opened again after this
 COMMAND_TIMEOUT_S = 10   # a command without an answer in this time counts as unconfirmed
 ENERGY = 'Energy.Active.Import.Register'
@@ -232,11 +233,12 @@ class Server:
         self.last_seen = self.seen_at = None
         # Meter reading (kWh) and its receipt; a register that ran backwards counts per session, not for life.
         self.energy_kwh = self.energy_time = self.energy_stamp = None
-        # Receipt of the first lower reading with an earlier charger time since the last usable one.
-        self.late_at = None
+        # Receipt of the first and of the last lower reading with an earlier charger time, while they keep coming.
+        self.late_at = self.late_seen = None
         self.energy_restarts = False
-        # Completing the selection written before energy was read is tried once, whatever the charger answers.
-        self.selection_completed = False
+        # Completing the selection written before energy was read is tried once, and once more after a
+        # BootNotification (a charger may refuse while it starts), whatever the charger answers.
+        self.selection_tried = self.selection_completed = False
         # Newest charger time so far and the receipt of it.
         self.charger_stamp = self.stamp_at = None
         self.failed_at = None
@@ -289,11 +291,14 @@ class Server:
         if self.energy_kwh is not None and kwh < self.energy_kwh:
             if self.energy_stamp is not None and stamp < self.energy_stamp:
                 # A block that arrives late holds an earlier reading: the register did not run backwards. Readings
-                # that stay lower for longer are no late blocks: the clock was set back along with the register.
-                if self.late_at is None:
-                    self.late_at = monotonic()
+                # that keep coming lower for longer are no late blocks: the clock was set back along with the
+                # register. Single late blocks, each after a pause, are no such run.
+                now = monotonic()
+                if self.late_at is None or now - self.late_seen > LATE_GAP_S:
+                    self.late_at = self.late_seen = now
                     return
-                if monotonic() - self.late_at < REBASE_S:
+                self.late_seen = now
+                if now - self.late_at < REBASE_S:
                     return
             self.energy_restarts, self.energy_kwh = True, None
             _LOGGER.info('OCPP energy register of the charge point starts again; it is not used as a counter')
@@ -478,7 +483,7 @@ class Server:
                 self.remote_trigger = listed(profiles, 'RemoteTrigger')
                 self.smart_charging = listed(profiles, 'SmartCharging')
             if self.settings['configure_meter_values']:
-                configured = await self._configure(options)
+                configured = await self._configure(options, booted=not delay)
         self.setup_state = 'configured' if options is not None else 'configuration_unavailable'
         if self.smart_charging is False:
             _LOGGER.warning('OCPP charge point does not report the SmartCharging profile; current limits may be ignored')
@@ -487,19 +492,23 @@ class Server:
         await self._trigger('StatusNotification')
         await self._trigger('MeterValues')
 
-    async def _configure(self, options):
+    async def _configure(self, options, booted=False):
         changed = []
         current = options.get('MeterValuesSampledData')
         # The selection this plugin wrote before it read energy is completed; any other one stays.
         own = current is not None and current.replace(' ', '') == MEASURANDS[1]
         # A charger that goes on reporting the former selection (it rejects the completed one, does not answer or
         # does not take it over) is not written to with every connection: its power is read either way.
-        if own and not self.selection_completed or current is None or not listed(current, 'Power.Active.Import'):
-            self.selection_completed = self.selection_completed or own
+        # Once more after a BootNotification: while it starts, a charger may refuse what it takes afterwards.
+        tried = self.selection_completed or self.selection_tried and not booted
+        if own and not tried or current is None or not listed(current, 'Power.Active.Import'):
             for value in MEASURANDS[:1] if own else MEASURANDS:
                 if await self._change('MeterValuesSampledData', value):
                     changed.append('MeterValuesSampledData')
                     break
+            # Not reached by a setup that was cancelled before the charger answered: that one does not count.
+            if own:
+                self.selection_tried, self.selection_completed = True, self.selection_completed or booted
         interval = number(options.get('MeterValueSampleInterval'))
         if interval is None or not 0 < interval <= TRIGGER_S:
             if await self._change('MeterValueSampleInterval', str(SAMPLE_INTERVAL_S)):

@@ -851,6 +851,34 @@ def test_a_choice_eos_took_without_saving_it_can_be_saved_later(setup_backend):
     assert not any(method == 'PUT' for method, _, _ in backend.calls)
 
 
+def test_a_choice_eos_holds_already_whose_save_fails_is_saved_later(setup_backend):
+    """After a restart of Home Assistant nothing tells that EOS holds the choice only in memory."""
+    setup, backend = setup_backend
+    backend.current['measurement'] = {'load_emr_keys': [KEYS['load']]}
+    backend.fail_save = True
+    with pytest.raises(BackendError):
+        setup.change_meters(OWN, {'load': SEND})
+    backend.fail_save = False
+    setup.save_meters()
+    assert backend.saved
+
+
+def test_a_choice_eos_refused_meanwhile_is_not_saved_by_the_check_that_waited_for_it(setup_backend):
+    setup, backend = setup_backend
+    setup.meters_unsaved = True
+
+    class Refused:
+        """The lock, free again after a choice that EOS refused: nothing is open any more."""
+        def __enter__(self):
+            setup.meters_unsaved = False
+
+        def __exit__(self, *error):
+            return False
+    setup.eos._configuration_lock = Refused()
+    setup.save_meters()
+    assert not backend.saved and not any(method == 'PUT' for method, _, _ in backend.calls)
+
+
 def test_a_setup_tells_which_meters_the_user_left_side_by_side(setup_backend):
     setup, backend = setup_backend
     backend.current['measurement'] = {'load_emr_keys': ['node_red', KEYS['load']], 'grid_import_emr_keys': ['meter']}

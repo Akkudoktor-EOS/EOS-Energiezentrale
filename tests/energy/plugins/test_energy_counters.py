@@ -117,6 +117,22 @@ def test_counters_that_never_answer_are_asked_once_an_hour_in_the_end_and_as_bef
     assert calls[-1] == second
 
 
+def test_counters_that_answer_only_now_and_then_cost_no_more_cycles_than_ones_that_never_answer():
+    failed, poll, attempts = [], CounterPoll('box'), [0]
+
+    def collect():
+        attempts[0] += 1
+        if attempts[0] % 2:
+            failed.append(second)
+            raise TimeoutError('busy')
+        return {'car': 1.}
+    for second in range(0, 6 * 3600, 5):
+        poll.read(later(second), collect)
+    # Every answer is followed by a failure: the pause grows all the same, up to the hour.
+    assert len(failed) <= 6 * 3 and failed[1] - failed[0] == 2 * COUNTER_INTERVAL_S
+    assert failed[3] - failed[2] >= 2 * COUNTER_RETRY_S
+
+
 # NRGkick ------------------------------------------------------------------------------------
 
 def test_nrgkick_reports_the_energy_of_its_life_not_of_the_last_charge():

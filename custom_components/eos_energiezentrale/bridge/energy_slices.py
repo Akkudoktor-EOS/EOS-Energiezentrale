@@ -223,8 +223,9 @@ class EnergySliceService:
         return result
 
     def load_meter_read(self):
-        """Whether the meter of the user for the load has a reading that is not older than a gap the slices join."""
-        return self.load_meter is not None and (self.polled - self.load_meter[0]).total_seconds() <= BRIDGE_S
+        """Whether the meter of the user for the load has a reading that is not older than a gap the slices join.
+        One from a time that is still ahead (the clock was set back) is no reading of now either."""
+        return self.load_meter is not None and 0 <= (self.polled - self.load_meter[0]).total_seconds() <= BRIDGE_S
 
     def measured(self):
         """The energies there is a value for at the moment."""

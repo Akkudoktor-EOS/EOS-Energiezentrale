@@ -127,6 +127,25 @@ class EnergySliceServiceTest(HomeAssistantCase):
         self.assertEqual(read(15, .2), (T0 + timedelta(seconds=15), .2))
         self.assertNotIn('energiezentrale-load-emr', service.meters())
 
+    async def test_a_reading_of_the_users_meter_from_a_time_still_ahead_is_none_of_now(self):
+        coordinator, app = self.controller()
+        app.config.options['load_energy_entity'] = 'sensor.house_only'
+        service = coordinator.energy_slices
+        key = service.own_keys()['load']
+        for second, kwh in ((0, 5000.), (5, 5000.)):
+            app.energy_inputs = {**inputs(second), 'load_meter': kwh}
+            service.observe(None)
+        self.assertEqual(service.meters().get(key), (T0 + timedelta(seconds=5), 5000.))
+        # The clock is set back by a day while the meter is away.
+        for second in (-86400, -86395):
+            app.energy_inputs = {**inputs(second), 'load_meter': None}
+            service.observe(None)
+        self.assertIsNone(service.meters().get(key))
+        self.assertNotIn('load', service.measured())
+        app.energy_inputs = {**inputs(-86390), 'load_meter': 5000.1}
+        service.observe(None)
+        self.assertEqual(service.meters().get(key), (T0 + timedelta(seconds=-86390), 5000.1))
+
     async def test_a_state_without_totals_continues_and_damaged_totals_are_set_aside(self):
         coordinator, app = self.controller()
         await self.run_polls(coordinator, app, range(0, 90, 5))

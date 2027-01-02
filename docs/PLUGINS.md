@@ -1994,7 +1994,7 @@ bzw. `WallboxReading`, jeweils als `Measurement(kWh, sample)`. Erlaubt sind `sol
 Zähler steigt nur; Tages- und Ladevorgangszähler gehören nicht hierher. Die Zähler dienen nur
 der [Energie auf Zeitscheiben](de/troubleshooting.md#energie-auf-zeitscheiben-vergleichslauf), nie der Regelung. Ein fehlender Zähler ist kein
 Gerätefehler: Er wird weggelassen, nicht als 0 geliefert. `CounterPoll` aus dem SDK liest
-höchstens einmal je Minute, nach mehreren Fehlern in Folge erst nach 15, 30 und dann
+höchstens einmal je Minute, nach einem weiteren Fehler binnen einer Stunde erst nach 15, 30 und dann
 alle 60 Minuten wieder, und fängt
 Lesefehler ab, damit sie keine Messwerte kosten. Bei mehreren Geräten wird nur summiert, wenn
 jedes beteiligte Gerät den Zähler liefert. Plugins ohne `counter_keys` bleiben unverändert.

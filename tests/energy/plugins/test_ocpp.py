@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 import socket
 import ssl
+import time
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -817,6 +818,73 @@ def test_a_register_that_starts_again_along_with_the_clock_is_no_counter(monkeyp
                 await cp.call(call.MeterValues(connector_id=1, meter_value=[energy_block({'value':value}, stamp=stamp)]))
             counters = (await asyncio.to_thread(read, box)).counters
             assert ({key: item.value for key, item in counters.items()} == ({'car': 20} if counted else {}))
+    asyncio.run(scenario())
+
+
+def test_single_late_blocks_with_a_long_pause_between_them_are_no_register_that_starts_again(monkeypatch):
+    """A charger hands in a block it kept, and an hour later another one; no current reading comes between them."""
+    ahead = [0]
+    monkeypatch.setattr(_ocpp_server, 'monotonic', lambda: time.monotonic() + ahead[0])
+
+    async def scenario():
+        async with station() as (box, cp, _, _):
+            now = datetime.now(timezone.utc)
+            await cp.call(call.MeterValues(connector_id=1, meter_value=[energy_block({'value':'1000000'}, stamp=now)]))
+            for minutes, value in ((50, '999000'), (40, '999500')):
+                ahead[0] += 3600
+                late = energy_block({'value':value}, stamp=now - timedelta(minutes=minutes))
+                await cp.call(call.MeterValues(connector_id=1, meter_value=[late]))
+                assert (await asyncio.to_thread(read, box)).counters['car'].value == 1000
+            await cp.call(call.MeterValues(connector_id=1, meter_value=[energy_block({'value':'1001000'})]))
+            assert (await asyncio.to_thread(read, box)).counters['car'].value == 1001
+    asyncio.run(scenario())
+
+
+OWN_SELECTION = {'MeterValuesSampledData':'Power.Active.Import,Current.Offered', 'MeterValueSampleInterval':'10'}
+
+
+def selections(cp):
+    return [command for command in cp.commands if command[0] == 'change_configuration']
+
+
+def test_a_selection_the_charger_refused_before_it_reported_its_start_is_tried_once_more(monkeypatch):
+    """A charger may refuse while it starts. After its BootNotification one more attempt is made, and no further."""
+    monkeypatch.setattr(_ocpp_server, 'BOOT_WAIT_S', .05)
+
+    async def change(self, key, value):
+        self.commands.append(('change_configuration', key, value))
+        return call_result.ChangeConfiguration(status='Rejected' if len(selections(self)) == 1 else 'Accepted')
+    monkeypatch.setattr(Charger, 'change_configuration', on(Action.change_configuration)(change))
+
+    async def scenario():
+        async with station(configuration=dict(OWN_SELECTION), boot=False) as (box, cp, _, _):
+            await until(lambda: len(selections(cp)) == 1 and box.server.setup_task.done())
+            for _ in range(2):
+                before = len([command for command in cp.commands if command[0] == 'get_configuration'])
+                await cp.call(call.BootNotification(charge_point_vendor='Simulator', charge_point_model='Test'))
+                await until(lambda: len([command for command in cp.commands if command[0] == 'get_configuration']) > before)
+                await until(lambda: box.server.setup_task.done())
+                assert len(selections(cp)) == 2
+    asyncio.run(scenario())
+
+
+def test_a_selection_whose_writing_a_boot_notification_broke_off_is_written_again(monkeypatch):
+    monkeypatch.setattr(_ocpp_server, 'BOOT_WAIT_S', .05)
+    original, held = _ocpp_server.Server._call, []
+
+    async def unanswered_once(self, message):
+        if isinstance(message, call.ChangeConfiguration) and not held:
+            held.append(message)
+            await asyncio.sleep(3600)
+        return await original(self, message)
+    monkeypatch.setattr(_ocpp_server.Server, '_call', unanswered_once)
+
+    async def scenario():
+        async with station(configuration=dict(OWN_SELECTION), boot=False) as (box, cp, _, _):
+            await until(lambda: held)
+            assert selections(cp) == []
+            await cp.call(call.BootNotification(charge_point_vendor='Simulator', charge_point_model='Test'))
+            await until(lambda: len(selections(cp)) == 1)
     asyncio.run(scenario())
 
 

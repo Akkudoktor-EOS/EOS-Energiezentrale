@@ -763,7 +763,9 @@ class EOSSetup:
             patch = meter_patch(current, own, choices)
             if not patch:
                 if self.meters_unsaved or any(choice != LEAVE for choice in choices.values()):
-                    # EOS may hold the choice of a try whose save failed: only the file makes it last.
+                    # EOS may hold the choice of a try whose save failed: only the file makes it last. If this
+                    # save fails too, the regular check tries it again.
+                    self.meters_unsaved = True
                     self.save({})
                     self.meters_unsaved = False
                 return meter_states(current, own)
@@ -795,6 +797,9 @@ class EOSSetup:
             return
         self.refuse_external()
         with self.eos._configuration_lock:
+            if not self.meters_unsaved:
+                # A choice that was running meanwhile saved it, or EOS refused it.
+                return
             self.save({})
             self.meters_unsaved = False
 
