@@ -165,6 +165,17 @@ def test_keeping_a_provider_eos_does_not_have_is_rejected_as_missing(setup_backe
     assert not any(method == 'PUT' for method, _, _ in backend.calls)
 
 
+@pytest.mark.parametrize('kind,field', [('pvforecast', 'pv_provider'), ('weather', 'weather_provider'),
+                                        ('elecprice', 'price_provider'), ('load', 'load_provider')])
+def test_no_provider_is_never_accepted_as_the_one_eos_has(setup_backend, kind, field):
+    setup, backend = setup_backend
+    values = {**draft(setup), field: None}
+    backend.current[kind] = {'provider': None}
+    with pytest.raises(BackendError) as error:
+        setup.preview(values, HARDWARE)
+    assert (error.value.reason, error.value.fields) == ('invalid_type', [field])
+
+
 def test_weather_provider_ids_eos_does_not_know_are_rejected(setup_backend):
     setup, backend = setup_backend
     backend.current['weather']['providers'] = EOS_WEATHER_PROVIDERS
@@ -669,3 +680,9 @@ def test_the_interval_leaves_time_for_the_next_plan_before_the_current_one_ends(
     assert setup.preview(values, HARDWARE)['changes']
     with pytest.raises(BackendError):
         setup.preview({**values, 'interval_seconds': 3600}, HARDWARE)
+
+
+def test_storages_of_eos_that_cannot_be_read_have_no_soc_limits():
+    from custom_components.eos_energiezentrale.energy.eos.setup import soc_limits
+    for batteries in (None, 'x', ['x'], {'battery1': 'x'}, {'battery1': None}, {'battery1': ['x']}):
+        assert soc_limits(batteries) == {}

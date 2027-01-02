@@ -416,6 +416,10 @@ class ConfigFlow(HouseCheckMixin, FirstSetupDevicesMixin, GuidedSetupMixin, conf
     async def start_site(self):
         loaded = await self.hass.async_add_executor_job(self.loaded_draft)
         self.start_answers(loaded)
+        # The control starts with the SoC limits EOS has for the storage, instead of writing its presets over them.
+        low, high = ((loaded or {}).get('storage_soc_limits') or {}).get(
+            self.values['battery_resource'], (DEFAULTS['battery_min_soc'], DEFAULTS['battery_max_soc']))
+        self.values.update(battery_min_soc=low, battery_max_soc=high)
         if 'feedin_ct' in self.suggestions and self.answers['feedin']['kind'] == 'fixed':
             # The energy dashboard knows what a kWh fed in earns.
             self.answers['feedin'] = {'kind': 'fixed', 'price_ct': self.suggestions['feedin_ct']}

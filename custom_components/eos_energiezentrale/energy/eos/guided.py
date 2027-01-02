@@ -49,7 +49,7 @@ MAX_WINDOWS = 4
 GERMAN_VAT_PERCENT = 19
 # Words in the error of a failed planning and what is missing then.
 HINTS = (('location', ('latitude', 'longitude', 'location')),
-         ('pv', ('pvforecast', 'pv forecast', 'planes', 'peakpower')),
+         ('pv', ('pvforecast', 'pv forecast', 'invalid pv', 'planes', 'peakpower')),
          ('prices', ('elecprice', 'price')),
          ('inverter', ('inverter',)),
          ('weather', ('weather',)),
@@ -300,7 +300,9 @@ def fill_draft(loaded, answers):
     draft.update(latitude=answers['latitude'], longitude=answers['longitude'])
     planes = answers.get('planes') or []
     draft['planes'] = plane_rows(planes, loaded['draft'].get('planes') or [])
-    if planes:
+    # A forecast EOS already has stays: an adaptive or imported one is somebody's choice.
+    current = loaded.get('current_providers') or {}
+    if planes and not current.get('pvforecast'):
         draft['pv_provider'] = provider(providers.get('pvforecast', []), 'PVForecastAkkudoktor')
     before, _ = power_before_setup(loaded, answers.get('own_inverters') or {})
     # Without an entered power the inverter EOS had before the setup keeps its own.
@@ -339,7 +341,8 @@ def fill_draft(loaded, answers):
         draft.update(feedin_provider='FeedInTariffFixed', feedin_fee_ct=0, direct_marketing=False,
                      feedin_ct=feedin['price_ct'] if feedin['kind'] == 'fixed' else 0)
     if answers.get('annual_kwh'):
-        draft.update(load_provider=provider(providers.get('load', []), 'LoadAkkudoktor'), annual_kwh=answers['annual_kwh'])
+        draft.update(load_provider=current.get('load') or provider(providers.get('load', []), 'LoadAkkudoktor'),
+                     annual_kwh=answers['annual_kwh'])
     if draft.get('weather_provider') == 'keep' and not loaded.get('current_providers', {}).get('weather'):
         draft['weather_provider'] = provider(providers.get('weather', []), 'BrightSky')
     return draft
@@ -357,10 +360,19 @@ def limited_times(changes):
     return limited
 
 
+def kept_forecasts(loaded):
+    """Topics ('pv', 'load') whose forecast comes from a provider of EOS the setup does not ask for.
+
+    When such a provider has no data, no answer of the setup helps."""
+    current = loaded.get('current_providers') or {}
+    return [topic for topic, kind, usual in (('pv', 'pvforecast', 'PVForecastAkkudoktor'), ('load', 'load', 'LoadAkkudoktor'))
+            if (current.get(kind) or usual) != usual]
+
+
 def configure(setup, hardware, location, answers, before_write=lambda: None):
     """Write the answers to EOS through preview and apply (blocking, executor).
 
-    ``limited`` of the result holds the ``limited_times``. Right before the write the power of the
+    ``limited`` of the result holds the ``limited_times``, ``kept`` the ``kept_forecasts``. Right before the write the power of the
     inverter is noted in ``answers['own_inverters']``."""
     loaded = setup.load(hardware, location)
     draft, own = fill_draft(loaded, answers), answers.get('own_inverters')
@@ -371,7 +383,8 @@ def configure(setup, hardware, location, answers, before_write=lambda: None):
         if own is not None:
             before, written = power_before_setup(loaded, own)
             own[draft['inverter_id']] = before, written | {draft['inverter_power_w']}
-    return {**setup.apply(preview['token'], hardware, note_and_write), 'limited': limited_times(preview['changes'])}
+    return {**setup.apply(preview['token'], hardware, note_and_write), 'limited': limited_times(preview['changes']),
+            'kept': kept_forecasts(loaded)}
 
 
 def http_detail(error):
@@ -500,10 +513,11 @@ def run(setup, url, hardware, location, answers, before_write=lambda: None):
     """Apply, plan and check (blocking, executor); never raises for EOS failures.
 
     ``limited`` of the result names the planning times of EOS the setup had to change (``limited_times``)."""
-    limited = {}
+    limited, kept = {}, []
     try:
         setup.refuse_external()
-        limited = configure(setup, hardware, location, answers, before_write)['limited']
+        written = configure(setup, hardware, location, answers, before_write)
+        limited, kept = written['limited'], written['kept']
         for field, (before, after) in limited.items():
             _LOGGER.info('Guided setup limited a planning time of EOS: %s from %s to %s', field, before, after)
         plan = optimize(url)
@@ -511,7 +525,12 @@ def run(setup, url, hardware, location, answers, before_write=lambda: None):
         _LOGGER.warning('Guided setup did not end with a plan: reason=%s fields=%s',
                         getattr(error, 'reason', None) or type(error).__name__,
                         ','.join(getattr(error, 'fields', None) or ()) or '-')
-        return {**failure(error), 'limited': limited}
+        result = failure(error)
+        reasons = [reason + '_kept' if reason in kept else reason for reason in result['reasons']]
+        if answers.get('planes') and 'planning_failed' in reasons:
+            # The PV system was entered: a forecast without data has another cause, which the detail of EOS names.
+            reasons = [reason for reason in reasons if reason != 'pv']
+        return {**result, 'reasons': reasons, 'limited': limited}
     result = check_plan(plan, hardware)
     _LOGGER.info('Guided setup plan check: valid=%s instructions=%s missing=%d', result['valid'],
                  result.get('instructions'), len(result['missing']))

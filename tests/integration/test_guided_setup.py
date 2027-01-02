@@ -757,7 +757,7 @@ class Plan(GuidedSetup):
         self.assertEqual((result['type'], result['step_id']), ('menu', 'result_failed'))
         reasons = result['description_placeholders']['reasons']
         self.assertIn('EOS konnte nicht planen.', reasons)
-        self.assertIn('Die Solaranlage fehlt', reasons)
+        self.assertNotIn('Die Solaranlage fehlt', reasons)  # Its roof areas were entered.
         self.assertIn('Der Standort fehlt', reasons)
         self.assertIn('EOS: No pvforecast data for the location.', reasons)
         self.assertEqual(result['menu_options'], {'retry': 'Noch einmal versuchen', 'change': 'Angaben ändern',
@@ -2068,6 +2068,92 @@ class ExistingPlanes(GuidedSetup):
         self.assertEqual([row['source'] for row in guided.plane_rows(rows, loaded)], ['after', ''])
         # A plane somebody removed or changed meanwhile stays a conflict for the user to decide.
         self.assertEqual(guided.plane_rows(rows[:1], loaded[1:])[0]['source'], 'before')
+
+
+class ExistingSettings(GuidedSetup):
+    async def configured(self, *kinds):
+        result = await self.through_devices(await self.through_pv(await self.until_site()), *kinds)
+        return await self.finished(await self.prices(result, grid_fee=bool(kinds)), 'existing_settings')
+
+    async def test_the_forecasts_eos_already_has_stay(self):
+        await self.keeps_the_forecasts(pvforecast=['PVForecastAkkudoktor', 'PVForecastAdaptiveAkkudoktor'],
+                                       load=['LoadAkkudoktor', 'LoadAkkudoktorAdjusted'])
+
+    async def test_the_forecasts_of_an_eos_that_does_not_list_its_providers_stay(self):
+        await self.keeps_the_forecasts()
+
+    async def keeps_the_forecasts(self, **listed):
+        self.backend.current['pvforecast'] = {'provider': 'PVForecastAdaptiveAkkudoktor'}
+        self.backend.current['load'] = {'provider': 'LoadAkkudoktorAdjusted'}
+        for kind, names in listed.items():
+            self.backend.current[kind]['providers'] = names
+        config = await self.configured()
+        self.assertEqual((config['pvforecast']['provider'], config['load']['provider']),
+                         ('PVForecastAdaptiveAkkudoktor', 'LoadAkkudoktorAdjusted'))
+        # What was entered still reaches EOS.
+        self.assertEqual(len(config['pvforecast']['planes']), 2)
+        self.assertEqual(config['load']['loadakkudoktor']['loadakkudoktor_year_energy_kwh'], 4500)
+
+    async def test_an_eos_without_forecasts_gets_the_usual_ones(self):
+        self.backend.current['load'] = {'provider': None}
+        config = await self.configured()
+        self.assertEqual((config['pvforecast']['provider'], config['load']['provider']), ('PVForecastAkkudoktor', 'LoadAkkudoktor'))
+
+    async def without_data(self, kind, provider, missing, planes=True):
+        """The failure page when the provider EOS has for ``kind`` delivers nothing, with the message EOS sends."""
+        self.backend.current[kind]['provider'] = provider
+        self.backend.run_failure = 422
+        self.backend.run_detail = f'Missing or invalid {missing} within the control horizon. First invalid interval: 0.'
+        result = await self.until_site()
+        if planes:
+            result = await self.through_pv(result)
+        else:
+            result = await self.step(result, {'location': {'latitude': 48.1, 'longitude': 11.6}, 'annual_kwh': 4500})
+            result = await self.step(result, {'more': False})
+        result = await self.apply(await self.prices(await self.through_devices(result), feedin=planes))
+        self.assertEqual(result['step_id'], 'result_failed')
+        reasons = result['description_placeholders']['reasons']
+        self.assertIn('EOS konnte nicht planen.', reasons)
+        return reasons
+
+    async def test_a_kept_pv_forecast_without_data_is_not_blamed_on_the_answers(self):
+        reasons = await self.without_data('pvforecast', 'PVForecastImport', 'PV')
+        self.assertIn('eigener Anbieter', reasons)
+        self.assertNotIn('kWp', reasons)
+
+    async def test_a_kept_pv_forecast_without_data_is_named_without_roof_areas_too(self):
+        reasons = await self.without_data('pvforecast', 'PVForecastImport', 'PV', planes=False)
+        self.assertIn('eigener Anbieter', reasons)
+        self.assertNotIn('kWp', reasons)
+
+    async def test_the_usual_pv_forecast_without_data_does_not_ask_for_roof_areas_already_entered(self):
+        reasons = await self.without_data('pvforecast', 'PVForecastAkkudoktor', 'PV')
+        self.assertNotIn('kWp', reasons)
+        self.assertNotIn('eigener Anbieter', reasons)
+
+    async def test_missing_roof_areas_are_asked_for(self):
+        self.assertIn('kWp', await self.without_data('pvforecast', None, 'PV', planes=False))
+
+    async def test_a_kept_load_forecast_without_data_is_not_blamed_on_the_answers(self):
+        reasons = await self.without_data('load', 'LoadImport', 'load')
+        self.assertIn('eigener Anbieter', reasons)
+        self.assertNotIn('Jahresverbrauch', reasons)
+
+    async def limits(self, **stored):
+        """SoC limits after the setup: in EOS and the ones the control starts with."""
+        self.backend.current['devices']['batteries'] = {'battery1': {'device_id': 'battery1', 'capacity_wh': 10000, **stored}}
+        config = await self.configured('storage')
+        row, data = config['devices']['batteries']['battery1'], self.created_entry().data
+        return ((row['min_soc_percentage'], row['max_soc_percentage']), (data['battery_min_soc'], data['battery_max_soc']))
+
+    async def test_the_soc_limits_of_a_storage_in_eos_stay_and_apply_to_the_control(self):
+        self.assertEqual(await self.limits(min_soc_percentage=10, max_soc_percentage=90), ((10, 90), (10, 90)))
+
+    async def test_a_storage_without_a_lowest_soc_in_eos_gets_the_usual_reserve(self):
+        self.assertEqual(await self.limits(min_soc_percentage=0, max_soc_percentage=100), ((20, 100), (20, 100)))
+
+    async def test_a_highest_soc_set_alone_stays_too(self):
+        self.assertEqual(await self.limits(min_soc_percentage=0, max_soc_percentage=80), ((20, 80), (20, 80)))
 
 
 class SeveralSolarSystems(GuidedSetup):

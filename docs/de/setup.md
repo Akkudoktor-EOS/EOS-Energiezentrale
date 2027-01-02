@@ -106,6 +106,13 @@ der Einrichtung seinen [automatischen Start](devices.md#haushaltsgeräte-anlegen
 **Einrichtung erneut ausführen** (Optionen) zeigt dieselben Seiten ohne die Geräte und nennt, was
 zurzeit gilt.
 
+Hat EOS schon einen Anbieter für die PV-Vorhersage (z. B. `PVForecastAdaptiveAkkudoktor` oder einen Import) oder die
+Verbrauchsprognose (z. B. `LoadAkkudoktorAdjusted`), bleibt er. Eingetragene Dachflächen und der Jahresverbrauch gehen
+trotzdem an EOS. Liefert ein solcher Anbieter keine Daten, schließe die Einrichtung ab und wähle im
+[EOS-Einrichtungsassistenten](eos-setup.md) einen der dort angebotenen. Die Ersteinrichtung übernimmt auch den niedrigsten und
+höchsten Ladestand des Speichers `battery1` aus EOS. Steht der niedrigste dort auf 0 % (Vorgabe von EOS), gelten 20 %; liegt
+auch der höchste nicht darüber, gelten 20 und 100 %.
+
 Panelsprache (`auto`: Sprache von Home Assistant) und Wartezeit auf EOS (10 s)
 stehen nur in den Optionen unter **Sprache & Wartezeit (Experte)**.
 

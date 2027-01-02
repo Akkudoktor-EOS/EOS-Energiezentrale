@@ -43,6 +43,8 @@ TIBBER_TOKEN = re.compile(r'[A-Za-z0-9_.:+/=-]{8,512}\Z')
 TIBBER_HOME = re.compile(r'[A-Za-z0-9-]{0,64}\Z')
 # Rated power [W] a new inverter starts with when neither its power nor a solar system is known.
 START_INVERTER_W = 10000
+# Lowest SoC [%] of a storage nobody limited.
+START_MIN_SOC = 20
 PLANE_FIELDS = ('name', 'peakpower', 'surface_tilt', 'surface_azimuth', 'inverter_paco', 'loss')
 MAX_PRICE_ZONES = 12
 DAY_S = 86400
@@ -285,6 +287,20 @@ def planning_values(current):
             'interval_seconds': min(max(current.get('ems', {}).get('interval') or 300, MIN_INTERVAL_S), MAX_INTERVAL_S)}
 
 
+def soc_limits(batteries):
+    """{resource: (lowest, highest SoC)} of the storages in EOS, without limits the setup would refuse.
+
+    A lowest SoC of 0 % is what EOS starts with, not a choice: the usual reserve applies then."""
+    limits = {}
+    for resource, row in (batteries.items() if isinstance(batteries, dict) else ()):
+        row = row if isinstance(row, dict) else {}
+        low, high = number(row.get('min_soc_percentage')), number(row.get('max_soc_percentage'))
+        low = low or START_MIN_SOC
+        if high is not None and 0 < low < high <= 100:
+            limits[resource] = round(low), round(high)
+    return limits
+
+
 def basis(current, patch):
     """What a preview depends on: the values it changes and which inverter holds which battery."""
     inverters = current.get('devices', {}).get('inverters') or {}
@@ -446,6 +462,7 @@ class EOSSetup:
                     'current_providers': {key: current.get(key, {}).get('provider') for key in (*PROVIDERS, 'feedintariff')},
                     # None without an inverter in EOS: the draft then only holds the starting value.
                     'inverter_power_w': inverter.get('effective_nominal_power_w'),
+                    'storage_soc_limits': soc_limits(devices.get('batteries')),
                     'ha_location': location}
 
     def build(self, draft, current, hardware, layout='genetic'):
@@ -484,8 +501,9 @@ class EOSSetup:
                     rejected('provider_missing', field)
                 continue
             # The provider EOS has now is accepted although the setup does not offer it (e.g. the residual-load price).
-            known = value in PROVIDERS[kind] or value == current.get(kind, {}).get('provider')
-            if not known or value not in current.get(kind, {}).get('providers', PROVIDERS[kind]):
+            stays = value is not None and value == current.get(kind, {}).get('provider')
+            if not stays and (value not in PROVIDERS[kind]
+                              or value not in current.get(kind, {}).get('providers', PROVIDERS[kind])):
                 rejected('invalid_type', field)
             patch[kind] = {'provider': value}
         if not isinstance(d['planes'], list) or not len(d['planes']) <= 20:
