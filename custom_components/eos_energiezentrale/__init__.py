@@ -138,9 +138,13 @@ async def async_unload_entry(hass, entry):
     except Exception as error:
         # Retain the integration and its off switch so an unconfirmed release can be retried.
         coordinator.closing = False
-        _LOGGER.error('Unload stopped, the device release is not confirmed: %s', failure_details(error))
+        if coordinator.release_confirmed:
+            message, reason = 'Unload stopped after the confirmed device release: %s', 'unload_unfinished'
+        else:
+            message, reason = 'Unload stopped, the device release is not confirmed: %s', 'release_unconfirmed'
+        _LOGGER.error(message, failure_details(error))
         # Without the cause: Home Assistant logs the traceback, and its message may name an address.
-        raise ConfigEntryError(translation_domain=DOMAIN, translation_key='release_unconfirmed') from None
+        raise ConfigEntryError(translation_domain=DOMAIN, translation_key=reason) from None
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         async_remove_panel(hass)

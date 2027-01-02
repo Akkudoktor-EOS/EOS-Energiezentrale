@@ -4628,6 +4628,9 @@
     },
     "release_unconfirmed": {
       "message": "Ein Gerät hat die Freigabe nicht bestätigt. Die EOS Energiezentrale bleibt mit ihrem Ausschalter geladen und versucht es weiter. Prüfe die Geräte und starte Home Assistant neu, bevor du die Integration neu lädst."
+    },
+    "unload_unfinished": {
+      "message": "Die Geräte haben die Freigabe bestätigt, aber die EOS Energiezentrale ließ sich nicht vollständig entladen. Sie bleibt geladen, die Ursache steht im Log. Starte Home Assistant neu, bevor du die Integration neu lädst."
     }
   },
   "config_subentries": {

@@ -278,7 +278,9 @@ Lässt sich die Freigabe beim Entladen der Integration nicht bestätigen, ersche
 `Unload stopped, the device release is not confirmed: <Ausnahmetyp und Ursache ohne Adressen>`
 als ERROR, und die Integrationsseite nennt den Grund. Die Integration bleibt mit ihrem Ausschalter
 geladen, die Freigabe wird weiter versucht; neu laden lässt sie sich erst nach einem Neustart von
-Home Assistant.
+Home Assistant. Scheitert erst danach etwas, etwa das Schließen einer Geräteverbindung, erscheint
+stattdessen `Unload stopped after the confirmed device release: …`; die Freigabe ist dann bestätigt,
+und die Integrationsseite sagt das.
 
 Genauso pausiert die Steuerung, wenn ein Victron GX keine ESS-Regelung (`hub4`) anbietet,
 z. B. mit Multi RS oder kurz nach einem Neustart des GX. `control_resume` erscheint dann
@@ -684,7 +686,9 @@ If the release cannot be confirmed while the integration is unloaded,
 `Unload stopped, the device release is not confirmed: <exception type and cause, no addresses>`
 appears at ERROR level and the integration page names the reason. The integration stays loaded with
 its off switch and keeps retrying the release; it can only be reloaded after a restart of Home
-Assistant.
+Assistant. If something fails only after that, such as closing a device connection,
+`Unload stopped after the confirmed device release: …` appears instead; the release is confirmed
+then, and the integration page says so.
 
 Control pauses in the same way if a Victron GX offers no ESS control (`hub4`), e.g. with a
 Multi RS or shortly after a restart of the GX. `control_resume` then appears at once, with

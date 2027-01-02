@@ -4628,6 +4628,9 @@
     },
     "release_unconfirmed": {
       "message": "A device did not confirm its release. The EOS Energiezentrale stays loaded with its off switch and keeps retrying. Check the devices, and restart Home Assistant before you reload the integration."
+    },
+    "unload_unfinished": {
+      "message": "The devices have confirmed their release, but the EOS Energiezentrale could not finish unloading. It stays loaded; the log names the cause. Restart Home Assistant before you reload the integration."
     }
   },
   "config_subentries": {

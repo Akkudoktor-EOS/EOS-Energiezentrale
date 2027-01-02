@@ -4628,6 +4628,9 @@
     },
     "release_unconfirmed": {
       "message": "Un dispositivo no ha confirmado su liberación. EOS Energiezentrale sigue cargada con su interruptor de apagado y lo sigue intentando. Revisa los dispositivos y reinicia Home Assistant antes de recargar la integración."
+    },
+    "unload_unfinished": {
+      "message": "Los dispositivos han confirmado su liberación, pero EOS Energiezentrale no pudo terminar de descargarse. Sigue cargada y el registro indica la causa. Reinicia Home Assistant antes de recargar la integración."
     }
   },
   "config_subentries": {

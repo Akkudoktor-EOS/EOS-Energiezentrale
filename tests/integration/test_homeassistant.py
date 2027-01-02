@@ -709,6 +709,23 @@ class HomeAssistantRequirements(HomeAssistantCase):
         await EnergySwitch(coordinator, "control").async_turn_off()
         app.set_armed.assert_called_once_with(False)
 
+    async def test_a_failure_after_the_confirmed_release_is_not_reported_as_a_missing_release(self):
+        coordinator, app = self.controller()
+        app.close_resources.side_effect = OSError("private 192.0.2.7 listener")
+        self.entry._async_set_state(self.hass, ConfigEntryState.LOADED, None)
+        loader.async_setup(self.hass)
+        with self.assertLogs(level="ERROR") as log:
+            self.assertFalse(await self.hass.config_entries.async_unload(self.entry.entry_id))
+        app.set_armed.assert_called_once_with(False, persist=False)  # The release itself was confirmed.
+        self.assertEqual((self.entry.state, self.entry.error_reason_translation_key),
+                         (ConfigEntryState.FAILED_UNLOAD, "unload_unfinished"))
+        text = "\n".join(log.output)
+        self.assertIn("after the confirmed device release", text)
+        self.assertIn("OSError", text)
+        self.assertNotIn("not confirmed", text)
+        self.assertNotIn("192.0.2.7", text)
+        self.assertFalse(coordinator.closing)
+
     async def test_native_sensor_converts_power_and_estimated_soc_consistently(self):
         coordinator, _ = self.controller()
         coordinator.async_set_updated_data({"live": {"car": 6443.378, "car_soc": 32.5,
