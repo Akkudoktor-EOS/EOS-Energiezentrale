@@ -15,6 +15,7 @@ wird die Tabelle angepasst.
 | Huawei SUN2000 with LUNA2000 / Modbus TCP | `huawei_modbus` | 🧪 Im Praxistest | SUN2000 mit LUNA2000 über SDongle; Steuerung stabil, vereinzelte Timeouts des SDongle ([#98](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/98)). Zweite Anlage im Aufbau: SUN2000 10 kWp mit 10-kWh-Akku |
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
+| FoxESS inverter / Modbus TCP (auch Solarwatt Vision three) | `foxess_modbus` | Emulator | Hardwaretest steht aus |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
 | Sungrow hybrid inverter / Modbus TCP | `sungrow_modbus` | Kurzer Hardwaretest | SH10RT-20 am LAN-Anschluss mit Pylontech-Akku: Messwerte, Einrichtung, Netzladen nach Plan, Entladesperre, Freigabe, Neustart während des Netzladens ([#281](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/281)). Offen: Ende des Netzladens ohne Lebenszeichen, Dauerbetrieb, WiNet-S und andere Bauarten |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
@@ -119,6 +120,11 @@ kein Notstromnachweis.
 - **Victron GX direkt:** Register 826 (`/Ac/ActiveIn/Source`) liefert
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
+- **FoxESS direkt über Modbus:** H3 Pro, H3 Smart und Solarwatt Vision three melden Inselbetrieb
+  (39065, 39066) und Betrieb am Netz (39063). In Bereitschaft gilt eine Netzmeldung weiter, weil das Gerät
+  Inselbetrieb getrennt davon meldet. Eine Inselmeldung wird dann nach zwei Minuten zu „unbekannt“, ebenso jede
+  Meldung, solange das Gerät eine Störung meldet oder den Zustand nicht mehr liefert; die Steuerung bleibt
+  oder wird pausiert, bis es wieder Netzbetrieb meldet. Die anderen Baureihen melden keinen Netzstatus.
 - **Sungrow direkt über Modbus:** Der Betriebszustand (Register 13000) meldet Netzbetrieb
   (0x0000, 0x0040, 0x8200) oder Notstrom (0x1000, 0x0041). Andere Zustände wie Bereitschaft,
   Warnung, Störung oder externes EMS (auch beim Netzladen des Plugins) sagen dazu nichts aus; dann
@@ -561,6 +567,206 @@ SoC-Verhalten, Watchdog und Rückgabe am Gerät zu bestätigen.
 
 Quellen: [Deye-Betriebshandbuch V3.3](https://www.deyeinverter.com/deyeinverter/2026/03/19/BManualSUN-5-12K-SG04LP3-EU20260319en.pdf),
 [Deye-Dreiphasenprotokoll V105.4, insbesondere S. 3–5, 33–38 und 41](https://github.com/user-attachments/files/22990113/MODBUS.RTU.V105.4-20240814.pdf).
+
+## FoxESS über Modbus TCP
+
+Das Plugin `foxess_modbus` liest FoxESS-Hybridwechselrichter und AC-gekoppelte Speicher sowie den
+**Solarwatt Vision three** direkt vom Gerät. Auf Wunsch begrenzt es Laden und Entladen des Akkus und
+lädt ihn, getrennt erlaubt, aus dem Netz. Ab Werk ist beides aus, dann schreibt es keine Register.
+
+**Stand:** Bisher nur mit einem Geräteemulator geprüft, noch an keinem echten Gerät. Die
+Steuerung erst einschalten, wenn die Messwerte mit der FoxESS-App übereinstimmen.
+
+| Baureihe | Lesen | Grenzen | Netzladen |
+| --- | --- | --- | --- |
+| H3 Pro, P3 Pro, H3 Smart (`H3-…-Smart`, `H3-…-M`), `P3-…-SH` | ja | ja | ja, eigener Schalter |
+| Solarwatt Vision three (`VSN THREE …KW`) | ja | ja, zur Ladegrenze fehlt ein Messbericht | ja, eigener Schalter |
+| H3, AC3 | ja | ja, zur Ladegrenze fehlt ein Messbericht | nein |
+| H1, AC1, AIO-H1 (RS485 oder LAN-Buchse), H1 und AC1 der zweiten Generation (`-G2`) | ja | nein | nein |
+
+Jede Baureihe hat eine andere Registerliste. Das Plugin erkennt sie am Modellnamen (Register 30000)
+und lehnt alles andere ab (`device_identity`): KH, EVO, P1, AIO-H3, Kuara, US-Modelle, S-, R- und
+T-Serie, Solarwatt Vision one und MAX sowie FoxESS-Geräte, die unter weiteren Namen verkauft werden.
+Bei H1, AC1 und AIO-H1 schaltet sich eine eingeschaltete Steuerung mit einer Meldung ab
+(`control_unsupported`), denn ob die Grenzen dort wirken, ist nirgends belegt.
+
+**Solarwatt Vision three:** Das Projekt `foxess_modbus` und mehrere Nutzer betreiben ihn mit der
+Registerliste des H3 Smart. Am Vision selbst ist belegt, dass die Entladegrenze und das Netzladen
+wirken, die Ladegrenze nur am H3 Smart. Was unten zum H3 Smart steht, gilt auch für ihn. Dazu kommt:
+
+- Anschluss über die LAN-Buchse des Wechselrichters. Er nimmt nur eine Modbus-Verbindung zugleich an.
+- Der Ladestand enthält die eingestellte Speicherreserve; die Solarwatt-App zeigt deshalb weniger an. Den
+  kleinsten Ladestand in EOS mindestens auf diese Reserve setzen.
+- „Dynamischer Tarif“ und Zeitpläne im Solarwatt-Portal ausschalten, sonst regeln zwei.
+- Die Größe des Akkus von Hand eintragen: Ein Nutzer las am Gerät etwa das Doppelte der möglichen Energie.
+
+**Voraussetzungen**
+
+- Verbindung über den RS485-Anschluss mit einem Umsetzer auf Modbus TCP oder, je nach Modell und
+  Firmware, direkt per LAN. Beim H3 empfiehlt sich RS485: Laut einem
+  Nutzerbericht unterstützt FoxESS Modbus TCP dort nicht.
+- Feste IP-Adresse im lokalen Netz.
+- Kein zweites Programm am selben RS485-Anschluss, auch nicht die Integration `foxess_modbus`.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Umsetzers oder Wechselrichters. |
+| `port` | Modbus-TCP-Port, Vorgabe 502. |
+| `unit_id` | Modbus-Adresse des Geräts, Vorgabe 247. |
+| `grid_meter_enabled` | Netz- und Hauswerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
+| `remote_control` | Steuerung erlauben, Vorgabe aus. |
+| `grid_charge_supported` | Nur mit `remote_control`: Laden aus dem Netz erlauben, Vorgabe aus. Wirkt nur bei H3 Pro und H3 Smart. |
+
+Die Einrichtung fragt zuerst die Adresse. Größte Lade- und Entladeleistung berechnet sie bei H3, AC3,
+H3 Pro und H3 Smart aus eingestelltem Strom mal Akkuspannung, höchstens die Leistung im Modellnamen.
+Ein Ergebnis unter der Hälfte davon trägt sie nicht ein, denn das ist eher eine gesetzte Grenze.
+Die Größe des Akkus übernimmt sie nur vom H3 Smart; sonst von Hand eintragen.
+
+**Messwerte**
+
+| Wert | H1, AC1 (RS485) | H1, AC1 (LAN) | H1, AC1 G2 | H3, AC3 | H3 Pro, H3 Smart |
+| --- | --- | --- | --- | --- | --- |
+| Ladestand | 11036 | 31024 | 31024 | 31038 | 37612 |
+| Akkuleistung | 11008 | 31022 | 31022 | 31036 | 39237 |
+| PV-Leistung | 11002, 11005 | 31002, 31005 | 39280, 39282 | 31002, 31005 | 39279 bis 39290 |
+| AC-Leistung | 11011 | 31008 | 31008 | 31012 bis 31014 | 39134 |
+| Netzleistung | 11021 | 31014 | 31014 | 31026 bis 31028 | 38814 |
+
+- FoxESS zählt Entladen und Einspeisung positiv, das Plugin dreht beide um.
+- Der Hausverbrauch ist AC-Leistung plus Netzbezug; bis −200 W gilt die Summe als 0 W.
+- Einen zweiten Akku am H3 Pro berücksichtigt das Plugin nicht: Ladestand und Spannung sind die des
+  ersten. Meldet das Gerät ihn als verbunden (37700), schaltet sich die Steuerung ab (`control_unsupported`).
+
+**Steuerung** (`remote_control`)
+
+Der Wechselrichter regelt weiter selbst auf Eigenverbrauch. Das Plugin senkt dafür nur den größten
+Lade- und Entladestrom (H3, AC3: 41007 und 41008; H3 Pro, H3 Smart: 46607 und 46608):
+
+| Befehl | Wirkung |
+| --- | --- |
+| Grenzen | Leistung geteilt durch Akkuspannung, nie über dem vorher eingestellten Strom. Ab 90 % der größten Leistung bleibt der eingestellte Strom unverändert. |
+| Entladen sperren | Entladestrom 0 A, Laden bleibt möglich |
+| Netzladen | Nur mit `grid_charge_supported` und nur bei H3 Pro und H3 Smart, siehe unten. Sonst sperrt die Steuerung stattdessen das Entladen und meldet das. |
+| Freigabe | Die vorher eingestellten Ströme, danach schreibt das Plugin nichts mehr |
+
+- **Bei einem Ausfall bleiben die Grenzen stehen.** Fällt Home Assistant aus, während das Entladen
+  gesperrt ist, entlädt der Akku nicht, bis die Steuerung zurückkommt oder der Strom am Gerät geändert
+  wird. Die ursprünglichen Werte merkt sich das Plugin über einen Neustart hinweg und schreibt sie bei
+  der Freigabe zurück. Es merkt sie sich zur Adresse: Vor einer neuen IP-Adresse die Steuerung ausschalten.
+  Sonst lehnt das Plugin eine noch bestehende Sperre (0 A) mit `limit_zero` ab, siehe unten. Eine Teilgrenze und
+  die kurze Laufzeit des Netzladens (46002) kann es nicht von eigenen Einstellungen unterscheiden: Sie gelten dann
+  als die ursprünglichen. Dasselbe gilt, wenn die Datei `held_limits.json` fehlt.
+- **Vor einem Gerätetausch die Steuerung ausschalten.** Antwortet unter der Adresse ein anderer
+  Wechselrichter (andere Seriennummer; bei Geräten, die nie eine nennen, ein anderes Modell), während noch Grenzen
+  gemerkt sind, schreibt das Plugin nichts, und die Steuerung schaltet sich ab (`device_identity`); auch die
+  Freigabe bleibt offen. Sie liest
+  die Seriennummer jedes Mal neu und wartet, wenn das Gerät sie gerade nicht nennt. Wer die
+  Steuerung danach wieder übernimmt, beginnt mit den Werten des neuen Geräts. Das alte behält seine Grenzen.
+- Sind die gemerkten Werte verloren, obwohl noch Grenzen gesetzt sein können, meldet die Freigabe
+  `power_limits_invalid` und schreibt keine Ströme. Übernimmt die Steuerung, gelten die vorgefundenen Ströme als
+  Obergrenze, und die Meldung `settings_unconfirmed` bleibt bis zum nächsten Neustart: die größten Ströme dann am
+  Gerät nachsehen.
+- Meldet H3 Pro oder H3 Smart eine Störung (39063), sendet das Plugin keine Befehle; die Steuerung gibt frei und
+  pausiert (`storage_fault`), bis die Störung vorbei ist, höchstens 30 Minuten.
+- Ob das Gerät die Ströme im Flash speichert, sagt FoxESS nicht. Das Plugin schreibt sie deshalb selten:
+  Eine neue Grenze ab 1 A Unterschied, je Strom höchstens einmal pro Minute. Nach 20 Änderungen kurz
+  hintereinander folgt nur noch eine je 30 Minuten, das sind 48 am Tag. Sperre (0 A), Freigabe und den
+  Beginn eines Netzladens schreibt es immer sofort. Das Aufheben einer Sperre zählt getrennt, ebenfalls
+  48 am Tag.
+- Eine neue Grenze und die Rückkehr zur vollen Leistung können also eine Minute dauern, nach vielen
+  Änderungen bis zu 30 Minuten. So lange gilt die bisherige Grenze; ist sie mehr als doppelt so hoch wie
+  gewünscht, setzt das Plugin 0 A.
+- **Mehrere Geräte als Speichergruppe:** Die Gruppe teilt in jedem Zyklus auf, was das Haus gerade braucht oder
+  übrig hat. Dieser Anteil ist keine Grenze: Der Wechselrichter regelt frei weiter, das Plugin schreibt nichts.
+  Es begrenzt den Strom nur, wenn der Plan weniger Entladung erlaubt, als das Haus braucht, wenn er das Entladen
+  sperrt oder wenn ein Akku 30 s lang mehr als 300 W über seinem Anteil liegt.
+- Trennt sich der Akku vom Wechselrichter, pausiert die Steuerung (`storage_fault`), bis er wieder da ist,
+  höchstens 30 Minuten. In einer Speichergruppe schaltet sie sich ab, sobald bei einem Gerät Ladestand oder
+  Akkuleistung fehlen.
+- Zeigt das Gerät sechs Minuten nach einer Änderung noch einen früheren Strom, schreibt das Plugin den
+  neuen bis zu dreimal erneut, auch nach der Freigabe und auch wenn sich die Grenze inzwischen wieder geändert
+  hat. Danach meldet es das (`settings_unconfirmed`)
+  und versucht es während der Steuerung nur noch alle 6 Stunden, nach der Freigabe gar nicht mehr.
+  Dieselbe Meldung kommt, wenn sich die Ströme nach der Freigabe 30 Minuten lang nicht zurücklesen lassen.
+- Lehnt das Gerät einen höheren Strom ab, versucht es das Plugin nach 10 s erneut, dann immer seltener
+  bis einmal pro Minute. Abgelehnte Versuche zählen nicht zu den 20 Änderungen.
+- Lehnt es einen niedrigeren ab, schaltet sich die Steuerung ab (`rejected`). Ausnahme: Der Akku lädt oder entlädt in
+  dieser Richtung gerade höchstens mit 100 W, etwa weil er voll, leer oder kalt ist. Dann läuft die Steuerung weiter,
+  und der nächste Befehl sendet die Grenze erneut.
+- Lehnt es bei der Freigabe die vorher eingestellten Ströme ab, bleibt die Freigabe offen, und das Plugin versucht es
+  in jedem Regelzyklus wieder, bis das Gerät sie annimmt.
+- Findet das Plugin beim ersten Befehl länger als 20 s **0 A** vor, hält es das für den Rest einer anderen Steuerung.
+  Es schreibt nichts, und die Steuerung schaltet sich ab (`limit_zero`): Den richtigen Wert am Gerät
+  einstellen und die Steuerung wieder übernehmen.
+- Das Gerät muss auf Eigenverbrauch stehen („Self Use“; 41000 = 0 oder 49203 = 1). Das Plugin ändert
+  die Betriebsart nie; in einer anderen schaltet sich die Steuerung ab (`storage_mode`).
+- Ob eine Grenze wirkt, prüft das Plugin an der Akkuleistung. Die eingestellten Ströme zeigen manche Geräte
+  erst verspätet; dafür genügt ihm die Quittung. Liegt die Leistung 90 s ohne Unterbrechung mehr als 300 W
+  darüber, sendet es die Grenzen einmal neu. Bleibt es weitere 90 s dabei, schaltet sich die Steuerung kurz darauf
+  ab (`readback_mismatch`). Solange die Leistung sinkt (um je 500 W), wartet das Plugin weiter, auch beim Netzladen:
+  Manche Wechselrichter brauchen nach einem Netzladen oder einer kleineren Vorgabe Minuten.
+- **Nur ein Regler:** evcc, Zeitpläne der FoxESS-App und andere Steuerungen ausschalten. Ändert etwas
+  anderes die Ströme oder läuft am H3 Pro und H3 Smart schon eine Fernsteuerung, schaltet sich die Steuerung ab
+  (`forcible_foreign`), und der fremde Wert bleibt stehen. Das prüft das Plugin vor jedem Befehl. Auch ein Wert, den das
+  Plugin früher selbst gesetzt hatte, gilt als fremd, sobald das Gerät den neuesten schon gezeigt hat (0 A 20 s
+  lang). Bis dahin, höchstens sechs Minuten, hält das Plugin ihn für seinen eigenen. Waren vor einem Neustart von Home
+  Assistant Grenzen gesetzt, gilt das auch für alles, was das Gerät beim ersten Kontakt danach und in den sechs
+  Minuten darauf zeigt. Eine fremde Fernsteuerung verwechselt es nur mit seiner, wenn vor dem Neustart selbst aus dem
+  Netz geladen wurde und sie den Akku ebenfalls aus dem Netz lädt. Am H3 und AC3 erkennt es eine fremde
+  Fernsteuerung nicht.
+
+**Netzladen** (`grid_charge_supported`, nur H3 Pro und H3 Smart)
+
+- Das Plugin sperrt das Entladen und nutzt dann die Fernsteuerung des Geräts: Laufzeit 60 s (46002),
+  Leistung (46003) und Einschalten (46001). Die Leistung erneuert es alle 15 s. Weniger gibt es
+  sofort weiter, mehr erst ab 100 W. Der [Schreibmonitor](DOCS.md#schreibbefehle-zählen) erwartet die
+  Wiederholungen; er warnt erst, wenn sich die Leistung mehr als 48 Mal am Tag ändert.
+- Vorgegeben ist die Aufnahme des Wechselrichters, nicht die Ladeleistung des Akkus. Das Plugin zieht
+  die PV-Leistung ab. Reicht PV für die geplante Leistung, schaltet es die Fernsteuerung aus.
+- **PV-Ertrag kann verloren gehen:** Nach Nutzerberichten regelt das Gerät unter Fernsteuerung die
+  PV-Leistung zugunsten des Netzbezugs ab.
+- Das Laden beginnt erst, wenn das Gerät die kurze Laufzeit und danach die Leistung anzeigt. Bis dahin hält die
+  Steuerung den Ladestand. Zeigt es eines davon nach sechs Minuten nicht, bricht das Plugin ab. Kurz nach einem
+  vorigen Netzladen stellt es dafür 1 s oder 1 W weniger ein: So ist die neue Anzeige von der alten zu unterscheiden.
+- Danach prüft das Plugin, ob das Gerät die Laufzeit sichtbar herunterzählt (46007). Bleibt sie stehen,
+  bricht es nach rund zwei Minuten ab; Netzladen gibt es dann erst wieder, wenn die Integration neu geladen
+  wird. Zeigt das Gerät sechs Minuten lang gar keine Laufzeit, bricht es ebenfalls ab.
+- Vor jeder neuen Leistung prüft das Plugin, ob noch die eigene eingestellt ist. Zeigt das Gerät 15 s lang eine
+  fremde, schaltet sich die Steuerung ab (`forcible_foreign`); die fremde Fernsteuerung lässt auch die Freigabe
+  unverändert. Hat etwas anderes nur die Laufzeit geändert, bleibt es das eigene Laden, und das Plugin beendet es.
+  Zeigt das Gerät sechs Minuten nach einer Änderung noch die vorherige Leistung, bricht das Plugin ab.
+- In einer Speichergruppe wartet jedes Gerät mit gesperrtem Entladen, bis es so weit ist.
+- Fehlt der PV-Messwert, beginnt kein Netzladen, und ein laufendes wird nicht erhöht.
+- **Bei einem Ausfall endet das Laden von selbst** nach 60 s. Die Entladesperre bleibt stehen, siehe oben.
+- Die Freigabe ist nach einem Netzladen erst fertig, wenn das Gerät das Ende anzeigt oder die 60 s abgelaufen sind.
+  Zeigt es das Laden dauerhaft weiter an, bleibt die kurze Laufzeit (46002) stehen, bis die Anzeige stimmt.
+- Lief vor einem Neustart von Home Assistant ein Netzladen, sendet das Plugin danach das Ende, auch wenn das Gerät
+  keines mehr anzeigt. Erst wenn das Gerät das Ende bestätigt hat, gilt es als beendet, egal wie lange das dauert.
+- Beendet sich ein Laden von selbst, bleibt der Schalter der Fernsteuerung an. Vor dem nächsten schaltet das Plugin
+  ihn aus, damit die neue Leistung nicht sofort wirkt.
+- Lehnt das Gerät einen Schritt des Netzladens ab, lädt der Akku 180 s lang nicht (unter 95 % Ladestand; weniger
+  als 100 W oder die halbe Vorgabe), entlädt er so lange (auch darüber) oder lädt er 90 s lang mehr als 300 W
+  zu viel, beendet das Plugin den Versuch.
+  Nach jedem Abbruch hält die Steuerung den Ladestand und meldet das; nach 15 Minuten versucht es das Plugin
+  erneut, nach drei Fehlversuchen hintereinander nur noch alle 6 Stunden, wenn oben nichts anderes steht.
+- Ob der Akku gerade Ladeleistung annimmt, erkennt das Plugin nicht vorab: FoxESS' Liste und das Projekt
+  `foxess_modbus` ordnen die beiden Register dafür (46018, 46020) entgegengesetzt zu.
+- Lehnt das Gerät das Beenden ab, schaltet sich die Steuerung ab (`rejected`), und die Freigabe versucht es weiter.
+- Die Laufzeit, die vorher eingestellt war, schreibt die Freigabe zurück, bei einer fremden Fernsteuerung erst
+  nach deren Ende.
+
+**Notstrom:** Melden H3 Pro oder H3 Smart Inselbetrieb, pausiert die Steuerung und gibt die Grenzen frei,
+siehe [Notstrombetrieb erkennen](#notstrombetrieb-erkennen). H3 und AC3 melden ihn nicht: Dafür lässt
+sich unter **Messwerte des Hauses** eine Entität als Notstromstatus wählen.
+
+Entladen ins Netz und eine Einspeisesperre bietet das Plugin nicht an.
+
+Quellen: Register und Vorzeichen stammen aus
+[foxess_modbus](https://github.com/nathanmarlor/foxess_modbus) (MIT) und den Vorlagen `fox-ess-h1`,
+`fox-ess-h3` und `fox-ess-h3-smart` von [evcc](https://github.com/evcc-io/evcc) (MIT), für H3 Pro und
+H3 Smart auch aus FoxESS' „Modbus definition“ V1.05.04.00. Eine Zusage von FoxESS zum Verhalten der
+Steuerung liegt nicht vor, und Solarwatt veröffentlicht keine Schnittstellenbeschreibung. Die Angaben zum
+Vision stammen aus `foxess_modbus` und aus Nutzerberichten.
 
 ## Huawei SUN2000 mit LUNA2000 über Modbus TCP
 
@@ -1934,6 +2140,20 @@ Die Regelung speichert nur Änderungen, sofort auf den Datenträger (`held_limit
 offene Rückgabe nach dem Start nach. Derzeit nutzen das `victron_modbus` und
 `sungrow_modbus`.
 
+**Grenzen, die dauerhaft im Gerät stehen.** Begrenzt ein Plugin den Speicher über Einstellungen ohne
+Zeitlimit, übernimmt `KeptSettings` (`energy/plugins/_transport/kept_settings.py`) das Merken, Bestätigen,
+Wiederholen und Zurückstellen, für jede Einstellung einzeln. Das Plugin leitet eine Klasse ab, nennt
+Register und mögliche Werte und liefert `read`, `write`, `refused` und `possible`; `device` erkennt auf
+Wunsch ein ausgetauschtes Gerät, `valid` Werte, die einzeln möglich sind, aber nicht zusammen passen. Der
+Treiber ruft `confirm` bei jeder Messung, auch einer gescheiterten, `command` für einen Befehl und `give_back`
+für die Freigabe auf. Vor jedem Schreiben werden Gerät und Einstellungen neu gelesen; die Funktion, die `command`
+die Grenzen nennt, läuft danach und rechnet mit der Messung, die dann gilt. Ein Befehl endet mit der ersten
+Anfrage, die scheitert; die Rückgabe macht mit den übrigen Einstellungen weiter. Ein Wert ohne Antwort wird
+höchstens dreimal hintereinander gesendet, dann entscheidet nach `SETTLE_S`, was das Gerät zeigt. Sind die
+gemerkten Werte nicht brauchbar, schreibt die Freigabe nichts und scheitert; der nächste Befehl nimmt die Werte
+im Gerät als die des Nutzers. Ausgenommen sind Werte in `BLOCKS`, die den Speicher sperren: Dann muss der Nutzer
+sie zuerst am Gerät ändern.
+
 Ein Plugin mit eigenem Transport kann den Probebetrieb trotzdem anbieten, wenn es `shadow_capable = True`
 setzt (Klassenattribut von `WallboxDriver`). Es übergibt dann **jeden** Schreibzugriff zuerst an
 `self.ha.hold(schlüssel, wert)` (der Schlüssel ist der eigene Name der Einstellung, etwa `goe.amp`) und
@@ -2100,6 +2320,9 @@ und Wechselrichterleistung abgeleitete Messung nicht als Standortsumme verwendet
 Speicher können `nameplate(self)` implementieren und ein `BatteryNameplate` liefern (Größe, größte
 Lade- und Entladeleistung, Hybrid, misst den Netzanschluss; `None`, wo das Gerät nichts sagt). Die
 Einrichtung fragt es einmal, nachdem die Adresse feststeht, nur lesend, und schlägt die Werte vor.
+Ein Passwortfeld mit `required=True` steht mit auf der Adressseite. Braucht das Plugin weitere Pflichtangaben,
+z. B. eine Zählrichtung, fragt die geführte Einrichtung erst beim Speichern und übernimmt dann nur noch,
+ob das Gerät den Netzanschluss misst.
 
 Speicher können `power_limits(self, states)` implementieren und aktuelle
 Hardwaregrenzen als Tupel `(max_charge_w, max_discharge_w)` melden. `None` verwendet
