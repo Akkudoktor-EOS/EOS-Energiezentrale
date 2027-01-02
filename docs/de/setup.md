@@ -208,7 +208,9 @@ kein Test am Gerät. **nur Name** heißt nach dem Namen der Integration erkannt 
 
 | Art | Integration (Domain) | Plugin | Stand |
 |---|---|---|---|
-| Speicher | `victron_gx`, `fronius`, `solaredge`, `sma`, `solarman`, `growatt_server`, `goodwe` | Victron GX, Fronius Modbus, SMA Modbus (nicht vorausgewählt), sonst Speicher über Home Assistant | HA core |
+| Speicher | `victron_gx`, `fronius`, `solaredge`, `sma`, `solarman`, `growatt_server`, `goodwe` | Victron GX, Fronius Modbus, SMA Modbus (vorausgewählt nur, wenn der Akku im Energie-Dashboard steht), sonst Speicher über Home Assistant | HA core |
+| Speicher | `solax` | SolaX Modbus, `solax_modbus` (vorausgewählt nur, wenn der Akku im Energie-Dashboard steht; nur X1- und X3-Hybrid G4) | HA core |
+| Speicher | `solax_modbus` (HACS, auch für andere Hersteller) | Speicher über Home Assistant | nur Name |
 | Speicher | `solaredge_modbus` (auch die gleichnamige HACS-Integration) | SolarEdge über Home Assistant, `solaredge_ha`: Ladestand und Akkuleistung; die Einstellungen zum Steuern werden auf der Steuerungsseite gewählt | HA core |
 | Speicher | beliebige Integration (meist `mqtt`) mit Entitäten, deren `unique_id` auf `_inverter_<Nummer>_<Einstellung>` endet (SolarAssistant: Deye, Sunsynk, Sol-Ark) | SolarAssistant über Home Assistant, `solarassistant`; nennt fehlende oder ausgeschaltete Steuer-Entitäten. Erkannt an der Kennung, nicht am Namen | Kennung aus einer Deye-Anlage, nicht öffentlich belegt |
 | Speicher | `victron` (HACS, Victron über Modbus TCP) | Victron GX (Modbus), `victron_modbus`; fragt nur die Adresse des GX. Nie vorgewählt | echtes Register |

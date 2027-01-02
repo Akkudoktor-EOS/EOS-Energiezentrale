@@ -558,6 +558,15 @@ def test_an_sma_storage_is_offered_with_its_plugin_but_not_as_a_sure_match():
     assert detect(devices, pv, registries=PLUGINS)[STORAGE] == []
 
 
+@pytest.mark.parametrize('platform,plugin', [('solax', 'solax_modbus'), ('solax_modbus', 'generic')])
+def test_a_solax_is_offered_with_its_plugin_unless_the_integration_also_serves_other_makers(platform, plugin):
+    entities = [EntityRecord('sensor.battery_soc', 'inverter', platform, 'battery', '%', 'Battery SOC'),
+                EntityRecord('sensor.battery_power', 'inverter', platform, 'power', 'W', 'Battery Power')]
+    device = DeviceRecord('inverter', 'Inverter', 'Maker', 'Hybrid')
+    (storage,) = detect([device], entities, registries=PLUGINS)[STORAGE]
+    assert storage.plugin == plugin and storage.confidence != HIGH
+
+
 @pytest.mark.parametrize('domain', ['sungrow', 'sungrow_modbus'])
 def test_a_sungrow_storage_is_a_sure_match_only_as_the_battery_of_the_energy_dashboard(domain):
     # The plugin reads hybrid inverters only, and Modbus TCP may be switched off at the device.

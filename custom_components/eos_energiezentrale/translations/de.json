@@ -326,7 +326,7 @@
       },
       "storage_address": {
         "title": "Speicher: Adresse",
-        "description": "Wo ist der Speicher in deinem Heimnetz zu finden? Wurde ein passendes Gerät gefunden, ist die Adresse schon eingetragen, sonst trägst du sie hier ein. Danach fragt EOS das Gerät nach Größe und Leistung.\n\nWird das Gerät nicht gefunden oder antwortet es nicht, ist dort meist „Modbus TCP“ noch ausgeschaltet.",
+        "description": "Wo ist der Speicher in deinem Heimnetz zu finden? Wurde ein passendes Gerät gefunden, ist die Adresse schon eingetragen, sonst trägst du sie hier ein. Danach fragt EOS das Gerät nach Größe und Leistung, soweit es sie nennt.\n\nWird das Gerät nicht gefunden oder antwortet es nicht, ist dort meist „Modbus TCP“ noch ausgeschaltet.",
         "data": {
           "host": "Adresse des Geräts im Heimnetz"
         },
@@ -446,7 +446,8 @@
           "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
           "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
           "block_discharge_with": "Entladen sperren mit",
-          "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+          "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+          "unlock_password": "Erweitertes Passwort des Wechselrichters (optional)"
         },
         "data_description": {
           "grid_source": "Nur einschalten, wenn dieses Gerät den Zähler am Hausanschluss ausliest.",
@@ -525,7 +526,8 @@
           "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
           "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
           "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-          "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+          "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+          "unlock_password": "Bis zu vier Ziffern. Nur nötig, wenn das Gerät für die Fernsteuerung gesperrt ist; dein Installateur kennt es. EOS schickt es nur an den Wechselrichter. Leer lassen, um das gespeicherte Passwort zu behalten."
         },
         "sections": {
           "advanced": {
@@ -612,7 +614,8 @@
               "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
               "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
               "block_discharge_with": "Entladen sperren mit",
-              "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+              "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+              "unlock_password": "Erweitertes Passwort des Wechselrichters (optional)"
             },
             "data_description": {
               "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -695,7 +698,8 @@
               "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
               "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
               "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-              "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+              "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+              "unlock_password": "Bis zu vier Ziffern. Nur nötig, wenn das Gerät für die Fernsteuerung gesperrt ist; dein Installateur kennt es. EOS schickt es nur an den Wechselrichter. Leer lassen, um das gespeicherte Passwort zu behalten."
             }
           },
           "inverter_values": {
@@ -812,7 +816,8 @@
           "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
           "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
           "block_discharge_with": "Entladen sperren mit",
-          "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+          "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+          "unlock_password": "Erweitertes Passwort des Wechselrichters (optional)"
         },
         "data_description": {
           "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -890,7 +895,8 @@
           "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
           "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
           "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-          "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+          "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+          "unlock_password": "Bis zu vier Ziffern. Nur nötig, wenn das Gerät für die Fernsteuerung gesperrt ist; dein Installateur kennt es. EOS schickt es nur an den Wechselrichter. Leer lassen, um das gespeicherte Passwort zu behalten."
         },
         "sections": {
           "advanced": {
@@ -977,7 +983,8 @@
               "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
               "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
               "block_discharge_with": "Entladen sperren mit",
-              "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+              "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+              "unlock_password": "Erweitertes Passwort des Wechselrichters (optional)"
             },
             "data_description": {
               "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -1060,7 +1067,8 @@
               "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
               "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
               "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-              "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+              "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+              "unlock_password": "Bis zu vier Ziffern. Nur nötig, wenn das Gerät für die Fernsteuerung gesperrt ist; dein Installateur kennt es. EOS schickt es nur an den Wechselrichter. Leer lassen, um das gespeicherte Passwort zu behalten."
             }
           }
         }
@@ -1144,7 +1152,8 @@
           "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
           "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
           "block_discharge_with": "Entladen sperren mit",
-          "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+          "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+          "unlock_password": "Erweitertes Passwort des Wechselrichters (optional)"
         },
         "data_description": {
           "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -1222,7 +1231,8 @@
           "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
           "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
           "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-          "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+          "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+          "unlock_password": "Bis zu vier Ziffern. Nur nötig, wenn das Gerät für die Fernsteuerung gesperrt ist; dein Installateur kennt es. EOS schickt es nur an den Wechselrichter. Leer lassen, um das gespeicherte Passwort zu behalten."
         },
         "sections": {
           "advanced": {
@@ -1309,7 +1319,8 @@
               "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
               "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
               "block_discharge_with": "Entladen sperren mit",
-              "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+              "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+              "unlock_password": "Erweitertes Passwort des Wechselrichters (optional)"
             },
             "data_description": {
               "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -1392,7 +1403,8 @@
               "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
               "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
               "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-              "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+              "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+              "unlock_password": "Bis zu vier Ziffern. Nur nötig, wenn das Gerät für die Fernsteuerung gesperrt ist; dein Installateur kennt es. EOS schickt es nur an den Wechselrichter. Leer lassen, um das gespeicherte Passwort zu behalten."
             }
           }
         }
@@ -1476,7 +1488,8 @@
           "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
           "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
           "block_discharge_with": "Entladen sperren mit",
-          "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+          "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+          "unlock_password": "Erweitertes Passwort des Wechselrichters (optional)"
         },
         "data_description": {
           "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -1554,7 +1567,8 @@
           "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
           "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
           "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-          "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+          "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+          "unlock_password": "Bis zu vier Ziffern. Nur nötig, wenn das Gerät für die Fernsteuerung gesperrt ist; dein Installateur kennt es. EOS schickt es nur an den Wechselrichter. Leer lassen, um das gespeicherte Passwort zu behalten."
         },
         "sections": {
           "advanced": {
@@ -1641,7 +1655,8 @@
               "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
               "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
               "block_discharge_with": "Entladen sperren mit",
-              "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+              "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+              "unlock_password": "Erweitertes Passwort des Wechselrichters (optional)"
             },
             "data_description": {
               "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -1724,7 +1739,8 @@
               "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
               "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
               "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-              "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+              "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+              "unlock_password": "Bis zu vier Ziffern. Nur nötig, wenn das Gerät für die Fernsteuerung gesperrt ist; dein Installateur kennt es. EOS schickt es nur an den Wechselrichter. Leer lassen, um das gespeicherte Passwort zu behalten."
             }
           }
         }
@@ -1808,7 +1824,8 @@
           "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
           "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
           "block_discharge_with": "Entladen sperren mit",
-          "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+          "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+          "unlock_password": "Erweitertes Passwort des Wechselrichters (optional)"
         },
         "data_description": {
           "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -1886,7 +1903,8 @@
           "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
           "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
           "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-          "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+          "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+          "unlock_password": "Bis zu vier Ziffern. Nur nötig, wenn das Gerät für die Fernsteuerung gesperrt ist; dein Installateur kennt es. EOS schickt es nur an den Wechselrichter. Leer lassen, um das gespeicherte Passwort zu behalten."
         },
         "sections": {
           "advanced": {
@@ -1973,7 +1991,8 @@
               "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
               "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
               "block_discharge_with": "Entladen sperren mit",
-              "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+              "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+              "unlock_password": "Erweitertes Passwort des Wechselrichters (optional)"
             },
             "data_description": {
               "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -2056,7 +2075,8 @@
               "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
               "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
               "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-              "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+              "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+              "unlock_password": "Bis zu vier Ziffern. Nur nötig, wenn das Gerät für die Fernsteuerung gesperrt ist; dein Installateur kennt es. EOS schickt es nur an den Wechselrichter. Leer lassen, um das gespeicherte Passwort zu behalten."
             }
           }
         }
@@ -2140,7 +2160,8 @@
           "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
           "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
           "block_discharge_with": "Entladen sperren mit",
-          "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+          "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+          "unlock_password": "Erweitertes Passwort des Wechselrichters (optional)"
         },
         "data_description": {
           "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -2218,7 +2239,8 @@
           "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
           "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
           "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-          "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+          "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+          "unlock_password": "Bis zu vier Ziffern. Nur nötig, wenn das Gerät für die Fernsteuerung gesperrt ist; dein Installateur kennt es. EOS schickt es nur an den Wechselrichter. Leer lassen, um das gespeicherte Passwort zu behalten."
         },
         "sections": {
           "advanced": {
@@ -2305,7 +2327,8 @@
               "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
               "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
               "block_discharge_with": "Entladen sperren mit",
-              "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+              "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+              "unlock_password": "Erweitertes Passwort des Wechselrichters (optional)"
             },
             "data_description": {
               "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -2388,7 +2411,8 @@
               "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
               "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
               "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-              "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+              "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+              "unlock_password": "Bis zu vier Ziffern. Nur nötig, wenn das Gerät für die Fernsteuerung gesperrt ist; dein Installateur kennt es. EOS schickt es nur an den Wechselrichter. Leer lassen, um das gespeicherte Passwort zu behalten."
             }
           }
         }
@@ -2518,7 +2542,8 @@
           "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
           "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
           "block_discharge_with": "Entladen sperren mit",
-          "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+          "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+          "unlock_password": "Erweitertes Passwort des Wechselrichters (optional)"
         },
         "data_description": {
           "capacity_kwh": "Z. B. 10. Nimm die nutzbare Größe, wenn beide angegeben sind.",
@@ -2598,7 +2623,8 @@
           "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
           "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
           "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-          "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+          "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+          "unlock_password": "Bis zu vier Ziffern. Nur nötig, wenn das Gerät für die Fernsteuerung gesperrt ist; dein Installateur kennt es. EOS schickt es nur an den Wechselrichter. Leer lassen, um das gespeicherte Passwort zu behalten."
         },
         "sections": {
           "advanced": {
@@ -2685,7 +2711,8 @@
               "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
               "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
               "block_discharge_with": "Entladen sperren mit",
-              "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+              "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+              "unlock_password": "Erweitertes Passwort des Wechselrichters (optional)"
             },
             "data_description": {
               "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -2768,7 +2795,8 @@
               "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
               "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
               "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-              "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+              "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+              "unlock_password": "Bis zu vier Ziffern. Nur nötig, wenn das Gerät für die Fernsteuerung gesperrt ist; dein Installateur kennt es. EOS schickt es nur an den Wechselrichter. Leer lassen, um das gespeicherte Passwort zu behalten."
             }
           }
         }
@@ -4342,6 +4370,7 @@
         "victron_ha": "Victron – über die Integration „Victron MQTT“ (HACS)",
         "victron_modbus": "Victron – direkt am GX-Gerät (Modbus)",
         "solaredge_ha": "SolarEdge – über die Integration „SolarEdge Modbus“ in Home Assistant",
+        "solax_modbus": "SolaX X1-/X3-Hybrid G4 (Modbus)",
         "sungrow_modbus": "Sungrow-Hybridwechselrichter (Modbus)"
       }
     },
@@ -4538,6 +4567,7 @@
         "victron": "Victron",
         "other": "Anderer Hersteller (über Home Assistant)",
         "solaredge": "SolarEdge",
+        "solax": "SolaX",
         "sungrow": "Sungrow"
       }
     },
@@ -4642,7 +4672,7 @@
         },
         "address": {
           "title": "Speicher: Adresse",
-          "description": "Wo ist der Speicher in deinem Heimnetz zu finden? Wurde ein passendes Gerät gefunden, ist die Adresse schon eingetragen, sonst trägst du sie hier ein. Danach fragt EOS das Gerät nach Größe und Leistung.\n\nWird das Gerät nicht gefunden oder antwortet es nicht, ist dort meist „Modbus TCP“ noch ausgeschaltet.",
+          "description": "Wo ist der Speicher in deinem Heimnetz zu finden? Wurde ein passendes Gerät gefunden, ist die Adresse schon eingetragen, sonst trägst du sie hier ein. Danach fragt EOS das Gerät nach Größe und Leistung, soweit es sie nennt.\n\nWird das Gerät nicht gefunden oder antwortet es nicht, ist dort meist „Modbus TCP“ noch ausgeschaltet.",
           "data": {
             "host": "Adresse des Geräts im Heimnetz"
           },
@@ -4771,7 +4801,8 @@
             "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
             "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
             "block_discharge_with": "Entladen sperren mit",
-            "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+            "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+            "unlock_password": "Erweitertes Passwort des Wechselrichters (optional)"
           },
           "data_description": {
             "grid_source": "Nur einschalten, wenn dieses Gerät den Zähler am Hausanschluss ausliest.",
@@ -4850,7 +4881,8 @@
             "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
             "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
             "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-            "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+            "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+            "unlock_password": "Bis zu vier Ziffern. Nur nötig, wenn das Gerät für die Fernsteuerung gesperrt ist; dein Installateur kennt es. EOS schickt es nur an den Wechselrichter. Leer lassen, um das gespeicherte Passwort zu behalten."
           },
           "sections": {
             "advanced": {
@@ -4937,7 +4969,8 @@
                 "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
                 "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
                 "block_discharge_with": "Entladen sperren mit",
-                "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+                "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+                "unlock_password": "Erweitertes Passwort des Wechselrichters (optional)"
               },
               "data_description": {
                 "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -5020,7 +5053,8 @@
                 "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
                 "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
                 "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-                "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+                "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+                "unlock_password": "Bis zu vier Ziffern. Nur nötig, wenn das Gerät für die Fernsteuerung gesperrt ist; dein Installateur kennt es. EOS schickt es nur an den Wechselrichter. Leer lassen, um das gespeicherte Passwort zu behalten."
               }
             },
             "inverter_values": {
@@ -5137,7 +5171,8 @@
             "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
             "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
             "block_discharge_with": "Entladen sperren mit",
-            "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+            "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+            "unlock_password": "Erweitertes Passwort des Wechselrichters (optional)"
           },
           "data_description": {
             "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -5215,7 +5250,8 @@
             "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
             "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
             "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-            "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+            "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+            "unlock_password": "Bis zu vier Ziffern. Nur nötig, wenn das Gerät für die Fernsteuerung gesperrt ist; dein Installateur kennt es. EOS schickt es nur an den Wechselrichter. Leer lassen, um das gespeicherte Passwort zu behalten."
           },
           "sections": {
             "advanced": {
@@ -5302,7 +5338,8 @@
                 "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
                 "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
                 "block_discharge_with": "Entladen sperren mit",
-                "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+                "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+                "unlock_password": "Erweitertes Passwort des Wechselrichters (optional)"
               },
               "data_description": {
                 "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -5385,7 +5422,8 @@
                 "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
                 "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
                 "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-                "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+                "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+                "unlock_password": "Bis zu vier Ziffern. Nur nötig, wenn das Gerät für die Fernsteuerung gesperrt ist; dein Installateur kennt es. EOS schickt es nur an den Wechselrichter. Leer lassen, um das gespeicherte Passwort zu behalten."
               }
             }
           }
@@ -5469,7 +5507,8 @@
             "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
             "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
             "block_discharge_with": "Entladen sperren mit",
-            "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+            "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+            "unlock_password": "Erweitertes Passwort des Wechselrichters (optional)"
           },
           "data_description": {
             "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -5547,7 +5586,8 @@
             "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
             "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
             "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-            "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+            "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+            "unlock_password": "Bis zu vier Ziffern. Nur nötig, wenn das Gerät für die Fernsteuerung gesperrt ist; dein Installateur kennt es. EOS schickt es nur an den Wechselrichter. Leer lassen, um das gespeicherte Passwort zu behalten."
           },
           "sections": {
             "advanced": {
@@ -5634,7 +5674,8 @@
                 "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
                 "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
                 "block_discharge_with": "Entladen sperren mit",
-                "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+                "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+                "unlock_password": "Erweitertes Passwort des Wechselrichters (optional)"
               },
               "data_description": {
                 "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -5717,7 +5758,8 @@
                 "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
                 "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
                 "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-                "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+                "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+                "unlock_password": "Bis zu vier Ziffern. Nur nötig, wenn das Gerät für die Fernsteuerung gesperrt ist; dein Installateur kennt es. EOS schickt es nur an den Wechselrichter. Leer lassen, um das gespeicherte Passwort zu behalten."
               }
             }
           }
@@ -5801,7 +5843,8 @@
             "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
             "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
             "block_discharge_with": "Entladen sperren mit",
-            "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+            "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+            "unlock_password": "Erweitertes Passwort des Wechselrichters (optional)"
           },
           "data_description": {
             "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -5879,7 +5922,8 @@
             "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
             "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
             "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-            "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+            "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+            "unlock_password": "Bis zu vier Ziffern. Nur nötig, wenn das Gerät für die Fernsteuerung gesperrt ist; dein Installateur kennt es. EOS schickt es nur an den Wechselrichter. Leer lassen, um das gespeicherte Passwort zu behalten."
           },
           "sections": {
             "advanced": {
@@ -5966,7 +6010,8 @@
                 "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
                 "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
                 "block_discharge_with": "Entladen sperren mit",
-                "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+                "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+                "unlock_password": "Erweitertes Passwort des Wechselrichters (optional)"
               },
               "data_description": {
                 "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -6049,7 +6094,8 @@
                 "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
                 "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
                 "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-                "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+                "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+                "unlock_password": "Bis zu vier Ziffern. Nur nötig, wenn das Gerät für die Fernsteuerung gesperrt ist; dein Installateur kennt es. EOS schickt es nur an den Wechselrichter. Leer lassen, um das gespeicherte Passwort zu behalten."
               }
             }
           }
@@ -6133,7 +6179,8 @@
             "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
             "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
             "block_discharge_with": "Entladen sperren mit",
-            "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+            "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+            "unlock_password": "Erweitertes Passwort des Wechselrichters (optional)"
           },
           "data_description": {
             "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -6211,7 +6258,8 @@
             "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
             "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
             "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-            "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+            "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+            "unlock_password": "Bis zu vier Ziffern. Nur nötig, wenn das Gerät für die Fernsteuerung gesperrt ist; dein Installateur kennt es. EOS schickt es nur an den Wechselrichter. Leer lassen, um das gespeicherte Passwort zu behalten."
           },
           "sections": {
             "advanced": {
@@ -6298,7 +6346,8 @@
                 "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
                 "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
                 "block_discharge_with": "Entladen sperren mit",
-                "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+                "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+                "unlock_password": "Erweitertes Passwort des Wechselrichters (optional)"
               },
               "data_description": {
                 "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -6381,7 +6430,8 @@
                 "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
                 "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
                 "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-                "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+                "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+                "unlock_password": "Bis zu vier Ziffern. Nur nötig, wenn das Gerät für die Fernsteuerung gesperrt ist; dein Installateur kennt es. EOS schickt es nur an den Wechselrichter. Leer lassen, um das gespeicherte Passwort zu behalten."
               }
             }
           }
@@ -6465,7 +6515,8 @@
             "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
             "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
             "block_discharge_with": "Entladen sperren mit",
-            "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+            "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+            "unlock_password": "Erweitertes Passwort des Wechselrichters (optional)"
           },
           "data_description": {
             "ac_pv_input_enabled": "An, wenn ein PV-Wechselrichter am Netzeingang hängt.",
@@ -6543,7 +6594,8 @@
             "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
             "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
             "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-            "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+            "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+            "unlock_password": "Bis zu vier Ziffern. Nur nötig, wenn das Gerät für die Fernsteuerung gesperrt ist; dein Installateur kennt es. EOS schickt es nur an den Wechselrichter. Leer lassen, um das gespeicherte Passwort zu behalten."
           },
           "sections": {
             "advanced": {
@@ -6630,7 +6682,8 @@
                 "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
                 "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
                 "block_discharge_with": "Entladen sperren mit",
-                "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+                "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+                "unlock_password": "Erweitertes Passwort des Wechselrichters (optional)"
               },
               "data_description": {
                 "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -6713,7 +6766,8 @@
                 "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
                 "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
                 "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-                "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+                "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+                "unlock_password": "Bis zu vier Ziffern. Nur nötig, wenn das Gerät für die Fernsteuerung gesperrt ist; dein Installateur kennt es. EOS schickt es nur an den Wechselrichter. Leer lassen, um das gespeicherte Passwort zu behalten."
               }
             }
           }
@@ -6843,7 +6897,8 @@
             "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
             "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
             "block_discharge_with": "Entladen sperren mit",
-            "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+            "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+            "unlock_password": "Erweitertes Passwort des Wechselrichters (optional)"
           },
           "data_description": {
             "capacity_kwh": "Z. B. 10. Nimm die nutzbare Größe, wenn beide angegeben sind.",
@@ -6923,7 +6978,8 @@
             "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
             "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
             "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-            "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+            "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+            "unlock_password": "Bis zu vier Ziffern. Nur nötig, wenn das Gerät für die Fernsteuerung gesperrt ist; dein Installateur kennt es. EOS schickt es nur an den Wechselrichter. Leer lassen, um das gespeicherte Passwort zu behalten."
           },
           "sections": {
             "advanced": {
@@ -7010,7 +7066,8 @@
                 "battery_max_charge_w": "Höchste Ladeleistung des Speichers (W)",
                 "battery_max_discharge_w": "Höchste Entladeleistung des Speichers (W)",
                 "block_discharge_with": "Entladen sperren mit",
-                "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)"
+                "power_step_w": "Kleinste Änderung einer Grenze, die geschrieben wird (W)",
+                "unlock_password": "Erweitertes Passwort des Wechselrichters (optional)"
               },
               "data_description": {
                 "mode_map": "Welcher Wert der Auswahlliste zu welchem Modus gehört.",
@@ -7093,7 +7150,8 @@
                 "battery_max_charge_w": "Steht im Datenblatt. Home Assistant kennt nur eine viel zu hohe Grenze. Der Wert wird auch bei der Rückgabe gesetzt.",
                 "battery_max_discharge_w": "Steht im Datenblatt. Der Wert wird auch bei der Rückgabe gesetzt.",
                 "block_discharge_with": "„Entladegrenze 0 W“ sperrt das Entladen und speichert PV-Überschuss weiter; an einem SolarEdge SE10K gemessen. „Speicher anhalten“ wählen, wenn der Wechselrichter diese Grenze nicht einhält; PV-Überschuss wird dann nicht gespeichert.",
-                "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben."
+                "power_step_w": "Der Wechselrichter legt geschriebene Werte vermutlich in einem Flash-Speicher ab, der sich abnutzt. Eine kleinere Änderung wird nicht geschrieben. 0 W und die Höchstleistung werden immer geschrieben.",
+                "unlock_password": "Bis zu vier Ziffern. Nur nötig, wenn das Gerät für die Fernsteuerung gesperrt ist; dein Installateur kennt es. EOS schickt es nur an den Wechselrichter. Leer lassen, um das gespeicherte Passwort zu behalten."
               }
             }
           }

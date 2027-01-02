@@ -15,6 +15,7 @@ wird die Tabelle angepasst.
 | Huawei SUN2000 with LUNA2000 / Modbus TCP | `huawei_modbus` | 🧪 Im Praxistest | SUN2000 mit LUNA2000 über SDongle; Steuerung stabil, vereinzelte Timeouts des SDongle ([#98](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/98)). Zweite Anlage im Aufbau: SUN2000 10 kWp mit 10-kWh-Akku |
 | go-e Charger – lokale HTTP-API v2 | `goe_http_v2` | ✅ An echter Hardware bestätigt | go-e Charger mit einem Fahrzeug seit 22.12.2026 im Regelbetrieb: geplantes Laden mit Pausen und Neustarts. Offen: Bestätigung, dass die in v0.36.0 behobenen Lesefehler und Ladeabbrüche einer anderen Anlage weg sind ([#33](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/33)). Zweite Anlage im Aufbau mit zwei Wallboxen und zwei Fahrzeugen |
 | SMA storage / Modbus TCP | `sma_modbus` | Kurzer Hardwaretest | Sunny Tripower Smart Energy (STP10.0-3SE-40): Messwerte, Einrichtung, Lade- und Entladegrenzen, Netzladen; noch kein Dauerbetrieb, andere Bauarten offen |
+| SolaX X1/X3-Hybrid G4 / Modbus TCP | `solax_modbus` | Emulator | Hardwaretest steht aus |
 | Deye SUN-12K-SG04LP3-EU / Modbus TCP gateway | `deye_modbus` | Emulator | Hardwaretest steht aus |
 | Sungrow hybrid inverter / Modbus TCP | `sungrow_modbus` | Kurzer Hardwaretest | SH10RT-20 am LAN-Anschluss mit Pylontech-Akku: Messwerte, Einrichtung, Netzladen nach Plan, Entladesperre, Freigabe, Neustart während des Netzladens ([#281](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale/issues/281)). Offen: Ende des Netzladens ohne Lebenszeichen, Dauerbetrieb, WiNet-S und andere Bauarten |
 | SolarAssistant (Deye, Sunsynk, Sol-Ark) über Home Assistant | `solarassistant` | ✅ An echter Hardware bestätigt | Deye 12K mit 48-V-DIY-Akku seit 23.12.2026 im Regelbetrieb: Netzladen mit Ladeziel in Volt, Halten und Entladen. Offen: Erkennung der Entitäten, die SolarAssistant selbst anlegt (hier von Hand als MQTT-Entitäten angelegt), Ladeziel in Prozent, Entladen ins Netz, Sunsynk und Sol-Ark. Entitätsnamen und Optionstexte stammen aus dieser Anlage und sind öffentlich nicht belegt |
@@ -119,6 +120,10 @@ kein Notstromnachweis.
 - **Victron GX direkt:** Register 826 (`/Ac/ActiveIn/Source`) liefert
   240 für Inselbetrieb und 1 für Netzbetrieb. Unbekannte Werte, Generator oder
   Landstrom werden nicht als bestätigter Netz- oder Notstrombetrieb ausgegeben.
+- **SolaX X1/X3-Hybrid G4:** Das Gerät meldet Notstrom (`0x001A` = 1 oder Betriebszustand 7) und Netzbetrieb (Betriebszustände
+  2, 9, 10 und 20 bis 23). Prüft es gerade den Notstrom (Betriebszustand 6), pausiert die Steuerung sofort. Andere Zustände wie
+  Warten, Prüfen oder Störung sagen nichts über das Netz aus: Die letzte Meldung gilt dann noch zwei Minuten, danach ist der
+  Status „unbekannt“ und die Steuerung pausiert, bis das Gerät wieder Netzbetrieb meldet.
 - **Sungrow direkt über Modbus:** Der Betriebszustand (Register 13000) meldet Netzbetrieb
   (0x0000, 0x0040, 0x8200) oder Notstrom (0x1000, 0x0041). Andere Zustände wie Bereitschaft,
   Warnung, Störung oder externes EMS (auch beim Netzladen des Plugins) sagen dazu nichts aus; dann
@@ -830,6 +835,169 @@ Steuerung stammen aus Projekten wie evcc und Nutzerberichten, nicht aus einer SM
 Implementierung ist mit einem lokalen Geräteemulator geprüft. An einem Sunny Tripower Smart
 Energy (STP10.0-3SE-40) wurden Messwerte, Entladesperre, Entladegrenze, Netzladen und Freigabe
 jeweils kurz geprüft. Ein Dauerbetrieb und die anderen Bauarten stehen aus.
+
+## SolaX X1- und X3-Hybrid G4 über Modbus TCP
+
+Das Plugin `solax_modbus` liest die Hybridwechselrichter SolaX **X1-Hybrid G4** und **X3-Hybrid G4** lokal.
+Auf Wunsch steuert es den Akku über die Fernsteuerung für virtuelle Kraftwerke (VPP); ab Werk ist das aus,
+dann schreibt es nichts. Es ist nur mit einem lokalen Geräteemulator geprüft, **ein Hardwaretest steht aus**.
+
+Welches Gerät antwortet, erkennt das Plugin am Gerätetyp (`0x0015`): 15 ist ein X1-Hybrid G4, 14 ein X3-Hybrid G4.
+Alles andere lehnt es ab (`device_identity`), auch X3-Hybrid G4 PRO, X3-ULTRA, IES, AELIO und VAST sowie eine
+Firmware, die keinen Gerätetyp meldet. Eine eigene Variante für PV-Wechselrichter ohne Akku gibt es nicht.
+
+**Voraussetzungen**
+
+- Der Wechselrichter spricht Modbus über RS485. Ins Netz kommt er über ein Funkmodul von SolaX, das Modbus TCP
+  kann, oder über einen Umsetzer von RS485 auf Modbus TCP. Laut
+  [homeassistant-solax-modbus](https://github.com/wills106/homeassistant-solax-modbus) kann es das PocketWiFi 3.0
+  ab Firmware 3.004.03, PocketLAN nicht.
+- Feste IP-Adresse im lokalen Netz; Modbus-Adresse und Baudrate am Wechselrichter und am Umsetzer gleich.
+- Für Netz- und Hauswerte ein Zähler oder Stromwandler, der am Wechselrichter eingerichtet ist.
+- Zum Steuern eine Firmware mit Fernsteuerung: beim X1 mindestens ARM 1.41 und DSP 1.44, beim X3 mindestens
+  ARM 1.40 und DSP 1.41. In einem Verbund parallel geschalteter Wechselrichter steuert das Plugin nicht.
+- Zum Steuern muss das Gerät entsperrt sein, siehe unten.
+
+| Parameter | Bedeutung |
+| --- | --- |
+| `host` | Lokale IP / Hostname des Funkmoduls oder Umsetzers. |
+| `port` | Modbus-TCP-Port, Vorgabe 502. |
+| `unit_id` | Modbus-Adresse des Wechselrichters, Vorgabe 1. |
+| `grid_meter_enabled` | Netz- und Hauswerte bereitstellen. In der Geräteliste bestimmt dies die Auswahl der gemeinsamen Netzzählerquelle. |
+| `remote_control` | Steuerung erlauben, Vorgabe aus. |
+| `grid_charge_supported` | Nur mit `remote_control`: Laden aus dem Netz erlauben, Vorgabe aus. |
+| `unlock_password` | Erweitertes Passwort des Wechselrichters, bis zu vier Ziffern. Nur nötig, wenn das Gerät gesperrt ist. |
+
+Die Einrichtung fragt zuerst die Adresse und liest dann Größe und größte Leistung des Akkus vom Gerät. SolaX nennt die
+Größe installierte Kapazität; nutzbar ist meist weniger. Die Leistung ist die, die der Akku gerade zulässt; ein kalter,
+voller oder leerer Akku lässt weniger zu. Das Plugin nimmt für beide Richtungen den größeren der beiden Werte. Liegt auch er
+unter dem Datenblatt, den Wert in den **Eckdaten** anheben. Unter 2 kW schlägt das Plugin keine Leistung vor; dann den Wert
+aus dem Datenblatt eintragen.
+
+**Messwerte** (Funktionscode 4)
+
+| Wert | Register |
+| --- | --- |
+| Ladestand | `0x001C`, 0 bis 100 % |
+| Akkuleistung | `0x0016`, Laden positiv |
+| PV-Leistung | `0x000A` + `0x000B` |
+| AC-Leistung | X1: `0x0002`; X3: `0x006C` + `0x0070` + `0x0074` |
+| Netzleistung | `0x0046`, Einspeisung positiv; das Plugin dreht das Vorzeichen um |
+| Höchstwerte des Akkus | Akkuspannung `0x0014` mal erlaubter Strom `0x0024` (Laden) und `0x0025` (Entladen), höchstens die Nennleistung. Erlaubt der Akku nur eine Richtung, zählt die andere in einer Speichergruppe als 0 W |
+
+- Ist der Akku nicht verbunden (`0x0017` = 0), fehlen Ladestand und Akkuleistung. PV, Netz und AC liest das Plugin weiter.
+- Verliert der Wechselrichter seinen Zähler (`0x00B8` = 0, jede Minute gefragt), fehlen Netz- und Hauswert. Für einen
+  Stromwandler gibt es keine solche Meldung. Eine Netzleistung über 1000 kW gilt als fehlend.
+- Der Hausverbrauch ist AC-Leistung plus Netzbezug. Ob der Verbrauch am Notstromausgang darin steckt, ist nicht belegt.
+- Notstrombetrieb erkennt das Plugin, siehe [Notstrombetrieb erkennen](#notstrombetrieb-erkennen).
+- SolaX verlangt mindestens 1 s Abstand zwischen zwei Anfragen. Zum Lesen reicht meist eine Anfrage je Regelzyklus. Wird
+  gesteuert, kommen im laufenden Betrieb bis zu drei dazu; ein Zyklus dauert dann einige Sekunden.
+- Funkmodule zeigen geänderte Werte manchmal bis zu 5 Minuten verspätet oder antworten nur mit Nullen. Eine Antwort nur aus
+  Nullen fragt das Plugin sofort noch einmal ab. Bleibt es dabei, gilt das als kurzer Lesefehler.
+
+**Entsperren**
+
+Ein gesperrtes Gerät (`0x0054` = 0) nimmt keine Befehle an. Ist `unlock_password` eingetragen, schickt es das Plugin vor dem
+ersten Befehl; laut SolaX-Dokument sind das vier Ziffern. Zeigt sich das Gerät fünfeinhalb Minuten danach noch gesperrt,
+schaltet sich die Steuerung ab (`remote_control_locked`). Dann stimmt wohl das Passwort nicht. Damit das Gerät den Zugang nicht
+sperrt, versucht es das Plugin mit dem Passwort höchstens dreimal in 15 Minuten, bis das Gerät einen Befehl annimmt. Lehnt das
+Gerät es ausdrücklich ab, folgt der zweite Versuch nach 15 s und der dritte nach einer weiteren Minute. Bricht bei einem Versuch
+die Verbindung ab, schickt das Plugin das Passwort dabei sofort noch einmal.
+Nach einem Neustart des Wechselrichters ist das Gerät wieder gesperrt, zeigt das aber manchmal verspätet; bis dahin kann ein
+Befehl ohne Wirkung bleiben. Deshalb schickt das Plugin das Passwort auch dann noch einmal, wenn es einen Befehl außer der Reihe
+wiederholt.
+Das Passwort steht in keinem Log, in keiner Diagnose und in keinem Formular; die Seite **Schreibbefehle** zeigt nur, dass
+entsperrt wurde.
+
+**Steuerung** (`remote_control`)
+
+| Befehl | Wirkung |
+| --- | --- |
+| Volle Grenzen, Freigabe | Fernsteuerung aus: Der Wechselrichter arbeitet in der Betriebsart, die am Gerät eingestellt ist |
+| Entladen sperren | Modus 7 des Geräts: Laden nur aus PV, kein Entladen |
+| Laden und Entladen gesperrt | Modus 4 mit 0 W |
+| Begrenzte Lade- oder Entladeleistung | Modus 4: Das Plugin gibt die Akkuleistung vor und führt sie in jedem Regelzyklus dem Bedarf des Hauses nach |
+| Netzladen | Nur mit `grid_charge_supported`: Modus 4 mit der geplanten Ladeleistung. Sonst sperrt die Steuerung stattdessen das Entladen und meldet das. |
+
+- Das Plugin schreibt immer den ganzen Block der Fernsteuerung (15 Register ab `0x007C`), sonst nur das Passwort. Die
+  Einstellungen am Gerät ändert es nicht. SolaX kennzeichnet Register, die dauerhaft gespeichert werden; diese sind es nicht.
+- Begrenzte Leistungen kennt die Fernsteuerung nicht. Zwischen zwei Vorgaben weicht der Akku deshalb vom Bedarf des
+  Hauses ab, wenn sich der Verbrauch schnell ändert: Dann fließt kurz Strom aus dem Netz oder ins Netz. Das Plugin
+  schreibt eine neue Vorgabe ab 100 W Änderung, beim Netzladen eine kleinere schon ab 10 W, weil der Netzanschluss der Grund
+  sein kann. Ohne gültigen Netzwert sendet es keine.
+- Soll der Akku den Start eines Ladevorgangs an der Wallbox unterstützen und lässt er dafür gerade zu wenig Entladeleistung
+  zu, lehnt das Plugin den Befehl ab, bevor die Wallbox startet.
+- Eine Grenze ab 85 % dessen, was der Akku gerade kann, gilt als keine Grenze. Schwankt nur die Akkuspannung, bleibt eine
+  Grenze, die schon wirkt, noch 5 Minuten bestehen; sonst ginge die Fernsteuerung ständig an und aus. Wer in den **Eckdaten**
+  eine deutlich kleinere Leistung einträgt, als das Gerät hat, hält es dauernd in der Fernsteuerung.
+- Das Plugin gibt jeder Vorgabe eine Dauer von 180 s mit und erneuert sie alle 60 s. Speicherbefehle kommen in jedem
+  Regelzyklus, unabhängig vom einstellbaren Regelintervall der Wallbox (5 bis 120 s). Selbst wenn nur alle 120 s ein Befehl
+  käme, liefe sie nicht ab.
+- **Fällt Home Assistant aus**, beendet das Gerät die Fernsteuerung laut SolaX nach dieser Dauer selbst. Laut Nutzerberichten
+  steht es danach zum Teil in „Eigenverbrauch ohne Netzladen“ statt in der eingestellten Betriebsart. Beim nächsten Start beendet
+  das Plugin diesen Rest.
+- **Nach einem Absturz oder Neustart von Home Assistant** kann noch ein eigener Befehl laufen. Zeigt das Gerät einen Modus, den
+  das Plugin laut seinem gespeicherten Stand geschickt hat, beendet es ihn einmal und übernimmt dann wieder. Hat inzwischen eine
+  andere Steuerung denselben Modus gestartet, trifft das auch sie; unterscheiden lässt sich das nicht. Zeigt das Gerät danach
+  weiter eine Fernsteuerung, etwa verspätet, oder ist der gespeicherte Stand nicht lesbar, schreibt das Plugin nichts und wartet
+  auf das Ende, höchstens achteinhalb Minuten. So lange pausiert die Steuerung mit einem Hinweis (`former_command`); sie prüft
+  jede Minute, ob sie wieder übernehmen kann. Läuft die Fernsteuerung danach noch, gilt sie als fremd (`forcible_foreign`). Ein
+  Modus, den das Plugin laut seinem gespeicherten Stand nicht geschickt hat, gilt sofort als fremd. Genauso geht das Plugin vor,
+  wenn es das Gerät achteinhalb Minuten lang nicht erreicht hat: Es beendet nur, was zu seinen Modi passt.
+- **Vor einer neuen IP-Adresse die Steuerung ausschalten.** Unter der neuen Adresse, oder wenn die Datei `held_limits.json`
+  fehlt, weiß das Plugin nicht mehr, was es geschickt hat. Findet es dann Modus 4 oder 7 vor, beendet es ihn nicht, sondern
+  wartet wie oben auf das Ende (`former_command`). Jeder andere Modus gilt sofort als fremd, auch „Eigenverbrauch ohne Netzladen“
+  (Modus 6), in dem ein Gerät nach dem Ablauf stehen kann. Dann die Fernsteuerung mit dem Programm beenden, das sie gestartet
+  hat, und die Steuerung wieder einschalten. Bleibt Modus 6 stehen, hilft vermutlich ein Neustart des Wechselrichters; am Gerät
+  ist das noch nicht geprüft. Zeigt das Gerät seine Werte verspätet, kann in dieser Lage auch ein eigener früherer Befehl als
+  fremd gelten.
+- Firmware und Verbund prüft das Plugin vor dem ersten Befehl und immer dann, wenn es das Gerät nach einer Unterbrechung neu
+  erkannt hat. Passt etwas nicht mehr, schreibt es nichts; ein laufender Befehl endet von selbst.
+- Ob das Gerät einen Modus angenommen hat, liest das Plugin zurück (`0x0100`). Zeigt das Gerät ihn verspätet, sendet es den Befehl
+  alle 15 s erneut; erst nach fünfeinhalb Minuten gilt er als nicht angenommen (`readback_mismatch`), dann sendet es ihn nicht
+  mehr, und die Steuerung schaltet sich ab. Vor jedem neuen Befehl liest es ihn ebenfalls: Ein Modus, den es nicht geschickt hat,
+  gilt als fremd. Das fällt spätestens nach etwa einer Minute auf. Einen Modus, den es in den letzten fünfeinhalb Minuten selbst
+  geschickt hat, hält es für eine verspätete Anzeige; startet eine andere Steuerung in dieser Zeit denselben, kann das unbemerkt
+  bleiben.
+- Folgt der Akku nicht, wiederholt das Plugin den Befehl nach 15 s. Weicht die gemessene Leistung 150 s lang um mehr
+  als 300 W (bei großen Vorgaben 10 %) nach oben oder in die falsche Richtung ab und zeigt das Gerät den Befehl an,
+  beendet das Plugin die Fernsteuerung und die Steuerung schaltet sich ab (`battery_not_following`). Solange die
+  Leistung sinkt (um je 500 W), wartet das Plugin weiter. Weniger Leistung als erlaubt ist kein Fehler.
+- Nimmt der Akku gerade gar nichts an, etwa bei Kälte (größter Ladestrom 0 A, unter 95 % Ladestand), beginnt das Plugin kein
+  Netzladen; es lädt, sobald er wieder etwas annimmt. Lädt der Akku beim Netzladen 180 s lang nicht (unter 95 % Ladestand) oder
+  nimmt das Gerät den Modus nicht an, sperrt die Steuerung stattdessen das Entladen; nach 15 Minuten versucht es das Plugin
+  erneut, nach drei Fehlversuchen in Folge nur noch alle sechs Stunden. Lehnt das Gerät den Ladebefehl ab, versucht es das Plugin
+  schon nach 10 s wieder und wartet nach jeder weiteren Ablehnung 10 s länger, höchstens 1 Minute.
+- Bei der Freigabe schickt das Plugin nach eigenen Befehlen das Ende immer, auch wenn das Gerät schon „aus“ zeigt, und so lange
+  erneut, bis das Gerät es bestätigt. Zeigt das Gerät es trotzdem nicht an, wiederholt es das Ende höchstens dreimal im Abstand
+  von 15 s und schreibt dann nichts mehr: Vielleicht hat inzwischen jemand anderes eine Fernsteuerung gestartet. EOS merkt sich,
+  dass die eigene noch laufen kann, bis das Gerät das Ende anzeigt. Ist das achteinhalb Minuten nach dem letzten Befehl nicht so
+  oder lässt sich der Modus nicht lesen, erscheint eine Meldung (`settings_unconfirmed`); nach einem Neustart zählt die Zeit ab
+  der ersten Prüfung. Die Meldung verschwindet, sobald das Gerät das Ende anzeigt. Zeigt es nach dieser Zeit noch eine
+  Fernsteuerung, gilt sie beim nächsten Befehl als fremd (`forcible_foreign`).
+- Bei leerem Akku ohne PV schläft das Gerät (Betriebszustand 9) und nimmt laut Nutzerberichten keine Befehle an. Das Plugin wartet
+  dann, bis es wieder wach ist. Geplantes Netzladen kann in dieser Zeit ausfallen; die Steuerung meldet das.
+- **Zwei Geräte als Speichergruppe:** Beide gleich anschließen. Zeigt eines seine Messwerte einige Sekunden später als das
+  andere, kann die Gruppe dauernd zwischen Laden und Entladen schwanken und dabei Strom aus dem Netz holen und einspeisen;
+  die Steuerung kann sich dann mit `battery_not_following` abschalten.
+- **Pause oder Abschalten:** Antwortet das Gerät nicht oder nur mit Nullen, ist der Akku nicht verbunden, fehlt
+  für eine begrenzte Leistung der Netzwert oder kann das Gerät einzelne Werte nicht lesen (Fehler 4), pausiert die Steuerung und
+  versucht es jede Minute erneut; nach 30 Minuten schaltet sie sich ab. Lehnt das Gerät eine Begrenzung länger als 30 s ab,
+  schaltet sie sich ab. Bei `forcible_foreign`, `battery_not_following`, `readback_mismatch` und
+  `remote_control_locked` schaltet sie sich ab und muss wieder eingeschaltet werden.
+- **Nur ein Regler:** Steht das Gerät schon in einer Fernsteuerung, die nicht vom Plugin stammt, lehnt es ab
+  (`forcible_foreign`) und lässt sie laufen; die Steuerung schaltet sich ab. Das prüft es vor jedem Befehl und bei der Freigabe.
+  Dasselbe gilt, wenn seine Fernsteuerung viermal in 10 Minuten von außen beendet wird. Andere Steuerungen (SolaX-Cloud,
+  evcc, eine zweite HA-Integration) ausschalten.
+- Einspeisen aus dem Akku und die Einspeisesperre bietet das Plugin nicht an.
+
+**Offen bis zum Test am Gerät:** ob die Firmware den aktiven Modus unter `0x0100` zurückmeldet (steht nur im älteren
+SolaX-Dokument; ohne ihn steuert das Plugin nicht), Vorzeichen und Genauigkeit von Modus 4, das Verhalten nach dem Ablauf, die Steuerung
+am X1 (die ausgewerteten Nutzerberichte stammen vom X3) und ob sich die Messwerte in einer Anfrage lesen lassen.
+
+Quellen: SolaX, „Energy Storage Inverter MODBUS Communication protocols“ V001.02 und „Hybrid X1/X3 G4 Modbus TCP&RTU“ V3.21
+(Register, Vorzeichen, Modi) sowie „VPP function Definition of ESS“ (Mindestfirmware); evcc (MIT) und homeassistant-solax-modbus
+(Apache-2.0) zum Abgleich und für den Anschluss.
 
 ## Sungrow-Hybridwechselrichter über Modbus TCP
 
@@ -1934,6 +2102,20 @@ Die Regelung speichert nur Änderungen, sofort auf den Datenträger (`held_limit
 offene Rückgabe nach dem Start nach. Derzeit nutzen das `victron_modbus` und
 `sungrow_modbus`.
 
+**Grenzen, die dauerhaft im Gerät stehen.** Begrenzt ein Plugin den Speicher über Einstellungen ohne
+Zeitlimit, übernimmt `KeptSettings` (`energy/plugins/_transport/kept_settings.py`) das Merken, Bestätigen,
+Wiederholen und Zurückstellen, für jede Einstellung einzeln. Das Plugin leitet eine Klasse ab, nennt
+Register und mögliche Werte und liefert `read`, `write`, `refused` und `possible`; `device` erkennt auf
+Wunsch ein ausgetauschtes Gerät, `valid` Werte, die einzeln möglich sind, aber nicht zusammen passen. Der
+Treiber ruft `confirm` bei jeder Messung, auch einer gescheiterten, `command` für einen Befehl und `give_back`
+für die Freigabe auf. Vor jedem Schreiben werden Gerät und Einstellungen neu gelesen; die Funktion, die `command`
+die Grenzen nennt, läuft danach und rechnet mit der Messung, die dann gilt. Ein Befehl endet mit der ersten
+Anfrage, die scheitert; die Rückgabe macht mit den übrigen Einstellungen weiter. Ein Wert ohne Antwort wird
+höchstens dreimal hintereinander gesendet, dann entscheidet nach `SETTLE_S`, was das Gerät zeigt. Sind die
+gemerkten Werte nicht brauchbar, schreibt die Freigabe nichts und scheitert; der nächste Befehl nimmt die Werte
+im Gerät als die des Nutzers. Ausgenommen sind Werte in `BLOCKS`, die den Speicher sperren: Dann muss der Nutzer
+sie zuerst am Gerät ändern.
+
 Ein Plugin mit eigenem Transport kann den Probebetrieb trotzdem anbieten, wenn es `shadow_capable = True`
 setzt (Klassenattribut von `WallboxDriver`). Es übergibt dann **jeden** Schreibzugriff zuerst an
 `self.ha.hold(schlüssel, wert)` (der Schlüssel ist der eigene Name der Einstellung, etwa `goe.amp`) und
@@ -2100,6 +2282,9 @@ und Wechselrichterleistung abgeleitete Messung nicht als Standortsumme verwendet
 Speicher können `nameplate(self)` implementieren und ein `BatteryNameplate` liefern (Größe, größte
 Lade- und Entladeleistung, Hybrid, misst den Netzanschluss; `None`, wo das Gerät nichts sagt). Die
 Einrichtung fragt es einmal, nachdem die Adresse feststeht, nur lesend, und schlägt die Werte vor.
+Ein Passwortfeld mit `required=True` steht mit auf der Adressseite. Braucht das Plugin weitere Pflichtangaben,
+z. B. eine Zählrichtung, fragt die geführte Einrichtung erst beim Speichern und übernimmt dann nur noch,
+ob das Gerät den Netzanschluss misst.
 
 Speicher können `power_limits(self, states)` implementieren und aktuelle
 Hardwaregrenzen als Tupel `(max_charge_w, max_discharge_w)` melden. `None` verwendet
