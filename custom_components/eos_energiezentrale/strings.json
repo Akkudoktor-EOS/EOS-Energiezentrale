@@ -326,7 +326,7 @@
       },
       "storage_address": {
         "title": "Storage: address",
-        "description": "Where is the storage in your home network? If a matching device was found, its address is already filled in; otherwise enter it here. EOS then asks the device for its size and power.\n\nIf the device is not found or does not answer, \"Modbus TCP\" is usually still switched off there.",
+        "description": "Where is the storage in your home network? If a matching device was found, its address is already filled in; otherwise enter it here. EOS then asks the device for its size and power, as far as it names them.\n\nIf the device is not found or does not answer, \"Modbus TCP\" is usually still switched off there.",
         "data": {
           "host": "Address of the device in your home network"
         },
@@ -446,7 +446,11 @@
           "battery_max_charge_w": "Highest charging power of the battery (W)",
           "battery_max_discharge_w": "Highest discharging power of the battery (W)",
           "block_discharge_with": "Block discharging with",
-          "power_step_w": "Smallest limit change that is written (W)"
+          "power_step_w": "Smallest limit change that is written (W)",
+          "web_user": "User of the web interface of the inverter",
+          "web_password": "Password of this user",
+          "battery_charge_power": "Highest charging power of the battery (W)",
+          "battery_discharge_power": "Highest discharging power of the battery (W)"
         },
         "data_description": {
           "grid_source": "Only turn on if this device reads the meter at the house connection.",
@@ -525,7 +529,11 @@
           "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
           "battery_max_discharge_w": "From the data sheet. It is also set on release.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+          "web_user": "Only needed for control: a user with installer rights, preferably one just for the Energiezentrale. Reading works without it.",
+          "web_password": "Please note: with installer rights everything on the inverter can be changed. The Energiezentrale stores the password in Home Assistant and sends it unencrypted in the home network, because the web interface offers nothing else. It only changes the largest charging current and the two state of charge limits with it. When editing, the field is empty, and leaving it empty keeps the password.",
+          "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+          "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts."
         },
         "sections": {
           "advanced": {
@@ -612,7 +620,11 @@
               "battery_max_charge_w": "Highest charging power of the battery (W)",
               "battery_max_discharge_w": "Highest discharging power of the battery (W)",
               "block_discharge_with": "Block discharging with",
-              "power_step_w": "Smallest limit change that is written (W)"
+              "power_step_w": "Smallest limit change that is written (W)",
+              "battery_charge_power": "Highest charging power of the battery (W)",
+              "battery_discharge_power": "Highest discharging power of the battery (W)",
+              "web_password": "Password of this user",
+              "web_user": "User of the web interface of the inverter"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -695,7 +707,11 @@
               "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
               "battery_max_discharge_w": "From the data sheet. It is also set on release.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+              "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+              "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+              "web_password": "Please note: with installer rights everything on the inverter can be changed. The Energiezentrale stores the password in Home Assistant and sends it unencrypted in the home network, because the web interface offers nothing else. It only changes the largest charging current and the two state of charge limits with it. When editing, the field is empty, and leaving it empty keeps the password.",
+              "web_user": "Only needed for control: a user with installer rights, preferably one just for the Energiezentrale. Reading works without it."
             }
           },
           "inverter_values": {
@@ -812,7 +828,11 @@
           "battery_max_charge_w": "Highest charging power of the battery (W)",
           "battery_max_discharge_w": "Highest discharging power of the battery (W)",
           "block_discharge_with": "Block discharging with",
-          "power_step_w": "Smallest limit change that is written (W)"
+          "power_step_w": "Smallest limit change that is written (W)",
+          "battery_charge_power": "Highest charging power of the battery (W)",
+          "battery_discharge_power": "Highest discharging power of the battery (W)",
+          "web_password": "Password of this user",
+          "web_user": "User of the web interface of the inverter"
         },
         "data_description": {
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -890,7 +910,11 @@
           "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
           "battery_max_discharge_w": "From the data sheet. It is also set on release.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+          "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+          "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+          "web_password": "Please note: with installer rights everything on the inverter can be changed. The Energiezentrale stores the password in Home Assistant and sends it unencrypted in the home network, because the web interface offers nothing else. It only changes the largest charging current and the two state of charge limits with it. When editing, the field is empty, and leaving it empty keeps the password.",
+          "web_user": "Only needed for control: a user with installer rights, preferably one just for the Energiezentrale. Reading works without it."
         },
         "sections": {
           "advanced": {
@@ -977,7 +1001,11 @@
               "battery_max_charge_w": "Highest charging power of the battery (W)",
               "battery_max_discharge_w": "Highest discharging power of the battery (W)",
               "block_discharge_with": "Block discharging with",
-              "power_step_w": "Smallest limit change that is written (W)"
+              "power_step_w": "Smallest limit change that is written (W)",
+              "battery_charge_power": "Highest charging power of the battery (W)",
+              "battery_discharge_power": "Highest discharging power of the battery (W)",
+              "web_password": "Password of this user",
+              "web_user": "User of the web interface of the inverter"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -1060,7 +1088,11 @@
               "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
               "battery_max_discharge_w": "From the data sheet. It is also set on release.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+              "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+              "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+              "web_password": "Please note: with installer rights everything on the inverter can be changed. The Energiezentrale stores the password in Home Assistant and sends it unencrypted in the home network, because the web interface offers nothing else. It only changes the largest charging current and the two state of charge limits with it. When editing, the field is empty, and leaving it empty keeps the password.",
+              "web_user": "Only needed for control: a user with installer rights, preferably one just for the Energiezentrale. Reading works without it."
             }
           }
         }
@@ -1144,7 +1176,11 @@
           "battery_max_charge_w": "Highest charging power of the battery (W)",
           "battery_max_discharge_w": "Highest discharging power of the battery (W)",
           "block_discharge_with": "Block discharging with",
-          "power_step_w": "Smallest limit change that is written (W)"
+          "power_step_w": "Smallest limit change that is written (W)",
+          "battery_charge_power": "Highest charging power of the battery (W)",
+          "battery_discharge_power": "Highest discharging power of the battery (W)",
+          "web_password": "Password of this user",
+          "web_user": "User of the web interface of the inverter"
         },
         "data_description": {
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -1222,7 +1258,11 @@
           "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
           "battery_max_discharge_w": "From the data sheet. It is also set on release.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+          "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+          "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+          "web_password": "Please note: with installer rights everything on the inverter can be changed. The Energiezentrale stores the password in Home Assistant and sends it unencrypted in the home network, because the web interface offers nothing else. It only changes the largest charging current and the two state of charge limits with it. When editing, the field is empty, and leaving it empty keeps the password.",
+          "web_user": "Only needed for control: a user with installer rights, preferably one just for the Energiezentrale. Reading works without it."
         },
         "sections": {
           "advanced": {
@@ -1309,7 +1349,11 @@
               "battery_max_charge_w": "Highest charging power of the battery (W)",
               "battery_max_discharge_w": "Highest discharging power of the battery (W)",
               "block_discharge_with": "Block discharging with",
-              "power_step_w": "Smallest limit change that is written (W)"
+              "power_step_w": "Smallest limit change that is written (W)",
+              "battery_charge_power": "Highest charging power of the battery (W)",
+              "battery_discharge_power": "Highest discharging power of the battery (W)",
+              "web_password": "Password of this user",
+              "web_user": "User of the web interface of the inverter"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -1392,7 +1436,11 @@
               "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
               "battery_max_discharge_w": "From the data sheet. It is also set on release.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+              "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+              "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+              "web_password": "Please note: with installer rights everything on the inverter can be changed. The Energiezentrale stores the password in Home Assistant and sends it unencrypted in the home network, because the web interface offers nothing else. It only changes the largest charging current and the two state of charge limits with it. When editing, the field is empty, and leaving it empty keeps the password.",
+              "web_user": "Only needed for control: a user with installer rights, preferably one just for the Energiezentrale. Reading works without it."
             }
           }
         }
@@ -1476,7 +1524,11 @@
           "battery_max_charge_w": "Highest charging power of the battery (W)",
           "battery_max_discharge_w": "Highest discharging power of the battery (W)",
           "block_discharge_with": "Block discharging with",
-          "power_step_w": "Smallest limit change that is written (W)"
+          "power_step_w": "Smallest limit change that is written (W)",
+          "battery_charge_power": "Highest charging power of the battery (W)",
+          "battery_discharge_power": "Highest discharging power of the battery (W)",
+          "web_password": "Password of this user",
+          "web_user": "User of the web interface of the inverter"
         },
         "data_description": {
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -1554,7 +1606,11 @@
           "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
           "battery_max_discharge_w": "From the data sheet. It is also set on release.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+          "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+          "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+          "web_password": "Please note: with installer rights everything on the inverter can be changed. The Energiezentrale stores the password in Home Assistant and sends it unencrypted in the home network, because the web interface offers nothing else. It only changes the largest charging current and the two state of charge limits with it. When editing, the field is empty, and leaving it empty keeps the password.",
+          "web_user": "Only needed for control: a user with installer rights, preferably one just for the Energiezentrale. Reading works without it."
         },
         "sections": {
           "advanced": {
@@ -1641,7 +1697,11 @@
               "battery_max_charge_w": "Highest charging power of the battery (W)",
               "battery_max_discharge_w": "Highest discharging power of the battery (W)",
               "block_discharge_with": "Block discharging with",
-              "power_step_w": "Smallest limit change that is written (W)"
+              "power_step_w": "Smallest limit change that is written (W)",
+              "battery_charge_power": "Highest charging power of the battery (W)",
+              "battery_discharge_power": "Highest discharging power of the battery (W)",
+              "web_password": "Password of this user",
+              "web_user": "User of the web interface of the inverter"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -1724,7 +1784,11 @@
               "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
               "battery_max_discharge_w": "From the data sheet. It is also set on release.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+              "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+              "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+              "web_password": "Please note: with installer rights everything on the inverter can be changed. The Energiezentrale stores the password in Home Assistant and sends it unencrypted in the home network, because the web interface offers nothing else. It only changes the largest charging current and the two state of charge limits with it. When editing, the field is empty, and leaving it empty keeps the password.",
+              "web_user": "Only needed for control: a user with installer rights, preferably one just for the Energiezentrale. Reading works without it."
             }
           }
         }
@@ -1808,7 +1872,11 @@
           "battery_max_charge_w": "Highest charging power of the battery (W)",
           "battery_max_discharge_w": "Highest discharging power of the battery (W)",
           "block_discharge_with": "Block discharging with",
-          "power_step_w": "Smallest limit change that is written (W)"
+          "power_step_w": "Smallest limit change that is written (W)",
+          "battery_charge_power": "Highest charging power of the battery (W)",
+          "battery_discharge_power": "Highest discharging power of the battery (W)",
+          "web_password": "Password of this user",
+          "web_user": "User of the web interface of the inverter"
         },
         "data_description": {
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -1886,7 +1954,11 @@
           "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
           "battery_max_discharge_w": "From the data sheet. It is also set on release.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+          "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+          "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+          "web_password": "Please note: with installer rights everything on the inverter can be changed. The Energiezentrale stores the password in Home Assistant and sends it unencrypted in the home network, because the web interface offers nothing else. It only changes the largest charging current and the two state of charge limits with it. When editing, the field is empty, and leaving it empty keeps the password.",
+          "web_user": "Only needed for control: a user with installer rights, preferably one just for the Energiezentrale. Reading works without it."
         },
         "sections": {
           "advanced": {
@@ -1973,7 +2045,11 @@
               "battery_max_charge_w": "Highest charging power of the battery (W)",
               "battery_max_discharge_w": "Highest discharging power of the battery (W)",
               "block_discharge_with": "Block discharging with",
-              "power_step_w": "Smallest limit change that is written (W)"
+              "power_step_w": "Smallest limit change that is written (W)",
+              "battery_charge_power": "Highest charging power of the battery (W)",
+              "battery_discharge_power": "Highest discharging power of the battery (W)",
+              "web_password": "Password of this user",
+              "web_user": "User of the web interface of the inverter"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -2056,7 +2132,11 @@
               "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
               "battery_max_discharge_w": "From the data sheet. It is also set on release.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+              "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+              "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+              "web_password": "Please note: with installer rights everything on the inverter can be changed. The Energiezentrale stores the password in Home Assistant and sends it unencrypted in the home network, because the web interface offers nothing else. It only changes the largest charging current and the two state of charge limits with it. When editing, the field is empty, and leaving it empty keeps the password.",
+              "web_user": "Only needed for control: a user with installer rights, preferably one just for the Energiezentrale. Reading works without it."
             }
           }
         }
@@ -2140,7 +2220,11 @@
           "battery_max_charge_w": "Highest charging power of the battery (W)",
           "battery_max_discharge_w": "Highest discharging power of the battery (W)",
           "block_discharge_with": "Block discharging with",
-          "power_step_w": "Smallest limit change that is written (W)"
+          "power_step_w": "Smallest limit change that is written (W)",
+          "battery_charge_power": "Highest charging power of the battery (W)",
+          "battery_discharge_power": "Highest discharging power of the battery (W)",
+          "web_password": "Password of this user",
+          "web_user": "User of the web interface of the inverter"
         },
         "data_description": {
           "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -2218,7 +2302,11 @@
           "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
           "battery_max_discharge_w": "From the data sheet. It is also set on release.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+          "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+          "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+          "web_password": "Please note: with installer rights everything on the inverter can be changed. The Energiezentrale stores the password in Home Assistant and sends it unencrypted in the home network, because the web interface offers nothing else. It only changes the largest charging current and the two state of charge limits with it. When editing, the field is empty, and leaving it empty keeps the password.",
+          "web_user": "Only needed for control: a user with installer rights, preferably one just for the Energiezentrale. Reading works without it."
         },
         "sections": {
           "advanced": {
@@ -2305,7 +2393,11 @@
               "battery_max_charge_w": "Highest charging power of the battery (W)",
               "battery_max_discharge_w": "Highest discharging power of the battery (W)",
               "block_discharge_with": "Block discharging with",
-              "power_step_w": "Smallest limit change that is written (W)"
+              "power_step_w": "Smallest limit change that is written (W)",
+              "battery_charge_power": "Highest charging power of the battery (W)",
+              "battery_discharge_power": "Highest discharging power of the battery (W)",
+              "web_password": "Password of this user",
+              "web_user": "User of the web interface of the inverter"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -2388,7 +2480,11 @@
               "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
               "battery_max_discharge_w": "From the data sheet. It is also set on release.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+              "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+              "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+              "web_password": "Please note: with installer rights everything on the inverter can be changed. The Energiezentrale stores the password in Home Assistant and sends it unencrypted in the home network, because the web interface offers nothing else. It only changes the largest charging current and the two state of charge limits with it. When editing, the field is empty, and leaving it empty keeps the password.",
+              "web_user": "Only needed for control: a user with installer rights, preferably one just for the Energiezentrale. Reading works without it."
             }
           }
         }
@@ -2518,7 +2614,11 @@
           "battery_max_charge_w": "Highest charging power of the battery (W)",
           "battery_max_discharge_w": "Highest discharging power of the battery (W)",
           "block_discharge_with": "Block discharging with",
-          "power_step_w": "Smallest limit change that is written (W)"
+          "power_step_w": "Smallest limit change that is written (W)",
+          "battery_charge_power": "Highest charging power of the battery (W)",
+          "battery_discharge_power": "Highest discharging power of the battery (W)",
+          "web_password": "Password of this user",
+          "web_user": "User of the web interface of the inverter"
         },
         "data_description": {
           "capacity_kwh": "E.g. 10. Take the usable size if both are given.",
@@ -2598,7 +2698,11 @@
           "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
           "battery_max_discharge_w": "From the data sheet. It is also set on release.",
           "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+          "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+          "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+          "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+          "web_password": "Please note: with installer rights everything on the inverter can be changed. The Energiezentrale stores the password in Home Assistant and sends it unencrypted in the home network, because the web interface offers nothing else. It only changes the largest charging current and the two state of charge limits with it. When editing, the field is empty, and leaving it empty keeps the password.",
+          "web_user": "Only needed for control: a user with installer rights, preferably one just for the Energiezentrale. Reading works without it."
         },
         "sections": {
           "advanced": {
@@ -2685,7 +2789,11 @@
               "battery_max_charge_w": "Highest charging power of the battery (W)",
               "battery_max_discharge_w": "Highest discharging power of the battery (W)",
               "block_discharge_with": "Block discharging with",
-              "power_step_w": "Smallest limit change that is written (W)"
+              "power_step_w": "Smallest limit change that is written (W)",
+              "battery_charge_power": "Highest charging power of the battery (W)",
+              "battery_discharge_power": "Highest discharging power of the battery (W)",
+              "web_password": "Password of this user",
+              "web_user": "User of the web interface of the inverter"
             },
             "data_description": {
               "mode_map": "Which option of the select entity belongs to which mode.",
@@ -2768,7 +2876,11 @@
               "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
               "battery_max_discharge_w": "From the data sheet. It is also set on release.",
               "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+              "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+              "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+              "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+              "web_password": "Please note: with installer rights everything on the inverter can be changed. The Energiezentrale stores the password in Home Assistant and sends it unencrypted in the home network, because the web interface offers nothing else. It only changes the largest charging current and the two state of charge limits with it. When editing, the field is empty, and leaving it empty keeps the password.",
+              "web_user": "Only needed for control: a user with installer rights, preferably one just for the Energiezentrale. Reading works without it."
             }
           }
         }
@@ -4342,6 +4454,7 @@
         "victron_ha": "Victron – through the \"Victron MQTT\" integration (HACS)",
         "victron_modbus": "Victron – directly at the GX device (Modbus)",
         "solaredge_ha": "SolarEdge – through the \"SolarEdge Modbus\" integration in Home Assistant",
+        "ingeteam_modbus": "INGECON SUN STORAGE 1Play – directly at the device (Modbus)",
         "sungrow_modbus": "Sungrow hybrid inverter (Modbus)"
       }
     },
@@ -4538,6 +4651,7 @@
         "victron": "Victron",
         "other": "Another maker (through Home Assistant)",
         "solaredge": "SolarEdge",
+        "ingeteam": "Ingeteam",
         "sungrow": "Sungrow"
       }
     },
@@ -4642,7 +4756,7 @@
         },
         "address": {
           "title": "Storage: address",
-          "description": "Where is the storage in your home network? If a matching device was found, its address is already filled in; otherwise enter it here. EOS then asks the device for its size and power.\n\nIf the device is not found or does not answer, \"Modbus TCP\" is usually still switched off there.",
+          "description": "Where is the storage in your home network? If a matching device was found, its address is already filled in; otherwise enter it here. EOS then asks the device for its size and power, as far as it names them.\n\nIf the device is not found or does not answer, \"Modbus TCP\" is usually still switched off there.",
           "data": {
             "host": "Address of the device in your home network"
           },
@@ -4771,7 +4885,11 @@
             "battery_max_charge_w": "Highest charging power of the battery (W)",
             "battery_max_discharge_w": "Highest discharging power of the battery (W)",
             "block_discharge_with": "Block discharging with",
-            "power_step_w": "Smallest limit change that is written (W)"
+            "power_step_w": "Smallest limit change that is written (W)",
+            "web_user": "User of the web interface of the inverter",
+            "web_password": "Password of this user",
+            "battery_charge_power": "Highest charging power of the battery (W)",
+            "battery_discharge_power": "Highest discharging power of the battery (W)"
           },
           "data_description": {
             "grid_source": "Only turn on if this device reads the meter at the house connection.",
@@ -4850,7 +4968,11 @@
             "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
             "battery_max_discharge_w": "From the data sheet. It is also set on release.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+            "web_user": "Only needed for control: a user with installer rights, preferably one just for the Energiezentrale. Reading works without it.",
+            "web_password": "Please note: with installer rights everything on the inverter can be changed. The Energiezentrale stores the password in Home Assistant and sends it unencrypted in the home network, because the web interface offers nothing else. It only changes the largest charging current and the two state of charge limits with it. When editing, the field is empty, and leaving it empty keeps the password.",
+            "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+            "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts."
           },
           "sections": {
             "advanced": {
@@ -4937,7 +5059,11 @@
                 "battery_max_charge_w": "Highest charging power of the battery (W)",
                 "battery_max_discharge_w": "Highest discharging power of the battery (W)",
                 "block_discharge_with": "Block discharging with",
-                "power_step_w": "Smallest limit change that is written (W)"
+                "power_step_w": "Smallest limit change that is written (W)",
+                "battery_charge_power": "Highest charging power of the battery (W)",
+                "battery_discharge_power": "Highest discharging power of the battery (W)",
+                "web_password": "Password of this user",
+                "web_user": "User of the web interface of the inverter"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -5020,7 +5146,11 @@
                 "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
                 "battery_max_discharge_w": "From the data sheet. It is also set on release.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+                "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+                "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+                "web_password": "Please note: with installer rights everything on the inverter can be changed. The Energiezentrale stores the password in Home Assistant and sends it unencrypted in the home network, because the web interface offers nothing else. It only changes the largest charging current and the two state of charge limits with it. When editing, the field is empty, and leaving it empty keeps the password.",
+                "web_user": "Only needed for control: a user with installer rights, preferably one just for the Energiezentrale. Reading works without it."
               }
             },
             "inverter_values": {
@@ -5137,7 +5267,11 @@
             "battery_max_charge_w": "Highest charging power of the battery (W)",
             "battery_max_discharge_w": "Highest discharging power of the battery (W)",
             "block_discharge_with": "Block discharging with",
-            "power_step_w": "Smallest limit change that is written (W)"
+            "power_step_w": "Smallest limit change that is written (W)",
+            "battery_charge_power": "Highest charging power of the battery (W)",
+            "battery_discharge_power": "Highest discharging power of the battery (W)",
+            "web_password": "Password of this user",
+            "web_user": "User of the web interface of the inverter"
           },
           "data_description": {
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -5215,7 +5349,11 @@
             "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
             "battery_max_discharge_w": "From the data sheet. It is also set on release.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+            "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+            "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+            "web_password": "Please note: with installer rights everything on the inverter can be changed. The Energiezentrale stores the password in Home Assistant and sends it unencrypted in the home network, because the web interface offers nothing else. It only changes the largest charging current and the two state of charge limits with it. When editing, the field is empty, and leaving it empty keeps the password.",
+            "web_user": "Only needed for control: a user with installer rights, preferably one just for the Energiezentrale. Reading works without it."
           },
           "sections": {
             "advanced": {
@@ -5302,7 +5440,11 @@
                 "battery_max_charge_w": "Highest charging power of the battery (W)",
                 "battery_max_discharge_w": "Highest discharging power of the battery (W)",
                 "block_discharge_with": "Block discharging with",
-                "power_step_w": "Smallest limit change that is written (W)"
+                "power_step_w": "Smallest limit change that is written (W)",
+                "battery_charge_power": "Highest charging power of the battery (W)",
+                "battery_discharge_power": "Highest discharging power of the battery (W)",
+                "web_password": "Password of this user",
+                "web_user": "User of the web interface of the inverter"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -5385,7 +5527,11 @@
                 "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
                 "battery_max_discharge_w": "From the data sheet. It is also set on release.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+                "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+                "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+                "web_password": "Please note: with installer rights everything on the inverter can be changed. The Energiezentrale stores the password in Home Assistant and sends it unencrypted in the home network, because the web interface offers nothing else. It only changes the largest charging current and the two state of charge limits with it. When editing, the field is empty, and leaving it empty keeps the password.",
+                "web_user": "Only needed for control: a user with installer rights, preferably one just for the Energiezentrale. Reading works without it."
               }
             }
           }
@@ -5469,7 +5615,11 @@
             "battery_max_charge_w": "Highest charging power of the battery (W)",
             "battery_max_discharge_w": "Highest discharging power of the battery (W)",
             "block_discharge_with": "Block discharging with",
-            "power_step_w": "Smallest limit change that is written (W)"
+            "power_step_w": "Smallest limit change that is written (W)",
+            "battery_charge_power": "Highest charging power of the battery (W)",
+            "battery_discharge_power": "Highest discharging power of the battery (W)",
+            "web_password": "Password of this user",
+            "web_user": "User of the web interface of the inverter"
           },
           "data_description": {
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -5547,7 +5697,11 @@
             "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
             "battery_max_discharge_w": "From the data sheet. It is also set on release.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+            "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+            "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+            "web_password": "Please note: with installer rights everything on the inverter can be changed. The Energiezentrale stores the password in Home Assistant and sends it unencrypted in the home network, because the web interface offers nothing else. It only changes the largest charging current and the two state of charge limits with it. When editing, the field is empty, and leaving it empty keeps the password.",
+            "web_user": "Only needed for control: a user with installer rights, preferably one just for the Energiezentrale. Reading works without it."
           },
           "sections": {
             "advanced": {
@@ -5634,7 +5788,11 @@
                 "battery_max_charge_w": "Highest charging power of the battery (W)",
                 "battery_max_discharge_w": "Highest discharging power of the battery (W)",
                 "block_discharge_with": "Block discharging with",
-                "power_step_w": "Smallest limit change that is written (W)"
+                "power_step_w": "Smallest limit change that is written (W)",
+                "battery_charge_power": "Highest charging power of the battery (W)",
+                "battery_discharge_power": "Highest discharging power of the battery (W)",
+                "web_password": "Password of this user",
+                "web_user": "User of the web interface of the inverter"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -5717,7 +5875,11 @@
                 "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
                 "battery_max_discharge_w": "From the data sheet. It is also set on release.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+                "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+                "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+                "web_password": "Please note: with installer rights everything on the inverter can be changed. The Energiezentrale stores the password in Home Assistant and sends it unencrypted in the home network, because the web interface offers nothing else. It only changes the largest charging current and the two state of charge limits with it. When editing, the field is empty, and leaving it empty keeps the password.",
+                "web_user": "Only needed for control: a user with installer rights, preferably one just for the Energiezentrale. Reading works without it."
               }
             }
           }
@@ -5801,7 +5963,11 @@
             "battery_max_charge_w": "Highest charging power of the battery (W)",
             "battery_max_discharge_w": "Highest discharging power of the battery (W)",
             "block_discharge_with": "Block discharging with",
-            "power_step_w": "Smallest limit change that is written (W)"
+            "power_step_w": "Smallest limit change that is written (W)",
+            "battery_charge_power": "Highest charging power of the battery (W)",
+            "battery_discharge_power": "Highest discharging power of the battery (W)",
+            "web_password": "Password of this user",
+            "web_user": "User of the web interface of the inverter"
           },
           "data_description": {
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -5879,7 +6045,11 @@
             "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
             "battery_max_discharge_w": "From the data sheet. It is also set on release.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+            "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+            "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+            "web_password": "Please note: with installer rights everything on the inverter can be changed. The Energiezentrale stores the password in Home Assistant and sends it unencrypted in the home network, because the web interface offers nothing else. It only changes the largest charging current and the two state of charge limits with it. When editing, the field is empty, and leaving it empty keeps the password.",
+            "web_user": "Only needed for control: a user with installer rights, preferably one just for the Energiezentrale. Reading works without it."
           },
           "sections": {
             "advanced": {
@@ -5966,7 +6136,11 @@
                 "battery_max_charge_w": "Highest charging power of the battery (W)",
                 "battery_max_discharge_w": "Highest discharging power of the battery (W)",
                 "block_discharge_with": "Block discharging with",
-                "power_step_w": "Smallest limit change that is written (W)"
+                "power_step_w": "Smallest limit change that is written (W)",
+                "battery_charge_power": "Highest charging power of the battery (W)",
+                "battery_discharge_power": "Highest discharging power of the battery (W)",
+                "web_password": "Password of this user",
+                "web_user": "User of the web interface of the inverter"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -6049,7 +6223,11 @@
                 "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
                 "battery_max_discharge_w": "From the data sheet. It is also set on release.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+                "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+                "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+                "web_password": "Please note: with installer rights everything on the inverter can be changed. The Energiezentrale stores the password in Home Assistant and sends it unencrypted in the home network, because the web interface offers nothing else. It only changes the largest charging current and the two state of charge limits with it. When editing, the field is empty, and leaving it empty keeps the password.",
+                "web_user": "Only needed for control: a user with installer rights, preferably one just for the Energiezentrale. Reading works without it."
               }
             }
           }
@@ -6133,7 +6311,11 @@
             "battery_max_charge_w": "Highest charging power of the battery (W)",
             "battery_max_discharge_w": "Highest discharging power of the battery (W)",
             "block_discharge_with": "Block discharging with",
-            "power_step_w": "Smallest limit change that is written (W)"
+            "power_step_w": "Smallest limit change that is written (W)",
+            "battery_charge_power": "Highest charging power of the battery (W)",
+            "battery_discharge_power": "Highest discharging power of the battery (W)",
+            "web_password": "Password of this user",
+            "web_user": "User of the web interface of the inverter"
           },
           "data_description": {
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -6211,7 +6393,11 @@
             "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
             "battery_max_discharge_w": "From the data sheet. It is also set on release.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+            "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+            "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+            "web_password": "Please note: with installer rights everything on the inverter can be changed. The Energiezentrale stores the password in Home Assistant and sends it unencrypted in the home network, because the web interface offers nothing else. It only changes the largest charging current and the two state of charge limits with it. When editing, the field is empty, and leaving it empty keeps the password.",
+            "web_user": "Only needed for control: a user with installer rights, preferably one just for the Energiezentrale. Reading works without it."
           },
           "sections": {
             "advanced": {
@@ -6298,7 +6484,11 @@
                 "battery_max_charge_w": "Highest charging power of the battery (W)",
                 "battery_max_discharge_w": "Highest discharging power of the battery (W)",
                 "block_discharge_with": "Block discharging with",
-                "power_step_w": "Smallest limit change that is written (W)"
+                "power_step_w": "Smallest limit change that is written (W)",
+                "battery_charge_power": "Highest charging power of the battery (W)",
+                "battery_discharge_power": "Highest discharging power of the battery (W)",
+                "web_password": "Password of this user",
+                "web_user": "User of the web interface of the inverter"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -6381,7 +6571,11 @@
                 "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
                 "battery_max_discharge_w": "From the data sheet. It is also set on release.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+                "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+                "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+                "web_password": "Please note: with installer rights everything on the inverter can be changed. The Energiezentrale stores the password in Home Assistant and sends it unencrypted in the home network, because the web interface offers nothing else. It only changes the largest charging current and the two state of charge limits with it. When editing, the field is empty, and leaving it empty keeps the password.",
+                "web_user": "Only needed for control: a user with installer rights, preferably one just for the Energiezentrale. Reading works without it."
               }
             }
           }
@@ -6465,7 +6659,11 @@
             "battery_max_charge_w": "Highest charging power of the battery (W)",
             "battery_max_discharge_w": "Highest discharging power of the battery (W)",
             "block_discharge_with": "Block discharging with",
-            "power_step_w": "Smallest limit change that is written (W)"
+            "power_step_w": "Smallest limit change that is written (W)",
+            "battery_charge_power": "Highest charging power of the battery (W)",
+            "battery_discharge_power": "Highest discharging power of the battery (W)",
+            "web_password": "Password of this user",
+            "web_user": "User of the web interface of the inverter"
           },
           "data_description": {
             "ac_pv_input_enabled": "On if a PV inverter is connected to the grid input.",
@@ -6543,7 +6741,11 @@
             "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
             "battery_max_discharge_w": "From the data sheet. It is also set on release.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+            "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+            "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+            "web_password": "Please note: with installer rights everything on the inverter can be changed. The Energiezentrale stores the password in Home Assistant and sends it unencrypted in the home network, because the web interface offers nothing else. It only changes the largest charging current and the two state of charge limits with it. When editing, the field is empty, and leaving it empty keeps the password.",
+            "web_user": "Only needed for control: a user with installer rights, preferably one just for the Energiezentrale. Reading works without it."
           },
           "sections": {
             "advanced": {
@@ -6630,7 +6832,11 @@
                 "battery_max_charge_w": "Highest charging power of the battery (W)",
                 "battery_max_discharge_w": "Highest discharging power of the battery (W)",
                 "block_discharge_with": "Block discharging with",
-                "power_step_w": "Smallest limit change that is written (W)"
+                "power_step_w": "Smallest limit change that is written (W)",
+                "battery_charge_power": "Highest charging power of the battery (W)",
+                "battery_discharge_power": "Highest discharging power of the battery (W)",
+                "web_password": "Password of this user",
+                "web_user": "User of the web interface of the inverter"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -6713,7 +6919,11 @@
                 "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
                 "battery_max_discharge_w": "From the data sheet. It is also set on release.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+                "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+                "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+                "web_password": "Please note: with installer rights everything on the inverter can be changed. The Energiezentrale stores the password in Home Assistant and sends it unencrypted in the home network, because the web interface offers nothing else. It only changes the largest charging current and the two state of charge limits with it. When editing, the field is empty, and leaving it empty keeps the password.",
+                "web_user": "Only needed for control: a user with installer rights, preferably one just for the Energiezentrale. Reading works without it."
               }
             }
           }
@@ -6843,7 +7053,11 @@
             "battery_max_charge_w": "Highest charging power of the battery (W)",
             "battery_max_discharge_w": "Highest discharging power of the battery (W)",
             "block_discharge_with": "Block discharging with",
-            "power_step_w": "Smallest limit change that is written (W)"
+            "power_step_w": "Smallest limit change that is written (W)",
+            "battery_charge_power": "Highest charging power of the battery (W)",
+            "battery_discharge_power": "Highest discharging power of the battery (W)",
+            "web_password": "Password of this user",
+            "web_user": "User of the web interface of the inverter"
           },
           "data_description": {
             "capacity_kwh": "E.g. 10. Take the usable size if both are given.",
@@ -6923,7 +7137,11 @@
             "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
             "battery_max_discharge_w": "From the data sheet. It is also set on release.",
             "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+            "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+            "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+            "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+            "web_password": "Please note: with installer rights everything on the inverter can be changed. The Energiezentrale stores the password in Home Assistant and sends it unencrypted in the home network, because the web interface offers nothing else. It only changes the largest charging current and the two state of charge limits with it. When editing, the field is empty, and leaving it empty keeps the password.",
+            "web_user": "Only needed for control: a user with installer rights, preferably one just for the Energiezentrale. Reading works without it."
           },
           "sections": {
             "advanced": {
@@ -7010,7 +7228,11 @@
                 "battery_max_charge_w": "Highest charging power of the battery (W)",
                 "battery_max_discharge_w": "Highest discharging power of the battery (W)",
                 "block_discharge_with": "Block discharging with",
-                "power_step_w": "Smallest limit change that is written (W)"
+                "power_step_w": "Smallest limit change that is written (W)",
+                "battery_charge_power": "Highest charging power of the battery (W)",
+                "battery_discharge_power": "Highest discharging power of the battery (W)",
+                "web_password": "Password of this user",
+                "web_user": "User of the web interface of the inverter"
               },
               "data_description": {
                 "mode_map": "Which option of the select entity belongs to which mode.",
@@ -7093,7 +7315,11 @@
                 "battery_max_charge_w": "From the data sheet. Home Assistant only knows a limit far above it. It is also set on release.",
                 "battery_max_discharge_w": "From the data sheet. It is also set on release.",
                 "block_discharge_with": "\"Discharge limit 0 W\" blocks discharging and keeps storing PV surplus; this was measured on a SolarEdge SE10K. Choose \"Hold the battery\" if your inverter does not obey this limit; PV surplus is then not stored during that time.",
-                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written."
+                "power_step_w": "The inverter probably keeps written settings in flash memory, which wears out. A smaller change of a limit is not written. 0 W and the highest power are always written.",
+                "battery_charge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+                "battery_discharge_power": "Needed for control. From the data sheets of battery and inverter; the lower value counts.",
+                "web_password": "Please note: with installer rights everything on the inverter can be changed. The Energiezentrale stores the password in Home Assistant and sends it unencrypted in the home network, because the web interface offers nothing else. It only changes the largest charging current and the two state of charge limits with it. When editing, the field is empty, and leaving it empty keeps the password.",
+                "web_user": "Only needed for control: a user with installer rights, preferably one just for the Energiezentrale. Reading works without it."
               }
             }
           }

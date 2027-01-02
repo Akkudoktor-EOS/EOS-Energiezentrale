@@ -153,4 +153,8 @@ def describe(plugin):
         plugin = getattr(plugin,"driver",None)
     if not isinstance(plugin,(BatteryDriver,WallboxDriver,InverterDriver)):
         return None
-    return {**asdict(plugin.info),"features":asdict(plugin.features) if hasattr(plugin,'features') else {}, "measurements":list(plugin.measurement_keys)}
+    features = asdict(plugin.features) if hasattr(plugin,'features') else {}
+    if features.get('grid_charge'):
+        # Also declared by a storage that refuses it, so that control holds the charge instead of ending.
+        features['grid_charge'] = getattr(plugin,'grid_charge_available',True) is not False
+    return {**asdict(plugin.info),"features":features, "measurements":list(plugin.measurement_keys)}

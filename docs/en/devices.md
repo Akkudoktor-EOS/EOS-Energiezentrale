@@ -523,6 +523,11 @@ For **SMA** (hybrid, battery and PV inverters) there is a local connection over 
 discharging and, with separate permission, charge from the grid (checked briefly on a Sunny Tripower Smart Energy).
 [Requirements, measurements and control](../PLUGINS.md#sma-über-modbus-tcp).
 
+For the **Ingeteam INGECON SUN STORAGE 1Play** there is a local connection over Modbus TCP. With the 1Play TL M it can optionally block
+discharging and limit charging; for that it needs a user of the web interface with installer rights (so far only checked with a device
+emulator).
+[Requirements, measurements and control](../PLUGINS.md#ingeteam-ingecon-sun-storage-1play-über-modbus-tcp) (German).
+
 For **Sungrow** hybrid inverters (SH, MG) there is a local connection over Modbus TCP. It can optionally limit charging and discharging and, with
 separate permission, charge from the grid (briefly checked on an SH10RT-20).
 [Requirements, measurements and control](../PLUGINS.md#sungrow-hybridwechselrichter-über-modbus-tcp) (German).

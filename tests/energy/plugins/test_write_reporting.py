@@ -9,7 +9,7 @@ import pytest
 
 from custom_components.eos_energiezentrale.energy.control.drivers import WALLBOX_DRIVERS
 from custom_components.eos_energiezentrale.energy.plugins import (
-    deye_modbus, fronius_modbus, huawei_modbus, sma_modbus, sungrow_modbus, victron_modbus,
+    deye_modbus, fronius_modbus, huawei_modbus, ingeteam_modbus, sma_modbus, sungrow_modbus, victron_modbus,
 )
 from custom_components.eos_energiezentrale.energy.plugins.solarassistant import SETTING_DOMAINS
 from custom_components.eos_energiezentrale.energy.plugins.solaredge_ha import SETTINGS as SOLAREDGE_SETTINGS
@@ -25,6 +25,7 @@ from helpers.common import NOW, ROOT
 from helpers.deye_modbus import deye
 from helpers.fronius_modbus import inverter
 from helpers.huawei_modbus import huawei
+from helpers.ingeteam import CONTROL as INGETEAM_CONTROL, ingeteam
 from helpers.sma_modbus import sma
 from helpers.sungrow_modbus import sungrow
 from helpers.solarassistant import Rig
@@ -108,9 +109,10 @@ def test_entity_drivers_report_their_setting_names_and_send_the_same_commands():
     (inverter, [BatteryCommand('limits', 1000, 500), BatteryCommand('grid_charge', 800)]),
     (lambda: sma(remote_control=True, grid_charge_supported=True),
      [BatteryCommand('limits', 1000, 500), BatteryCommand('grid_charge', 800)]),
+    (lambda: ingeteam(**INGETEAM_CONTROL), [BatteryCommand('limits'), BatteryCommand('block_discharge', 3000)]),
     (lambda: sungrow(remote_control=True, grid_charge_supported=True),
      [BatteryCommand('limits', 1000, 500), BatteryCommand('grid_charge', 800)]),
-], ids=['deye_modbus', 'huawei_modbus', 'victron_modbus', 'fronius_modbus', 'sma_modbus', 'sungrow_modbus'])
+], ids=['deye_modbus', 'huawei_modbus', 'victron_modbus', 'fronius_modbus', 'sma_modbus', 'ingeteam_modbus', 'sungrow_modbus'])
 def test_modbus_drivers_report_every_register_write_and_send_the_same_with_a_listener(site, commands):
     def run(listener):
         with site() as opened:

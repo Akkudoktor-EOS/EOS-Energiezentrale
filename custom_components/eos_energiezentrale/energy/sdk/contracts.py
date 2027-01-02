@@ -203,6 +203,8 @@ class BatteryDriver(ABC):
     uses_dispatch_context: ClassVar[bool] = False
     # True only for a measured site total, not grid + this inverter's output.
     provides_site_consumption: ClassVar[bool] = False
+    # True if the device measures ``house_total`` for itself: used while it is the only device of the site.
+    measures_consumption: ClassVar[bool] = False
     soc_max_age: ClassVar[int] = 120
     #: Seconds a SoC entity that reports only on change stays valid (0: off); set by control.
     soc_hold_s: float = SOC_HOLD_S
