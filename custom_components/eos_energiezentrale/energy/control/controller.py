@@ -55,7 +55,8 @@ from ..eos.prices import EOSPrices
 from ..measurements.pv_availability import PVAvailability
 from ..sdk.power_supply import checked_supply, configured_supply, requires_pause, supply_view
 from ..sdk.contracts import BatteryReading, PowerSupplyReading, WallboxReading
-from ..vehicles.idle import AREA as VEHICLE_IDLE, IdleReleaseWatch
+from ..vehicles.full import FullWatch
+from ..vehicles.idle import AREA as VEHICLE_IDLE, IdleReleaseWatch, idle_reason
 from ..vehicles.assignment import (
     DEFAULT_WINDOW_S, GUEST, Assignments, car_profile, connected_state, guest_profile,
     load_assignments, save_assignments,
@@ -236,6 +237,7 @@ class Controller:
         self.last_battery_limits_attempt = -1000
         self.battery_soc = None  # of the last storage reading, see knows_soc
         self.soc = self.soc_report = self.soc_time = None
+        self.full = FullWatch()
         # Range per SoC percent from the last report with both values (display only),
         # remembered per vehicle across restarts.
         self.range_per_soc = None
@@ -1422,6 +1424,7 @@ class Controller:
         self.config.options.update(profile or guest_profile(self.home_car))
         self.assigned_car = vehicle
         self.soc = self.soc_report = self.soc_time = None
+        self.full = FullWatch()
         self.soc_w = 0
         self.range_per_soc = None
         self.soc_missing_since = None
@@ -1472,12 +1475,17 @@ class Controller:
         source = self.source_configuration['sources'].get('car_soc', {}).get('source')
         self.soc_mode = 'none' if source is None else source.get('type', 'sensor')
 
+    def commands_charge(self):
+        """Whether a charge command to the wallbox is in force; after a release by control the last one is not."""
+        return bool(self.commanded_car_w and self.owned and not self.restore_pending and 'vehicle' in self.real_domains())
+
     def update_soc(self, states, box, now):
         if self.config.options.get("wallbox_type") == "none":
             return False
         if self.soc_mode == 'none':
             # Neither the vehicle nor the wallbox report a SoC: no estimate, no warning.
             self.soc = self.soc_report = self.soc_time = None
+            self.full = FullWatch()
             self.soc_w = 0
             self.report_soc_availability(None, now)
             return False
@@ -1491,10 +1499,17 @@ class Controller:
         report = states.get(entity, {}).get("last_updated") if raw is not None else None
         watts = box.watts or 0
         elapsed = (now - self.soc_time).total_seconds() if self.soc_time else 0
-        self.soc = estimate_soc(self.soc, raw, bool(report and report != self.soc_report),
+        # The estimate goes on below a vehicle that counts as full: charging again or a report ends that.
+        estimated = self.soc if self.full.soc is None else self.full.soc
+        estimated = estimate_soc(estimated, raw, bool(report and report != self.soc_report),
                                 box.charging, self.soc_w, watts, elapsed,
                                 options["capacity_wh"], options["charging_efficiency"],
                                 box.plugged or box.status in {"unknown", "unavailable"})
+        # While control switches the phases the vehicle cannot charge, whatever the wallbox says.
+        reason = 'phase_switch' if self.phase_target is not None else idle_reason(self.config.wallbox)
+        self.full.update(box, estimated, now, held='wallbox_read' in self.read_hold,
+                         wanted=self.commands_charge(), reason=reason)
+        self.soc = estimated if self.full.soc is None else 100
         self.soc_report = report or self.soc_report
         self.soc_time, self.soc_w = now, watts if box.charging else 0
         return raw is not None and isclose(raw, self.soc if self.soc is not None else -1, abs_tol=0.001)

@@ -1433,8 +1433,8 @@ dabei langsame Statusabfragen. Wartet der go-e auf eine Zugangskontrolle
 keinen dieser Zustände bestätigt.
 
 Lädt ein freigegebenes Fahrzeug nicht, liefert das Plugin über `idle_reason()` die
-Begründung des go-e als feste Ursache für den Hinweis „Fahrzeug lädt trotz Freigabe
-nicht“, etwa `access_control`, `load_management`, `min_pause`, `vehicle_complete`
+Begründung des go-e als feste Ursache (für den Hinweis „Fahrzeug lädt trotz Freigabe
+nicht“ und die Erkennung eines vollen Fahrzeugs ab 99 %), etwa `access_control`, `load_management`, `min_pause`, `vehicle_complete`
 oder `vehicle_waiting`. Die Simulation wirkt über das Steuersignal des Ladesteckers. Ein Gerät,
 das dieses Signal nicht auswertet, etwa ein eigenes Ladegerät an einem Adapter,
 erkennt dadurch kein Ab- und Anstecken.
@@ -1686,7 +1686,8 @@ Energiezentrale wird ein laufender Ladevorgang aus `MeterValues.transactionId`
 wiedererkannt.
 
 Lädt ein freigegebenes Fahrzeug nicht, liefert `idle_reason()` die Ursache aus dem
-OCPP-Status für den Hinweis „Fahrzeug lädt trotz Freigabe nicht“: `access_control`
+OCPP-Status (für den Hinweis „Fahrzeug lädt trotz Freigabe nicht“ und die Erkennung
+eines vollen Fahrzeugs ab 99 %): `access_control`
 (wartet auf Freigabe), `vehicle_waiting` (`SuspendedEV`), `charger_logic`
 (`SuspendedEVSE`), `vehicle_complete` (`Finishing`, erneut einstecken) oder
 `charger_error`.
@@ -2034,8 +2035,10 @@ Netzbezugsgrenze wie eine neue Freigabe, auch wenn der Neustart scheitert.
 Ebenfalls optional ist `idle_reason(self)` ohne Geräteabfrage: Es erklärt, warum ein
 freigegebenes, angeschlossenes Fahrzeug keinen Strom aufnimmt, mit einer festen Ursache
 aus `energy/sdk/failures.py` (`IDLE_REASONS`) oder `None`. Die Energiezentrale nutzt
-sie nur für den Hinweis „Fahrzeug lädt trotz Freigabe nicht“; Fehler darin ändern die
-Regelung nicht.
+sie für den Hinweis „Fahrzeug lädt trotz Freigabe nicht“ und ab 99 % Ladestand: Liegt die
+Ursache bei der Wallbox (alles außer `vehicle_complete`, `vehicle_waiting` und `unknown`),
+gilt das Fahrzeug nicht schon nach zwei Minuten ohne Leistung als voll. Ein Fehler darin
+zählt wie `None`.
 Optional ist auch `stop_holds(self)` ohne Geräteabfrage: Kann die Ladefreigabe im Messwert „aus“
 sein, ohne dass der eigene Stopp im Gerät gesetzt ist, liefert es dann `False`, und die Regelung
 stoppt erneut (siehe [Wiederholter Stopp der Wallbox](#wiederholter-stopp-der-wallbox)).

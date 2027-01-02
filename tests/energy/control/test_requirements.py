@@ -290,6 +290,61 @@ class ControllerRequirements(ControllerCase):
         self.box.pause.assert_called_once_with(self.box.read.return_value)
         self.box.charge.assert_not_called()
 
+    def charge_to_full(self, daily):
+        """Ten minutes of charging with 7.7 kW from a reported 99 %; only then the vehicle reports 100 %."""
+        self.config.daily = daily_settings({**daily, "target_soc": 100, "pv_target_soc": 100}, 20)
+        self.app.set_armed(True)
+        for offset in range(0, 601, 10):
+            now = NOW + timedelta(seconds=offset)
+            self.box.read.return_value = replace(
+                wallbox(watts=7700, status="charging", enabled=True, amps=11.2), sample=now)
+            states = self.states(soc=.99, grid=-500, when=now)
+            states[OPTIONS["car_soc_entity"]]["last_updated"] = NOW.isoformat()
+            self.ha.states.return_value = states
+            self.app.tick(now, offset)
+        self.box.pause.assert_not_called()
+        self.assertEqual(self.app.live["soc_source"], "vehicle")
+        now = NOW + timedelta(seconds=610)
+        self.ha.states.return_value = self.states(soc=1., grid=-500, when=now)
+        self.app.tick(now, 610)
+        self.box.pause.assert_called_once_with(self.box.read.return_value)
+
+    def test_a_vehicle_that_stops_at_99_percent_is_full_and_stays_so(self):
+        """It never reports 100 %: after two minutes without power the release ends, without a notice."""
+        self.config.daily = daily_settings({"fast": True, "target_soc": 100}, 20)
+        self.app.set_armed(True)
+        box, reported, notices = wallbox(watts=7700, status="charging", enabled=True, amps=11.2), NOW, set()
+        for offset in range(0, 1201, 10):
+            now = NOW + timedelta(seconds=offset)
+            if offset >= 300:
+                box = wallbox(enabled=not self.box.pause.called)
+            if offset == 900:
+                reported = now  # The same 99 % once more does not start charging again.
+            self.box.read.return_value = replace(box, sample=now)
+            states = self.states(soc=.99, grid=-500, when=now)
+            states[OPTIONS["car_soc_entity"]]["last_updated"] = reported.isoformat()
+            self.ha.states.return_value = states
+            released = self.box.charge.call_count
+            self.app.tick(now, offset)
+            notices |= set(self.app.visible_errors(now))
+            if offset < 420:
+                self.box.pause.assert_not_called()
+            elif offset > 420:
+                self.assertEqual((self.app.soc, self.app.commanded_car_w), (100, 0))
+                self.assertEqual(self.box.charge.call_count, released)
+        self.box.pause.assert_called()
+        self.assertEqual(notices, set())
+        # A lower report, e.g. after preheating, charges it again.
+        self.ha.states.return_value = self.states(soc=.95, grid=-500, when=now)
+        self.app.tick(now, 1210)
+        self.assertEqual(self.app.soc, 95)
+
+    def test_fast_charging_to_full_goes_on_until_the_vehicle_reports_full(self):
+        self.charge_to_full({"fast": True})
+
+    def test_pv_charging_to_full_goes_on_until_the_vehicle_reports_full(self):
+        self.charge_to_full({"pv": True})
+
     def test_eos_outage_keeps_valid_battery_plan_but_releases_on_expiry(self):
         self.eos.plan.return_value = {
             "generated_at": NOW.isoformat(),

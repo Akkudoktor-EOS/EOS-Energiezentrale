@@ -58,8 +58,8 @@ bar at the top of every page.
 | Vehicle charging control | Permission for the wallbox(es) only. Only available if a wallbox is configured. |
 | Battery minimum SoC | 0–99 %; smaller than the maximum SoC. Initial value 20 %. Passed to EOS and respected locally. |
 | Battery maximum SoC | 1–100 %; larger than the minimum SoC. Initial value 100 %. Passed to EOS and respected locally. |
-| Target SoC | 1–100 %; vehicle target for scheduling and fast charging. |
-| PV target SoC | 1–100 %; separate target for PV surplus charging, also without a departure time. |
+| Target SoC | 1–100 %; vehicle target for scheduling and fast charging. Between two reports of the vehicle the SoC is estimated, but only up to 99 %: with 100 % the car charges until it reports 100 % itself or takes no power (at most 30 W) for two minutes from 99 % on without the wallbox making it wait (e.g. load management); then it counts as full until it charges again, reports less than 99 % or is unplugged. After one hour of charging release from 99 % on at the latest it counts as full otherwise too, until it reports less than 99 % or is unplugged. If the SoC of the vehicle becomes unavailable while it is not charging, or Home Assistant restarts, both start over. |
+| PV target SoC | 1–100 %; separate target for PV surplus charging, also without a departure time. With 100 % the same applies as for the target SoC. |
 | PV surplus charging | Enables local PV control up to the PV target. |
 | Fast charging | Charges up to the target SoC; not turned on again after a restart. |
 | Export reserve | 0–500 W; at 0 W PV charging is controlled as close as possible to zero grid power. |

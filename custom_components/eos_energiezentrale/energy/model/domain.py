@@ -312,8 +312,14 @@ def pv_budget(pv, grid, car, discharge, reserve, phases=None, setpoint=None, vol
     return max(0, min(pv, car - grid - discharge) - reserve)
 
 
+# Highest SoC [%] an estimate reaches: near full a percent takes more energy than the capacity says, so only the
+# vehicle knows that it is full.
+MAX_ESTIMATED_SOC = 99
+
+
 def estimate_soc(previous, measured, new_report, charging, previous_w, watts, seconds,
                  capacity_wh, efficiency, plugged=True):
+    """SoC [%] between two reports of the vehicle; 100 % only ever comes from a report."""
     if measured is not None and (new_report or previous is None or not plugged):
         return measured
     if previous is None or not plugged or (measured is None and not charging):
@@ -322,5 +328,6 @@ def estimate_soc(previous, measured, new_report, charging, previous_w, watts, se
         # Without a capacity no progress can be estimated: only a reading counts.
         return measured
     if charging and previous_w > 0 and watts > 0 and 0 < seconds <= 20:
-        return min(100, previous + previous_w * seconds * efficiency * 100 / (3600 * capacity_wh))
+        estimate = previous + previous_w * seconds * efficiency * 100 / (3600 * capacity_wh)
+        return min(estimate, max(previous, MAX_ESTIMATED_SOC))
     return previous
