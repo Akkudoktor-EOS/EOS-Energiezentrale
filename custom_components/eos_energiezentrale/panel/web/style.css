@@ -287,6 +287,8 @@
 #eos-energy-design .tone-info {--tone:var(--info);--tone-bg:var(--info-bg);}
 #eos-energy-design .tone-off {--tone:var(--dim);--tone-bg:var(--surface2);}
 #eos-energy-design header nav a {display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:8px 12px;border-radius:8px;color:var(--dim);font-weight:550;}
+/* Next to the menu button the links move closer, so the bar does not wrap earlier than without it. */
+@media(min-width:641px){#eos-energy-design header .ha-menu ~ nav a {padding-inline:7px;}}
 #eos-energy-design header nav a[aria-current="page"] {background:var(--surface2);color:var(--ink);}
 #eos-energy-design header nav a svg {width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0;}
 #eos-energy-design .badge {min-width:18px;height:18px;padding:0 5px;border-radius:99px;font-size:11px;font-weight:700;display:inline-grid;place-items:center;background:var(--tone);color:var(--surface);}
