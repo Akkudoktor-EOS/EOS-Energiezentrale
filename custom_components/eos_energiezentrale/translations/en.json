@@ -3157,6 +3157,22 @@
           "state_ready": "Separated by commas, e.g. ready.",
           "state_running": "Separated by commas, e.g. run, delayedstart."
         }
+      },
+      "vehicle_goals": {
+        "title": "Electric car charging plan",
+        "description": "Should EOS plan the charging of your car towards your goal? The Energiezentrale then writes only the target charge and departure of this vehicle to EOS and reports its state of charge. A charging goal already set there is replaced. The highest state of charge in EOS is only raised when your goal is above it. Charging power, charging steps and battery size are taken over from EOS without changing them.",
+        "data": {
+          "eos_vehicle_goals": "Charging plan through the Energiezentrale"
+        }
+      },
+      "vehicle_values": {
+        "title": "EOS lacks values for {name}",
+        "description": "For the vehicle `{resource}` EOS lacks:\n\n{missing}\n\nShould the Energiezentrale add this? Existing values stay unchanged. Without these values the charging plan of the car stays off; **Fast** and **PV** still work.",
+        "data": {
+          "capacity_kwh": "Battery size",
+          "max_power_kw": "Highest charging power",
+          "write": "Add to EOS?"
+        }
       }
     },
     "error": {
@@ -3665,7 +3681,7 @@
       },
       "vehicle_goals": {
         "title": "Electric car charging plan",
-        "description": "Should EOS plan the charging of your car towards your goal? The Energiezentrale then writes only the target charge and departure of this vehicle to EOS and reports its state of charge. A charging goal already set there is replaced. Charging power, charging steps and battery size are taken over from EOS without changing them.",
+        "description": "Should EOS plan the charging of your car towards your goal? The Energiezentrale then writes only the target charge and departure of this vehicle to EOS and reports its state of charge. A charging goal already set there is replaced. The highest state of charge in EOS is only raised when your goal is above it. Charging power, charging steps and battery size are taken over from EOS without changing them.",
         "data": {
           "eos_vehicle_goals": "Charging plan through the Energiezentrale"
         }
@@ -3750,7 +3766,8 @@
     },
     "abort": {
       "not_loaded": "The integration is not running right now.",
-      "control_active": "Control is on. Please switch it off in the panel."
+      "control_active": "Control is on. Please switch it off in the panel.",
+      "eos_external_planning": "This EOS is planned externally or its configuration is to stay unchanged. Switch the option \"Planning in EOS\" to the default to use the setup."
     },
     "progress": {
       "apply": "EOS is being set up and plans. This takes up to three minutes."

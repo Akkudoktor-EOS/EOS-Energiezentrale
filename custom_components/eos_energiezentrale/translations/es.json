@@ -3157,6 +3157,22 @@
           "state_ready": "Separados por comas, p. ej. ready.",
           "state_running": "Separados por comas, p. ej. run, delayedstart."
         }
+      },
+      "vehicle_goals": {
+        "title": "Plan de carga del coche",
+        "description": "¿Debe EOS planificar la carga de tu coche según tu objetivo? Entonces la Energiezentrale solo escribe en EOS la carga objetivo y la salida de este vehículo e informa de su nivel de carga. Se sustituye un objetivo de carga que ya exista allí. El nivel de carga máximo de EOS solo se eleva si tu objetivo es mayor. La potencia, los pasos de carga y el tamaño de la batería se toman de EOS sin cambiarlos.",
+        "data": {
+          "eos_vehicle_goals": "Plan de carga mediante la Energiezentrale"
+        }
+      },
+      "vehicle_values": {
+        "title": "Faltan valores en EOS para {name}",
+        "description": "Para el vehículo `{resource}` falta en EOS:\n\n{missing}\n\n¿Debe añadirlos la Energiezentrale? Los valores existentes no cambian. Sin ellos, el plan de carga del coche queda desactivado; **Rápido** y **FV** siguen funcionando.",
+        "data": {
+          "capacity_kwh": "Tamaño de la batería",
+          "max_power_kw": "Potencia de carga máxima",
+          "write": "¿Añadir a EOS?"
+        }
       }
     },
     "error": {
@@ -3665,7 +3681,7 @@
       },
       "vehicle_goals": {
         "title": "Plan de carga del coche",
-        "description": "¿Debe EOS planificar la carga de tu coche según tu objetivo? Entonces la Energiezentrale solo escribe en EOS la carga objetivo y la salida de este vehículo e informa de su nivel de carga. Se sustituye un objetivo de carga que ya exista allí. La potencia, los pasos de carga y el tamaño de la batería se toman de EOS sin cambiarlos.",
+        "description": "¿Debe EOS planificar la carga de tu coche según tu objetivo? Entonces la Energiezentrale solo escribe en EOS la carga objetivo y la salida de este vehículo e informa de su nivel de carga. Se sustituye un objetivo de carga que ya exista allí. El nivel de carga máximo de EOS solo se eleva si tu objetivo es mayor. La potencia, los pasos de carga y el tamaño de la batería se toman de EOS sin cambiarlos.",
         "data": {
           "eos_vehicle_goals": "Plan de carga mediante la Energiezentrale"
         }
@@ -3750,7 +3766,8 @@
     },
     "abort": {
       "not_loaded": "La integración no está en marcha.",
-      "control_active": "El control está activado. Desactívalo en el panel."
+      "control_active": "El control está activado. Desactívalo en el panel.",
+      "eos_external_planning": "Este EOS se planifica desde fuera o su configuración debe quedar sin cambios. Para la configuración, pon la opción «Planificación en EOS» en el valor por defecto."
     },
     "progress": {
       "apply": "EOS se está configurando y planifica. Tarda hasta tres minutos."

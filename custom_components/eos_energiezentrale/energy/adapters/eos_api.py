@@ -117,6 +117,8 @@ class EOS:
         self.url = base_url(url)
         self.external = external
         self.vehicle_goals = vehicle_goals
+        # While the configuration is kept: {vehicle: (highest SoC EOS had, the one a higher goal needed)}.
+        self._raised_maximum = {}
         self._configuration_lock = configuration_lock(self.url)
         if timeout is not None:
             set_backend_timeout(self.url, eos_timeout(timeout))
@@ -633,13 +635,24 @@ class EOS:
         technical = number(profile.get("technical_min_soc_percent")) if isinstance(profile, dict) else None
         return ceil(technical) if technical is not None and 0 < technical < 100 else 0
 
+    def _kept_maximum(self, resource, vehicle):
+        """The highest SoC [%] EOS had before a higher goal raised it; None when it has none."""
+        current = number(vehicle.get("max_soc_percentage"))
+        original, raised = self._raised_maximum.get(resource, (None, None))
+        return original if raised is not None and current == raised else current
+
     def _set_vehicle_goal(self, resource, target, departure):
         configuration = request(self.url + "/v1/config")
         vehicles = configured_vehicles(configuration)
         if not isinstance(vehicles, dict) or not isinstance(vehicles.get(resource), dict):
             raise BackendError("Fahrzeug fehlt in EOS", reason='resource_missing')
         current = vehicles[resource]
-        maximum = target or self._cleared_maximum(current)
+        if self.external:
+            # The limit is part of the configuration that is kept; only a goal above it needs more.
+            kept = self._kept_maximum(resource, current)
+            maximum = max(kept, target) if kept is not None else current.get("max_soc_percentage")
+        else:
+            kept, maximum = None, target or self._cleared_maximum(current)
         desired = {"min_soc_percentage": target, "max_soc_percentage": maximum,
                    "min_soc_deadline_datetime": departure.isoformat() if departure else None}
         if departure is None:
@@ -653,3 +666,7 @@ class EOS:
                 or instant(confirmed.get("min_soc_deadline_datetime")) != departure
                 or (departure is None and confirmed.get("min_soc_max_duration_h") is not None)):
             raise BackendError("EOS hat das Ladeziel nicht bestätigt", reason='goal_unconfirmed', fields=desired.keys())
+        if kept is not None and maximum > kept:
+            self._raised_maximum[resource] = (kept, maximum)
+        else:
+            self._raised_maximum.pop(resource, None)

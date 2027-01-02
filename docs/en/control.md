@@ -220,6 +220,7 @@ charging plan** (`eos_vehicle_goals`). Then, for each assigned vehicle with a wa
 | Value | Behaviour |
 |---|---|
 | Target charge and departure | are sent to EOS; a charging goal set there is replaced, and cleared without a goal |
+| Highest state of charge | stays; only a higher goal raises it, and the former value returns afterwards (not after a restart in between) |
 | State of charge and charging power | are sent to EOS as measurements |
 | Battery size, highest charging power, charging steps | are read from EOS every minute and taken over, never changed |
 
@@ -229,6 +230,10 @@ Only after **Yes, add them** is anything written, only what is missing and only 
 configuration permanently. Charging steps of only 0 count as missing: the default mode leaves them like that while the car is
 unplugged. If you decline or the values go missing later, the charging plan pauses with a note in the panel; **Fast** and
 **PV** keep working.
+
+Without the charging plan the wallbox does not follow the plan of EOS, even if the car is in it; **Fast** and **PV** remain.
+When it is switched off or the mode changes, the Energiezentrale removes the charging goal it sent from EOS.
+**Run the setup again** is not offered in this mode, because it would write the configuration.
 
 If the wallbox delivers less than EOS assumes, the Energiezentrale charges with the possible power and names both values in a
 note: EOS then plans too short a time, so adjust the charging power in EOS. If several vehicles share wallboxes, EOS plans with the
@@ -243,7 +248,7 @@ With **EOS is fed and planned from outside (read the plan only)** the Energiezen
 devices accordingly. It then writes nothing to EOS and starts no planning: no measurements (SoC, power), no battery limits,
 no charging limits and no goal of the vehicle, no runs of household appliances. It still fetches plan, solution, prices,
 feed-in tariff, configuration and state from EOS. The setup (Configure → Run the setup again) writes the EOS configuration and
-starts a planning run; in this mode it is refused with a note that EOS is planned from outside. The profile editor is an
+starts a planning run; it is not offered in this mode. The profile editor is an
 explicit action with its own save and stays unchanged. The panel shows a note, the diagnostics name the mode (`eos_planning`)
 and the log mentions it once at the start.
 

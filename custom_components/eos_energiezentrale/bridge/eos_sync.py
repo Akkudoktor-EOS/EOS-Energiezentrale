@@ -205,7 +205,7 @@ class EOSSync:
             self.vehicle_tasks.pop(resource, None)
             if coordinator.closing:
                 return
-            app.apply_eos_vehicle(values, error)
+            app.apply_eos_vehicle(values, datetime.now(timezone.utc), error)
             await coordinator.publish_snapshot()
 
     async def _sync_vehicle(self, app, resource, desired):

@@ -257,6 +257,7 @@ E-Auto-Ladeplanung** (`eos_vehicle_goals`) einschaltest. Dann gilt für jedes zu
 | Wert | Verhalten |
 |---|---|
 | Ziel-Ladestand und Abfahrt | gehen an EOS; ein dort eingetragenes Ladeziel wird ersetzt, ohne Ladeziel gelöscht |
+| Höchstladestand | bleibt; nur ein höheres Ziel hebt ihn an, danach kommt der alte Wert zurück (nicht nach einem Neustart dazwischen) |
 | Ladestand und Ladeleistung | gehen als Messwerte an EOS |
 | Akkugröße, höchste Ladeleistung, Ladestufen | werden jede Minute aus EOS gelesen und übernommen, nie geändert |
 
@@ -267,6 +268,10 @@ nur das Fehlende und erst nach der Zusammenfassung; danach speichert EOS seine K
 Ladestufen, die nur aus 0 bestehen, zählen als fehlend: So hinterlässt sie der Standardmodus bei
 abgestecktem Auto. Lehnst du ab oder fehlen die Werte später, pausiert die Ladeplanung mit einem Hinweis im Panel;
 **Schnell** und **PV** funktionieren weiter.
+
+Ohne E-Auto-Ladeplanung folgt die Wallbox dem Plan von EOS nicht, auch wenn er das Auto enthält; es bleiben **Schnell**
+und **PV**. Beim Ausschalten und beim Wechsel des Modus löscht die Energiezentrale das von ihr gesendete Ladeziel in EOS.
+**Einrichtung erneut ausführen** gibt es in diesem Modus nicht, weil sie die Konfiguration schreiben würde.
 
 Liefert die Wallbox weniger, als EOS annimmt, lädt die Energiezentrale mit der möglichen Leistung und
 nennt beide Werte in einem Hinweis: EOS plant dann zu kurz, die Ladeleistung gehört in EOS angepasst.
@@ -285,7 +290,7 @@ nach EOS und startet keine Planung: keine Messwerte (SoC, Leistung), keine Speic
 keine Ladegrenzen und kein Ziel des Fahrzeugs, keine Haushaltsgeräte-Läufe. Abgerufen werden
 weiter Plan, Lösung, Preise, Einspeisevergütung, Konfiguration und Zustand von EOS. Die
 Einrichtung (Konfigurieren → Einrichtung erneut ausführen) schreibt die EOS-Konfiguration und
-startet eine Planung; sie wird in diesem Modus mit „EOS wird von außen geplant“ abgelehnt.
+startet eine Planung; sie wird in diesem Modus nicht angeboten.
 Der Profil-Editor ist eine ausdrückliche Handlung mit eigenem Speicher und bleibt
 unverändert. Das Panel zeigt einen Hinweis, die Diagnose nennt den Modus (`eos_planning`),
 und das Protokoll nennt ihn einmal beim Start.

@@ -2417,6 +2417,36 @@ class PlanningMode(GuidedSetup):
                     {'eos_url': 'http://eos:8503', 'eos_planning': mode, 'battery_resource': 'battery1'})
                 self.assertEqual((result['type'], result['data']['eos_vehicle_goals']), ('create_entry', goals))
 
+    async def test_the_setup_is_not_offered_while_eos_is_not_written_to(self):
+        for mode, offered in (('own', True), ('keep', False), ('external', False)):
+            with self.subTest(mode=mode):
+                flow = await self.options(eos_planning=mode)
+                self.assertIs('rerun_setup' in (await flow.async_step_init())['menu_options'], offered)
+                if not offered:
+                    self.entry.runtime_data = Mock()
+                    self.assertEqual((await flow.async_step_rerun_setup())['reason'], 'eos_external_planning')
+
+    async def test_a_goal_that_was_sent_is_removed_when_the_charging_plan_ends(self):
+        connection = {'eos_url': 'http://eos:8503', 'battery_resource': 'battery1'}
+        for step, answer, goal, cleared in (
+                ('vehicle_goals', {'eos_vehicle_goals': False}, (80, None), True),
+                ('vehicle_goals', {'eos_vehicle_goals': True}, (80, None), False),
+                ('vehicle_goals', {'eos_vehicle_goals': False}, None, False),
+                ('connection', {**connection, 'eos_planning': 'external'}, (80, None), True),
+                ('connection', {**connection, 'eos_planning': 'keep'}, (80, None), False)):
+            for error in (None, TimeoutError()):
+                with self.subTest(step=step, answer=answer, goal=goal, error=error):
+                    flow = await self.options(eos_planning='keep', eos_vehicle_goals=True)
+                    app = Mock(goal=goal)
+                    app.config.options = {'vehicle_resource': 'e-auto'}
+                    app.config.eos.set_vehicle_goal.side_effect = error
+                    self.entry.runtime_data = Mock()
+                    self.entry.runtime_data.vehicle_controllers.return_value = [app]
+                    result = await getattr(flow, 'async_step_' + step)(answer)
+                    self.assertEqual(result['type'], 'create_entry')
+                    self.assertEqual([call.args for call in app.config.eos.set_vehicle_goal.call_args_list],
+                                     [('e-auto', 0, None)] if cleared else [])
+
     def test_a_wallbox_with_its_own_limits_is_suggested_with_its_full_power(self):
         from custom_components.eos_energiezentrale.flow.vehicle_values import charger
         data = {'wallbox_type': 'goe_http_v2', 'wallbox_parameters': {'url': 'http://charger.local'}, 'max_phases': 3}

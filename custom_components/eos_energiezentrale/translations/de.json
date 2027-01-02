@@ -3157,6 +3157,22 @@
           "state_ready": "Mit Komma getrennt, z. B. ready.",
           "state_running": "Mit Komma getrennt, z. B. run, delayedstart."
         }
+      },
+      "vehicle_goals": {
+        "title": "E-Auto-Ladeplanung",
+        "description": "Soll EOS das Laden deines E-Autos nach deinem Ziel planen? Dann schreibt die Energiezentrale nur Ziel-Ladestand und Abfahrt dieses Fahrzeugs nach EOS und meldet seinen Ladestand. Ein dort schon eingetragenes Ladeziel wird ersetzt. Den Höchstladestand in EOS hebt sie nur an, wenn dein Ziel darüber liegt. Ladeleistung, Ladestufen und Akkugröße übernimmt sie aus EOS, ohne sie zu ändern.",
+        "data": {
+          "eos_vehicle_goals": "Ladeplanung über die Energiezentrale"
+        }
+      },
+      "vehicle_values": {
+        "title": "In EOS fehlen Werte für {name}",
+        "description": "Für das Fahrzeug `{resource}` fehlt in EOS:\n\n{missing}\n\nSoll die Energiezentrale das eintragen? Vorhandene Werte bleiben unverändert. Ohne diese Werte bleibt die Ladeplanung für das Auto aus; **Schnell** und **PV** funktionieren trotzdem.",
+        "data": {
+          "capacity_kwh": "Akkugröße",
+          "max_power_kw": "Höchste Ladeleistung",
+          "write": "In EOS eintragen?"
+        }
       }
     },
     "error": {
@@ -3665,7 +3681,7 @@
       },
       "vehicle_goals": {
         "title": "E-Auto-Ladeplanung",
-        "description": "Soll EOS das Laden deines E-Autos nach deinem Ziel planen? Dann schreibt die Energiezentrale nur Ziel-Ladestand und Abfahrt dieses Fahrzeugs nach EOS und meldet seinen Ladestand. Ein dort schon eingetragenes Ladeziel wird ersetzt. Ladeleistung, Ladestufen und Akkugröße übernimmt sie aus EOS, ohne sie zu ändern.",
+        "description": "Soll EOS das Laden deines E-Autos nach deinem Ziel planen? Dann schreibt die Energiezentrale nur Ziel-Ladestand und Abfahrt dieses Fahrzeugs nach EOS und meldet seinen Ladestand. Ein dort schon eingetragenes Ladeziel wird ersetzt. Den Höchstladestand in EOS hebt sie nur an, wenn dein Ziel darüber liegt. Ladeleistung, Ladestufen und Akkugröße übernimmt sie aus EOS, ohne sie zu ändern.",
         "data": {
           "eos_vehicle_goals": "Ladeplanung über die Energiezentrale"
         }
@@ -3750,7 +3766,8 @@
     },
     "abort": {
       "not_loaded": "Die Integration läuft gerade nicht.",
-      "control_active": "Die Steuerung ist an. Bitte im Panel ausschalten."
+      "control_active": "Die Steuerung ist an. Bitte im Panel ausschalten.",
+      "eos_external_planning": "Dieses EOS wird von außen geplant oder seine Konfiguration soll unverändert bleiben. Stelle für die Einrichtung die Option „Planung in EOS“ auf die Vorgabe."
     },
     "progress": {
       "apply": "EOS wird eingerichtet und plant. Das dauert bis zu drei Minuten."

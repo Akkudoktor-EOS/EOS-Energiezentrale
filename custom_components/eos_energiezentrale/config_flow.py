@@ -23,7 +23,7 @@ from .energy.sdk.http import request
 from .flow.validation import validate_options
 from .flow.config_logging import configuration_failure, configuration_success
 from .flow.plugin_forms import plugin_configuration_error
-from .energy.sdk.planning import EOS_PLANNING_OPTION, EOS_PLANNINGS, VEHICLE_GOALS_OPTION, external_planning, planning_mode
+from .energy.sdk.planning import EOS_PLANNING_OPTION, EOS_PLANNINGS, VEHICLE_GOALS_OPTION, external_planning, planning_mode, vehicle_goals
 from .energy.sdk.measurements import GRID_SIGN_OPTION, GRID_SIGNS, SENSOR_OPTIONS, grid_factor
 from .flow.menus import show_menu
 from .flow.plugin_forms import FoldedSchema
@@ -682,8 +682,9 @@ class OptionsFlow(HouseCheckMixin, VehicleValuesMixin, GuidedSetupMixin, config_
 
     async def async_step_init(self, user_input=None):
         # The guided setup first: it is what most people look for here.
-        keep = planning_mode(global_options(self.config_entry)) == 'keep'
-        return await show_menu(self,'options','init',['rerun_setup', *(('vehicle_goals',) if keep else ()), *GROUPS])
+        options = global_options(self.config_entry)
+        first = ('vehicle_goals',) if planning_mode(options) == 'keep' else () if external_planning(options) else ('rerun_setup',)
+        return await show_menu(self,'options','init',[*first, *GROUPS])
 
     async def async_step_vehicle_goals(self, user_input=None, errors=None):
         """Charging plan of the vehicles while the EOS configuration is kept."""
@@ -707,13 +708,34 @@ class OptionsFlow(HouseCheckMixin, VehicleValuesMixin, GuidedSetupMixin, config_
             reason = guided.failure(error)['reasons'][0]
             _LOGGER.warning('Vehicle values were not added to EOS: reason=%s', reason)
             return await self.async_step_vehicle_goals({VEHICLE_GOALS_OPTION: True}, {'base': 'reason_' + reason})
+        if not self.goals:
+            await self.clear_goals()
         return self.async_create_entry(title='', data={**self.config_entry.options, VEHICLE_GOALS_OPTION: self.goals})
+
+    async def clear_goals(self):
+        """Take the goals this integration sent out of an EOS whose configuration is kept; nobody else would.
+
+        Only a hint in the log when EOS does not answer: nothing here follows its charging plan any more."""
+        coordinator = getattr(self.config_entry, 'runtime_data', None)
+        if not vehicle_goals(global_options(self.config_entry)) or not hasattr(coordinator, 'vehicle_controllers'):
+            return
+        for app in coordinator.vehicle_controllers():
+            if getattr(app, 'goal', None) is None:
+                continue
+            resource = app.config.options['vehicle_resource']
+            try:
+                await self.hass.async_add_executor_job(app.config.eos.set_vehicle_goal, resource, 0, None)
+            except (BackendError, OSError, ValueError) as error:
+                _LOGGER.warning('Vehicle goal was not removed from EOS: resource=%s exception=%s', resource, type(error).__name__)
 
     async def async_step_rerun_setup(self, user_input=None):
         """The guided setup again, with the devices of the integration page; only with control off."""
         coordinator = getattr(self.config_entry, 'runtime_data', None)
         if coordinator is None or not hasattr(coordinator, 'app') or not hasattr(coordinator.app, 'config'):
             return self.async_abort(reason='not_loaded')
+        if external_planning(global_options(self.config_entry)):
+            # EOS is not written to in this mode: said before the pages are filled in, not after.
+            return self.async_abort(reason='eos_external_planning')
         if coordinator.app.armed or coordinator.app.owned:
             return self.async_abort(reason='control_active')
         from .bridge.commissioning import Commissioning
@@ -785,6 +807,8 @@ class OptionsFlow(HouseCheckMixin, VehicleValuesMixin, GuidedSetupMixin, config_
                 if group == 'connection' and not planning_mode(saved) == planning_mode(base) == 'keep':
                     # Off until it is switched on for the configuration that is kept from now on.
                     saved[VEHICLE_GOALS_OPTION] = False
+                    if planning_mode(base) == 'keep':
+                        await self.clear_goals()
                 return self.async_create_entry(title="", data=without_devices(saved))
         resources = await self.hass.async_add_executor_job(eos_batteries, values) if group == 'connection' else None
         return self.async_show_form(step_id=group, data_schema=schema_for(group, values, resources), errors=errors,

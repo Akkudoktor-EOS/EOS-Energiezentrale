@@ -128,3 +128,77 @@ def test_a_wallbox_weaker_than_eos_assumes_is_named_with_both_powers(case):
 def test_an_equal_wallbox_is_no_notice(case):
     keep(case, values={**VALUES, 'max_charge_power_w': 3000})
     assert 'vehicle_power_below_eos' not in codes(run(case, range(0, 60, 15)))
+
+
+def test_without_the_goal_option_the_car_does_not_follow_the_plan(case):
+    keep(case, goals=False)
+    view = run(case, range(0, 300, 15))
+    case.box.charge.assert_not_called()
+    assert view['vehicle_planning'] is None
+
+
+def test_fast_charging_needs_no_goal_option(case):
+    keep(case, goals=False)
+    case.config.daily = {**case.config.daily, 'fast': True}
+    run(case, range(0, 60, 15))
+    case.box.charge.assert_called()
+
+
+def test_other_limits_of_the_wallbox_keep_a_valid_plan(case):
+    keep(case)
+    assert run(case, range(0, 300, 15))['vehicle_planning'] is None
+    now = NOW + timedelta(seconds=300)
+    case.ha.states.return_value = case.states(when=now)
+    case.box.read.return_value = replace(reading(), sample=now, maximum=10)
+    case.app.tick(now, 300)
+    assert case.app.vehicle_profile[0] == 6900
+    assert case.app.vehicle_planning_state(now) is None
+
+
+def test_other_values_of_eos_need_a_newer_plan(case):
+    keep(case)
+    run(case, range(0, 300, 15))
+    now = NOW + timedelta(seconds=300)
+    case.app.apply_eos_vehicle(dict(VALUES), now)
+    assert case.app.vehicle_plan_ready(now)
+    case.app.apply_eos_vehicle({**VALUES, 'max_charge_power_w': 22080}, now)
+    assert not case.app.vehicle_plan_ready(now)
+
+
+class VehicleInEOS:
+    """An EOS with one vehicle that takes what is written."""
+    def __init__(self, maximum):
+        self.vehicle = {'device_id': 'ev1', 'min_soc_percentage': 20, 'max_soc_percentage': maximum}
+
+    def request(self, url, *, method='GET', payload=None, **_):
+        if method == 'PUT':
+            self.vehicle = dict(payload['ev1'])
+        return {'devices': {'electric_vehicles': {'ev1': dict(self.vehicle)}}}
+
+
+@pytest.mark.parametrize(('external', 'maximum', 'goals', 'expected'), (
+    (True, 90, (70, 0), (90, 90)),
+    (True, 60, (80, 95, 0), (80, 95, 60)),
+    (True, 60, (80, 50), (80, 60)),
+    (True, None, (70, 0), (None, None)),
+    (False, 90, (70, 0), (70, 0)),
+))
+def test_the_highest_soc_of_eos_is_kept_and_only_raised_for_a_higher_goal(external, maximum, goals, expected):
+    backend, found = VehicleInEOS(maximum), []
+    eos = EOS('http://eos:8503', external=external, vehicle_goals=True)
+    with patch('custom_components.eos_energiezentrale.energy.adapters.eos_api.request', backend.request):
+        for goal in goals:
+            eos.set_vehicle_goal('ev1', goal, NOW if goal else None)
+            assert backend.vehicle['min_soc_percentage'] == goal
+            found.append(backend.vehicle['max_soc_percentage'])
+    assert tuple(found) == expected
+
+
+def test_a_highest_soc_changed_in_eos_meanwhile_counts():
+    backend = VehicleInEOS(60)
+    eos = EOS('http://eos:8503', external=True, vehicle_goals=True)
+    with patch('custom_components.eos_energiezentrale.energy.adapters.eos_api.request', backend.request):
+        eos.set_vehicle_goal('ev1', 80, NOW)
+        backend.vehicle['max_soc_percentage'] = 100
+        eos.set_vehicle_goal('ev1', 0, None)
+    assert backend.vehicle['max_soc_percentage'] == 100

@@ -825,12 +825,16 @@ class Controller:
         """The vehicle goal lives in another tool as well: the plan alone decides."""
         return not vehicle_goals(self.config.options)
 
+    def vehicle_plan_off(self):
+        """The configuration is kept and the charging plan is switched off: only fast and PV charging."""
+        return planning_mode(self.config.options) == 'keep' and self.external_vehicle()
+
     def reads_eos_vehicle(self):
         """The goal is ours, but charging power and steps are those EOS already has."""
         return (self.external_eos() and not self.external_vehicle()
                 and self.config.options.get('wallbox_type') != 'none')
 
-    def apply_eos_vehicle(self, values, error=None):
+    def apply_eos_vehicle(self, values, now, error=None):
         """Take over what EOS has for the vehicle; incomplete values pause the planned charging.
 
         A failed read keeps the last values: nothing was written that could be in doubt."""
@@ -844,6 +848,9 @@ class Controller:
         if error is not None:
             self.record_failure('vehicle_limits', error)
             return
+        if self.eos_vehicle is not None and values != self.eos_vehicle:
+            # The factors of an older plan refer to the former power and steps.
+            self.vehicle_profile_at = now
         self.eos_vehicle = values
         self.errors.pop('vehicle_limits', None)
         if len(self.car_profiles) < 2:
@@ -1658,7 +1665,7 @@ class Controller:
             return False
         if self.external_vehicle():
             # The goal lives in the other tool; the plan alone decides.
-            return True
+            return not self.vehicle_plan_off()
         if self.reads_eos_vehicle() and self.eos_vehicle is None:
             # EOS could not plan this vehicle: nothing is written until its values are complete.
             self.goal_sync_ready = False
@@ -1746,7 +1753,7 @@ class Controller:
                 values, error = self.config.eos.vehicle_values(self.config.options['vehicle_resource']), None
             except Exception as caught:
                 values, error = None, caught
-            self.apply_eos_vehicle(values, error)
+            self.apply_eos_vehicle(values, now, error)
         if not optional_charger(self.config.wallbox):
             return
         profile = charging_profile(box, self.config.wallbox, self.config.options,
@@ -1755,7 +1762,9 @@ class Controller:
         if profile[0] is None and self.vehicle_profile is not None:
             profile = (*self.vehicle_profile[:2], (0.,), False)
         profile = self.bridge_power_gap(box, connected, profile, clock)
-        if profile != self.vehicle_profile:
+        # A kept configuration never gets the profile, so EOS planned right; only readiness changes the goal.
+        unsent = self.external_eos() and self.vehicle_profile is not None and profile[-1] == self.vehicle_profile[-1]
+        if profile != self.vehicle_profile and not unsent:
             self.goal_sync_revision += 1
             self.goal_at = None
         self.vehicle_profile = profile
@@ -2741,6 +2750,8 @@ class Controller:
         """Only use a generation sufficiently newer than confirmed EV inputs."""
         if self.config.options.get('wallbox_type')=='none':
             return False
+        if self.vehicle_plan_off():
+            return False
         if self.external_vehicle():
             return plan_valid(self.plan_for(self.config.options["vehicle_resource"], now), now)
         if self.goal_at is None or not self.vehicle_limits_ready():
@@ -2760,6 +2771,8 @@ class Controller:
     def vehicle_planning_state(self, now):
         """Describe normal synchronization separately from API failures."""
         daily = self.config.daily
+        if self.vehicle_plan_off():
+            return None
         if self.external_vehicle():
             if ('vehicle' not in self.control_domains() or self.config.options.get("wallbox_type") == "none"
                     or daily["fast"] or self.vehicle_connected is False):
