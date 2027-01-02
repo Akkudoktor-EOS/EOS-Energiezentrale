@@ -272,7 +272,9 @@ abgestecktem Auto. Lehnst du ab oder fehlen die Werte später, pausiert die Lade
 Ohne E-Auto-Ladeplanung folgt die Wallbox dem Plan von EOS nicht, auch wenn er das Auto enthält; es bleiben **Schnell**
 und **PV**. Beim Ausschalten und beim Wechsel des Modus löscht die Energiezentrale das von ihr gesendete Ladeziel in EOS
 (gemerkt in `vehicle_goals.json`). Kommt sie von **Energiezentrale versorgt EOS**, setzt sie den Höchstladestand dabei auf
-100 %, damit EOS das Auto wieder einplanen kann. Antwortet EOS in diesem Moment nicht, bleibt das Ziel stehen; das Log nennt es.
+100 %, damit EOS das Auto wieder einplanen kann. Antwortet EOS in diesem Moment nicht, bleiben Ziel und angehobener
+Höchstladestand stehen; das Log nennt es. Entfernst du ein Auto oder ordnest ihm ein anderes EOS-Fahrzeug zu, räumt die
+Energiezentrale beim bisherigen ebenso auf und versucht es jede Minute, bis EOS antwortet.
 **Einrichtung erneut ausführen** gibt es in diesem Modus nicht, weil sie die Konfiguration schreiben würde.
 
 Liefert die Wallbox weniger, als EOS annimmt, lädt die Energiezentrale mit der möglichen Leistung und

@@ -46,6 +46,20 @@ class GoalRecords:
             rows.pop(resource, None)
         else:
             rows[resource] = entry
+        self._save()
+
+    def names(self, url):
+        """Vehicles with an entry in the EOS at ``url``."""
+        return list(self._load().get(url, {}))
+
+    def move(self, old, new):
+        """The same EOS has another address."""
+        rows = self._load().pop(old, None) if old != new else None
+        if rows:
+            self.entries[new] = {**self.entries.get(new, {}), **rows}
+            self._save()
+
+    def _save(self):
         if self.path is None:
             return
         try:

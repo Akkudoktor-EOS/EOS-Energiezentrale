@@ -304,3 +304,38 @@ def test_leaving_the_default_mode_resets_the_limit_of_an_absent_car(tmp_path):
         assert backend.vehicle['max_soc_percentage'] == 0
         assert client(tmp_path, external=False).release_vehicle_goal('ev1') is True
     assert backend.vehicle['max_soc_percentage'] == 100
+
+
+def test_a_removed_vehicle_gets_its_former_limit_back(tmp_path):
+    backend = VehicleInEOS(60)
+    with patch('custom_components.eos_energiezentrale.energy.adapters.eos_api.request', backend.request):
+        client(tmp_path).set_vehicle_goal('ev1', 80, NOW)
+        assert client(tmp_path).release_vehicle_goals({'ev1'}) == {} and backend.vehicle['max_soc_percentage'] == 80
+        assert client(tmp_path).release_vehicle_goals({'ev2'}) == {}
+    assert (backend.vehicle['min_soc_percentage'], backend.vehicle['max_soc_percentage']) == (0, 60)
+
+
+@pytest.mark.parametrize(('answer', 'failed'), ((TimeoutError(), ['ev1']), ([{'devices': {'electric_vehicles': {}}}], [])))
+def test_a_goal_is_remembered_until_it_or_its_vehicle_is_gone(tmp_path, answer, failed):
+    target = 'custom_components.eos_energiezentrale.energy.adapters.eos_api.request'
+    with patch(target, VehicleInEOS(60).request):
+        client(tmp_path).set_vehicle_goal('ev1', 80, NOW)
+    with patch(target, side_effect=answer):
+        assert list(client(tmp_path).release_vehicle_goals()) == failed
+    assert client(tmp_path).goal_records.names('http://eos:8503') == failed
+
+
+def test_values_lost_while_charging_end_the_planned_charge(case):
+    keep(case)
+    run(case, range(0, 300, 15))
+    case.box.charge.assert_called()
+    case.eos.vehicle_values.return_value = {**VALUES, 'charge_rates': None}
+    for offset in range(300, 450, 15):
+        now = NOW + timedelta(seconds=offset)
+        case.ha.states.return_value = case.states(when=now)
+        case.box.read.return_value = replace(reading(), sample=now, enabled=True, watts=3000, status='charging')
+        case.eos.plan.return_value = case.plan(now, 'FORCED_CHARGE', .5)
+        if offset == 375:
+            case.box.charge.reset_mock()
+        case.app.tick(now, offset)
+    case.box.charge.assert_not_called()

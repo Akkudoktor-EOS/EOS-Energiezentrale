@@ -18,6 +18,7 @@ class VehicleLimits(HomeAssistantCase):
         await super().asyncSetUp()
         config = Configuration(dict(DEFAULTS), Mock(), self.directory)
         config.eos = Mock()
+        config.eos.release_vehicle_goals.return_value = {}
         self.app = Controller(Mock(), config)
         self.app.vehicle_profile = ACTIVE
         self.coordinator = EnergyCoordinator(self.hass, self.entry, self.app)
@@ -65,6 +66,24 @@ class VehicleLimits(HomeAssistantCase):
         await self.settle()
         eos.set_vehicle_charging_limits.assert_not_called()
         eos.set_battery_limits.assert_not_called()
+
+    async def test_goals_of_removed_vehicles_are_released_once_eos_answers(self):
+        self.app.config.options.update(eos_planning='keep', eos_vehicle_goals=True)
+        release = self.app.config.eos.release_vehicle_goals
+        release.return_value = {'old': TimeoutError()}
+        await self.sync()
+        release.return_value = {}
+        for later in (31, 61, 122):
+            with patch(CLOCK, return_value=monotonic() + later):
+                await self.sync()
+        self.assertEqual(release.call_count, 2)
+        self.assertEqual(release.call_args.args, ({self.app.config.options['vehicle_resource']},))
+
+    async def test_without_the_charging_plan_or_in_the_default_mode_no_goal_is_cleaned_up(self):
+        for options in ({'eos_planning': 'own'}, {'eos_planning': 'keep', 'eos_vehicle_goals': False}, {'eos_planning': 'external'}):
+            self.app.config.options.update(options)
+            await self.sync()
+        self.app.config.eos.release_vehicle_goals.assert_not_called()
 
     async def test_an_unchanged_failing_profile_is_not_resent_at_once(self):
         self.app.config.eos.set_vehicle_charging_limits.side_effect = OSError('offline')

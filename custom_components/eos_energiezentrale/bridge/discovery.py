@@ -100,6 +100,10 @@ async def async_announced(hass, entry, discovery_info):
     if 'eos_url' in entry.options:
         changes['options'] = {**entry.options, 'eos_url': url}
     _LOGGER.info('EOS has a new address, the entry follows it')
+    coordinator = getattr(entry, 'runtime_data', None)
+    if coordinator is not None:
+        # Before the reload: the goals sent to this EOS are remembered by its address.
+        await hass.async_add_executor_job(coordinator.app.config.eos.address_changed, url)
     hass.config_entries.async_update_entry(entry, **changes)
     return 'moved'
 

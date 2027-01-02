@@ -13,6 +13,8 @@ from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 from custom_components.eos_energiezentrale.bridge.configuration import ENTRY_VERSION, entry_options
 from custom_components.eos_energiezentrale.bridge import measurement_check
 from custom_components.eos_energiezentrale.bridge.discovery import async_announced, async_follow_announcements
+from custom_components.eos_energiezentrale.energy.adapters.eos_api import EOS
+from custom_components.eos_energiezentrale.energy.adapters.goal_records import GoalRecords
 from custom_components.eos_energiezentrale.config_flow import ConfigFlow, URL_CANDIDATES
 from custom_components.eos_energiezentrale.const import DOMAIN
 from custom_components.eos_energiezentrale.energy.eos import guided
@@ -514,6 +516,17 @@ class RunningEntry(GuidedSetup):
         self.place('http://192.0.2.10:8503')
         self.assertEqual((await self.discover('192.0.2.20'))['reason'], 'single_instance_allowed')
         self.assertEqual(self.backend.calls, [])
+
+    async def test_goals_sent_to_a_known_eos_are_remembered_at_its_new_address(self):
+        self.place('http://192.0.2.10:8503')
+        records = GoalRecords(self.directory / 'vehicle_goals.json')
+        records.put('http://192.0.2.10:8503', 'ev1', {'kept': 60, 'written': [80]})
+        self.entry.runtime_data = Mock()
+        self.entry.runtime_data.app.config.eos = EOS('http://192.0.2.10:8503', goal_records=records)
+        self.assertEqual(await async_announced(self.hass, self.entry, self.info('192.0.2.20')), 'moved')
+        stored = GoalRecords(self.directory / 'vehicle_goals.json')
+        self.assertEqual(stored.get('http://192.0.2.20:8503', 'ev1'), {'kept': 60, 'written': [80]})
+        self.assertEqual(stored.names('http://192.0.2.10:8503'), [])
 
     async def test_a_known_eos_on_a_new_address_updates_the_entry(self):
         self.place('http://192.0.2.10:8503')
@@ -2442,15 +2455,12 @@ class PlanningMode(GuidedSetup):
             for error in (None, TimeoutError()):
                 with self.subTest(before=before, step=step, answer=answer, error=error):
                     flow = await self.options(eos_planning=before, eos_vehicle_goals=before == 'keep')
-                    app = Mock()
-                    app.config.options = {'vehicle_resource': 'e-auto', 'wallbox_type': 'goe_http_v2'}
-                    app.config.eos.release_vehicle_goal.side_effect = error
                     self.entry.runtime_data = Mock()
-                    self.entry.runtime_data.vehicle_controllers.return_value = [app]
+                    release = self.entry.runtime_data.app.config.eos.release_vehicle_goals
+                    release.return_value = {'e-auto': error} if error else {}
                     result = await getattr(flow, 'async_step_' + step)(answer)
                     self.assertEqual(result['type'], 'create_entry')
-                    self.assertEqual([call.args for call in app.config.eos.release_vehicle_goal.call_args_list],
-                                     [('e-auto',)] if cleared else [])
+                    self.assertEqual(release.call_count, int(cleared))
                     if step == 'connection' and cleared:
                         self.assertIs(result['data']['eos_vehicle_goals'], False)
 

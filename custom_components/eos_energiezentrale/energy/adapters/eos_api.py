@@ -625,8 +625,33 @@ class EOS:
         with self._configuration_lock:
             if self.goal_records.get(self.url, resource) is None:
                 return False
-            self._set_vehicle_goal(resource, 0, None, release=True)
+            try:
+                self._set_vehicle_goal(resource, 0, None, release=True)
+            except BackendError as error:
+                if error.reason != 'resource_missing':
+                    raise
+                self.goal_records.put(self.url, resource, None)  # Gone together with the vehicle.
         return True
+
+    def release_vehicle_goals(self, keep=()):
+        """Take the goals of ours out of EOS, also those of vehicles removed here since; ``keep`` stay.
+
+        Returns ``{resource: error}`` of those that are still there."""
+        self.goal_writable()
+        failed = {}
+        with self._configuration_lock:
+            for resource in self.goal_records.names(self.url):
+                if resource not in keep:
+                    try:
+                        self.release_vehicle_goal(resource)
+                    except (OSError, ValueError, KeyError, TypeError) as error:
+                        failed[resource] = error
+        return failed
+
+    def address_changed(self, url):
+        """This EOS answers at ``url`` from now on: what was sent to it is remembered there."""
+        with self._configuration_lock:
+            self.goal_records.move(self.url, base_url(url))
 
     def _cleared_maximum(self, vehicle):
         """Highest SoC [%] without a goal: no charging, but never an empty SoC range.

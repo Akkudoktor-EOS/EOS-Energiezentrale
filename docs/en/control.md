@@ -234,7 +234,9 @@ unplugged. If you decline or the values go missing later, the charging plan paus
 Without the charging plan the wallbox does not follow the plan of EOS, even if the car is in it; **Fast** and **PV** remain.
 When it is switched off or the mode changes, the Energiezentrale removes the charging goal it sent from EOS
 (remembered in `vehicle_goals.json`). Coming from the default mode, it also sets the highest state of charge to 100 %, so that
-EOS can plan the car again. If EOS does not answer at that moment, the goal stays there and the log says so.
+EOS can plan the car again. If EOS does not answer at that moment, the goal and a raised highest state of charge stay there
+and the log says so. If you remove a car or assign another EOS vehicle to it, the Energiezentrale cleans up the former one in
+the same way and tries every minute until EOS answers.
 **Run the setup again** is not offered in this mode, because it would write the configuration.
 
 If the wallbox delivers less than EOS assumes, the Energiezentrale charges with the possible power and names both values in a

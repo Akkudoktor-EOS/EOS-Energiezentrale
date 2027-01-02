@@ -717,16 +717,11 @@ class OptionsFlow(HouseCheckMixin, VehicleValuesMixin, GuidedSetupMixin, config_
 
         Only a hint in the log when EOS does not answer: nothing here follows its charging plan any more."""
         coordinator = getattr(self.config_entry, 'runtime_data', None)
-        if not vehicle_goals(global_options(self.config_entry)) or not hasattr(coordinator, 'vehicle_controllers'):
+        if not vehicle_goals(global_options(self.config_entry)) or not hasattr(coordinator, 'app'):
             return
-        for app in coordinator.vehicle_controllers():
-            resource = app.config.options['vehicle_resource']
-            if app.config.options.get('wallbox_type') == 'none' or not resource:
-                continue
-            try:
-                await self.hass.async_add_executor_job(app.config.eos.release_vehicle_goal, resource)
-            except (BackendError, OSError, ValueError) as error:
-                _LOGGER.warning('Vehicle goal was not removed from EOS: resource=%s exception=%s', resource, type(error).__name__)
+        failed = await self.hass.async_add_executor_job(coordinator.app.config.eos.release_vehicle_goals)
+        for resource, error in failed.items():
+            _LOGGER.warning('Vehicle goal was not removed from EOS: resource=%s exception=%s', resource, type(error).__name__)
 
     async def async_step_rerun_setup(self, user_input=None):
         """The guided setup again, with the devices of the integration page; only with control off."""

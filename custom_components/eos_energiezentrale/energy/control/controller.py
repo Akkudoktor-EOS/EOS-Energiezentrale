@@ -834,6 +834,12 @@ class Controller:
         return (self.external_eos() and not self.external_vehicle()
                 and self.config.options.get('wallbox_type') != 'none')
 
+    def vehicle_values_lost(self):
+        """EOS lacks values it needs for the vehicle: the charging plan is paused, as the setup says.
+
+        No grid charging of our own then, neither by a replacement nor by the former plan."""
+        return self.reads_eos_vehicle() and self.eos_vehicle_incomplete
+
     def apply_eos_vehicle(self, values, now, error=None):
         """Take over what EOS has for the vehicle; incomplete values pause the planned charging.
 
@@ -2146,8 +2152,7 @@ class Controller:
                    and car_order and car_order.mode == "NON_EXPORT" and (external or self.soc < self.goal_target(now)))
         pv = (not daily["fast"] and ((daily["pv"] and (no_soc or self.soc is not None and self.soc < daily["pv_target_soc"]))
                                      or bool(plan_pv)))
-        # Without the values EOS needs the charging plan is paused, as the setup says: no grid charging of our own.
-        paused = self.reads_eos_vehicle() and self.eos_vehicle_incomplete
+        paused = self.vehicle_values_lost()
         late, late_start = (self.late_decision(now, departure) if car_enabled and not external and not paused
                             else ('off', None))
         if late != self.late_logged:
@@ -2723,7 +2728,8 @@ class Controller:
         # calculate, that is no replanning.
         expired = (resource in self.eos_failure_since and self.plan_for(resource, now) is None
                    and not self.eos_run.busy(now, PLAN_HOLD_S))
-        waiting = (not daily["fast"] and self.vehicle_connected is not False and not expired
+        # Without the values of the vehicle in EOS the charging plan is paused, see vehicle_values_lost.
+        waiting = (not daily["fast"] and self.vehicle_connected is not False and not expired and not self.vehicle_values_lost()
                    and self.vehicle_planning_state(now) is not None)
         decision = self.plan_decision
         if not waiting or decision is None or not (decision[0] > 0 or decision[1]) or not box.enabled:
