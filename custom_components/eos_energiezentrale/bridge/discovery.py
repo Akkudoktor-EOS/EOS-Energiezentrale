@@ -9,6 +9,7 @@ updates the entry when EOS no longer answers at the former address but does at t
 listener reloads it.
 """
 import asyncio
+from http.client import HTTPException
 import ipaddress
 import logging
 import re
@@ -34,10 +35,10 @@ INSTANCE_ID = re.compile(r'[A-Za-z0-9-]{1,64}')
 
 def eos_probe(url, timeout=PROBE_TIMEOUT_S):
     """``(state, answer)`` of ``GET /v1/health``: state 'ok' for an EOS, 'not_eos' for another server, None when
-    nothing answers; ``answer`` is the health document of an EOS (executor)."""
+    nothing answers in HTTP; ``answer`` is the health document of an EOS (executor)."""
     try:
         answer = request(url.rstrip('/') + '/v1/health', timeout=timeout)
-    except (OSError, ValueError, TypeError):
+    except (OSError, ValueError, TypeError, HTTPException):
         return None, None
     if isinstance(answer, dict) and answer.get('status') == 'alive':
         return 'ok', answer

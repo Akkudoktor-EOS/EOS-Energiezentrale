@@ -3,6 +3,7 @@ import asyncio
 from contextlib import ExitStack
 from ipaddress import ip_address
 from datetime import datetime, timedelta, timezone
+from http.client import BadStatusLine
 import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
@@ -552,6 +553,18 @@ class RunningEntry(GuidedSetup):
         def request(url, *args, **kwargs):
             if '192.0.2.10' in url:
                 return {'title': 'Some other server'}  # The address went to another device.
+            return self.backend.request(url, *args, **kwargs)
+
+        with patch(ROOT + 'bridge.discovery.request', side_effect=request):
+            self.assertEqual(await async_announced(self.hass, self.entry, self.info('192.0.2.20')), 'moved')
+        self.assertEqual(self.entry.data['eos_url'], 'http://192.0.2.20:8503')
+
+    async def test_a_former_address_that_answers_no_http_does_not_hold_the_eos(self):
+        self.place('http://192.0.2.10:8503', options={})
+
+        def request(url, *args, **kwargs):
+            if '192.0.2.10' in url:
+                raise BadStatusLine('SSH-2.0-OpenSSH')  # Another service now listens on that port.
             return self.backend.request(url, *args, **kwargs)
 
         with patch(ROOT + 'bridge.discovery.request', side_effect=request):
