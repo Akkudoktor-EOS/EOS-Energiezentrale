@@ -15,7 +15,7 @@ from urllib.error import HTTPError, URLError
 
 from ..sdk.failures import BackendError
 from ..sdk.http import request
-from .setup import BIDDING_ZONES as BIDDING_ZONES, MAX_PRICE_ZONES, PLANE_FIELDS, START_INVERTER_W  # re-exported for the guided setup
+from .setup import BIDDING_ZONES as BIDDING_ZONES, MAX_PRICE_ZONES, PLANE_FIELDS, START_INVERTER_W, digest  # re-exported for the guided setup
 
 _LOGGER = logging.getLogger(__name__)
 # Planning with OHMRAKEL42 takes seconds to a minute on small computers; the first run of a fresh EOS also loads
@@ -357,14 +357,35 @@ def limited_times(changes):
     return limited
 
 
+def configuration_preview(setup, hardware, location, answers):
+    """Prepare the same validated EOS changes for display and later confirmation."""
+    loaded = setup.load(hardware, location)
+    draft = fill_draft(loaded, answers)
+    preview = setup.preview(draft, hardware)
+    return loaded, draft, preview
+
+
+def preview_signature(setup):
+    """Capture the exact configuration basis, patch and hardware without exposing their values."""
+    pending = setup.pending
+    return digest([pending['basis'], pending['patch'], pending['hardware']])
+
+
+def confirmable_changes(setup, hardware, location, answers):
+    """Collect masked change paths on an independent preview session."""
+    _, _, preview = configuration_preview(setup, hardware, location, answers)
+    return preview['changes'], preview_signature(setup)
+
+
 def configure(setup, hardware, location, answers, before_write=lambda: None):
     """Write the answers to EOS through preview and apply (blocking, executor).
 
     ``limited`` of the result holds the ``limited_times``. Right before the write the power of the
     inverter is noted in ``answers['own_inverters']``."""
-    loaded = setup.load(hardware, location)
-    draft, own = fill_draft(loaded, answers), answers.get('own_inverters')
-    preview = setup.preview(draft, hardware)
+    loaded, draft, preview = configuration_preview(setup, hardware, location, answers)
+    own = answers.get('own_inverters')
+    if 'preview_signature' in answers and answers['preview_signature'] != preview_signature(setup):
+        raise BackendError('EOS configuration differs from the preview', reason='setup_conflict')
 
     def note_and_write():
         before_write()

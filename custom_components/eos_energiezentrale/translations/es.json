@@ -109,7 +109,7 @@
       },
       "summary": {
         "title": "Resumen",
-        "description": "Esto se escribe en EOS:\n\n{summary}\n\n**Enviar** escribe los ajustes en EOS y hace que EOS planifique una vez. Tarda hasta tres minutos. No se conmuta nada."
+        "description": "Esto se escribe en EOS:\n\n{summary}\n\n{configuration_preview}\n\n**Enviar** escribe los ajustes en EOS y hace que EOS planifique una vez. Tarda hasta tres minutos. No se conmuta nada."
       },
       "result": {
         "title": "Listo: EOS tiene un plan",
@@ -3411,7 +3411,7 @@
       },
       "summary": {
         "title": "Resumen",
-        "description": "Esto se escribe en EOS:\n\n{summary}\n\n**Enviar** escribe los ajustes en EOS y hace que EOS planifique una vez. Tarda hasta tres minutos. No se conmuta nada."
+        "description": "Esto se escribe en EOS:\n\n{summary}\n\n{configuration_preview}\n\n**Enviar** escribe los ajustes en EOS y hace que EOS planifique una vez. Tarda hasta tres minutos. No se conmuta nada."
       },
       "result": {
         "title": "Listo: EOS tiene un plan",
@@ -4390,6 +4390,16 @@
       "options": {
         "night": "Ejemplo: noche barata (p. ej. Go)",
         "heat": "Ejemplo: tarifa de bomba de calor con franja de mediodía y de noche (p. ej. Heat)"
+      }
+    },
+    "configuration_preview": {
+      "options": {
+        "heading": "Cambios previstos en EOS",
+        "added": "Añadir `{path}`",
+        "updated": "Actualizar `{path}`",
+        "untouched": "Los demás ajustes y dispositivos se conservan.",
+        "unchanged": "Los ajustes de EOS ya coinciden con esta configuración.",
+        "unavailable": "No se pudo cargar la vista previa. Continúa para ver las opciones disponibles."
       }
     },
     "summary_text": {

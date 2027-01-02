@@ -744,9 +744,12 @@ class Plan(GuidedSetup):
         self.assertEqual(result['type'], 'create_entry')
         self.assertEqual(entry_options(self.created_entry())['price_entity'], '')
 
-    async def failed(self, prepare):
+    async def failed(self, prepare, *, before_preview=False):
+        if before_preview:
+            prepare()
         result = await self.through_tariff(await self.until_site(), devices=('storage',))
-        prepare()
+        if not before_preview:
+            prepare()
         return await self.apply(result)
 
     async def test_a_failed_planning_says_what_is_missing_and_how_to_go_on(self):
@@ -764,15 +767,12 @@ class Plan(GuidedSetup):
                                                   'finish': 'Trotzdem fertigstellen'})
         # Fixed in EOS, then tried again with the same answers.
         self.backend.run_failure = None
-        result = await self.step(result, {'next_step_id': 'retry'})
-        self.assertEqual((result['type'], result['progress_action']), ('progress', 'apply'))
-        await self.hass.async_block_till_done()
-        result = await self.step(result)
+        result = await self.apply(await self.step(result, {'next_step_id': 'retry'}))
         self.assertEqual(result['step_id'], 'result')
 
     async def test_a_horizon_of_eos_above_the_limit_does_not_stop_the_setup(self):
         result = await self.failed(lambda: self.backend.current.update(
-            optimization={'algorithm': 'GENETIC', 'genetic': {'horizon_hours': 72}}))
+            optimization={'algorithm': 'GENETIC', 'genetic': {'horizon_hours': 72}}), before_preview=True)
         self.assertEqual(result['step_id'], 'result')
         self.assertEqual(self.backend.current['optimization']['genetic']['horizon_hours'], 48)
         # The value of the user was shortened: the result page says so.
@@ -784,19 +784,17 @@ class Plan(GuidedSetup):
             self.backend.current.update(optimization={'algorithm': 'GENETIC', 'genetic': {'horizon_hours': 72}})
             self.backend.current.setdefault('ems', {})['interval'] = 7200
             self.backend.run_failure = 'skip:battery1'
-        result = await self.failed(prepare)
+        result = await self.failed(prepare, before_preview=True)
         self.assertEqual(result['step_id'], 'result_failed')
         self.backend.run_failure = None
-        await self.step(result, {'next_step_id': 'retry'})
-        await self.hass.async_block_till_done()
-        result = await self.step(result)
+        result = await self.apply(await self.step(result, {'next_step_id': 'retry'}))
         self.assertEqual(result['step_id'], 'result')
         note = result['description_placeholders']['price_note']
         self.assertIn('Planungshorizont (Stunden) von 72 auf 48', note)
         self.assertIn('Neuberechnung alle (Sekunden) von 7200 auf 3000', note)
 
     async def test_an_extended_forecast_is_no_limited_planning_time(self):
-        result = await self.failed(lambda: self.backend.current.update(prediction={'hours': 48}))
+        result = await self.failed(lambda: self.backend.current.update(prediction={'hours': 48}), before_preview=True)
         self.assertEqual(result['step_id'], 'result')
         self.assertEqual(self.backend.current['prediction']['hours'], 72)
         self.assertEqual(result['description_placeholders']['price_note'], '')
@@ -1049,7 +1047,7 @@ class Questions(GuidedSetup):
             result = await self.step(await self.through_devices(result), {'kind': 'fixed', 'price_ct': 32.5})
             if result['step_id'] == 'feedin':
                 result = await self.step(result, {'kind': 'none'})
-            result = await self.apply(result)
+            result = await self.apply(result) if result['last_step'] else await self.step(result, {})
             return result, list((self.backend.current['devices'].get('inverters') or {'': {}}).values())[-1].get('effective_nominal_power_w')
         page = {'direction': 'south', 'tilt': 30, 'more': False}
         self.backend.run_failure = 422
@@ -2161,3 +2159,24 @@ class ClearedOptions(HomeAssistantCase):
                 self.assertEqual(result['type'], 'create_entry')
                 values = {**entry_options(self.entry), **result['data']}
                 self.assertEqual((values['influx_password'], values['influx_password_env']), expected)
+
+
+class ConfigurationPreview(GuidedSetup):
+    async def test_stale_preview_does_not_write_and_retry_refreshes_it(self):
+        result = await self.through_tariff(await self.until_site())
+        details = result['description_placeholders']['configuration_preview']
+        self.assertIn('Geplante Änderungen in EOS', details)
+        self.assertIn('`pvforecast/planes`', details)
+        self.assertFalse(any(method == 'PUT' for method, _, _ in self.backend.calls))
+
+        self.backend.current['prediction']['hours'] = 48
+        result = await self.apply(result)
+        self.assertEqual(result['step_id'], 'result_failed')
+        self.assertFalse(any(method == 'PUT' for method, _, _ in self.backend.calls))
+
+        result = await self.step(result, {'next_step_id': 'retry'})
+        self.assertEqual(result['step_id'], 'summary')
+        self.assertIn('`prediction/hours`', result['description_placeholders']['configuration_preview'])
+        result = await self.apply(result)
+        self.assertEqual(result['step_id'], 'result')
+        self.assertEqual(self.backend.current['prediction']['hours'], 72)

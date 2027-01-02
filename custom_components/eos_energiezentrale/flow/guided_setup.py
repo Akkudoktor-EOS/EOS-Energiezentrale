@@ -229,6 +229,8 @@ class GuidedSetupMixin:
 
     answers = None
     apply_task = None
+    preview_signature = None
+    preview_failure = None
     outcome = None
     # What the tries of this setup wrote for each inverter, and its power before (``guided.power_before_setup``).
     own_inverters = None
@@ -333,7 +335,10 @@ class GuidedSetupMixin:
 
     def run_answers(self):
         """The answers for EOS, with a newly entered Tibber token."""
-        return {**self.answers, 'tibber_token': self.tibber_token, 'own_inverters': self.own_inverters}
+        answers = {**self.answers, 'tibber_token': self.tibber_token, 'own_inverters': self.own_inverters}
+        if self.preview_signature is not None:
+            answers['preview_signature'] = self.preview_signature
+        return answers
 
     def stored_tariff(self):
         """Tariff answers to keep in the entry; no token."""
@@ -655,10 +660,43 @@ class GuidedSetupMixin:
 
     async def async_step_summary(self, user_input=None):
         if user_input is not None:
-            self.apply_task = None
-            return await self.async_step_apply()
-        return self.async_show_form(step_id='summary', last_step=True, data_schema=FoldedSchema({}),
-                                    description_placeholders=await self.summary_placeholders())
+            if self.preview_failure is not None:
+                self.outcome = self.preview_failure
+                return await self.async_step_result()
+            if self.preview_signature is not None:
+                self.apply_task = None
+                return await self.async_step_apply()
+        self.preview_signature = None
+        self.preview_failure = None
+        placeholders = await self.summary_placeholders()
+        labels = await self.hass.async_add_executor_job(option_texts, flow_language(self), 'configuration_preview')
+        try:
+            changes, self.preview_signature = await self.preview_job()
+        except (BackendError, OSError, ValueError, KeyError, TypeError) as error:
+            _LOGGER.debug('EOS configuration preview unavailable: %s', type(error).__name__)
+            self.preview_failure = guided.failure(error)
+            details = labels['unavailable']
+        else:
+            details = self._describe_changes(changes, labels)
+        placeholders['configuration_preview'] = details
+        return self.async_show_form(step_id='summary', last_step=self.preview_signature is not None,
+                                    data_schema=FoldedSchema({}), description_placeholders=placeholders)
+
+    @staticmethod
+    def _describe_changes(changes, labels):
+        if not changes:
+            return labels['unchanged']
+        entries = {}
+        for change in changes:
+            path = change['path'].split('/')
+            if path[0] == 'devices' and len(path) > 3:
+                name = '/'.join(path[:3])
+                added = path[3] == 'device_id' and change['before'] is None
+                entries[name] = entries.get(name, False) or added
+            else:
+                entries[change['path']] = change['before'] is None
+        lines = [labels['added' if added else 'updated'].format(path=path) for path, added in entries.items()]
+        return '\n'.join([labels['heading'], '', *('- ' + line for line in lines), '', labels['untouched']])
 
     async def async_step_apply(self, user_input=None):
         if self.apply_task is None:
@@ -716,9 +754,9 @@ class GuidedSetupMixin:
         return await self.async_step_result()
 
     async def async_step_retry(self, user_input=None):
-        """"Noch einmal versuchen": write and plan again with the same answers."""
+        """Show a fresh preview before trying the same answers again."""
         self.apply_task = None
-        return await self.async_step_apply()
+        return await self.async_step_summary()
 
     async def async_step_change(self, user_input=None):
         """"Angaben ändern": the topics of the setup."""
