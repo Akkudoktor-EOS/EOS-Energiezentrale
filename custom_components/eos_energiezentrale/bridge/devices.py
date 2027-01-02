@@ -30,7 +30,7 @@ HUB_MODEL = 'Energiemanager für Akkudoktor-EOS'
 STORAGE_KEYS = frozenset({
     'battery', 'battery_charge', 'battery_discharge', 'battery_soc', 'battery_mode', 'battery_limits_confirmed',
     'control_battery', 'battery_pv_support', 'battery_pv_start', 'battery_min_soc', 'battery_max_soc',
-    'battery_pv_min_soc', 'battery_pv_wait_s', 'battery_pv_surplus_w', 'shadow_battery'})
+    'battery_pv_min_soc', 'battery_pv_wait_s', 'battery_pv_surplus_w', 'battery_pv_grid_w', 'shadow_battery'})
 # Daily settings without a vehicle id change the first vehicle, also in a fleet.
 VEHICLE_KEYS = frozenset({'target_soc', 'pv_target_soc', 'pv', 'fast', 'phase_auto', 'schedule', 'departure',
                           'departure_time'})

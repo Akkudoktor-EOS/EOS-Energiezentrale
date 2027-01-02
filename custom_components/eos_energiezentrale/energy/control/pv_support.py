@@ -7,6 +7,9 @@ _LOGGER = logging.getLogger(__name__)
 # The storage refused to support a vehicle, e.g. because it is too cold, or the vehicle could not be released:
 # only after this time is it asked again.
 REFUSED_WAIT_S = 900
+# A storage that gives nothing this long while the grid supplies the vehicle does not support it.
+UNHELPED_S = 120
+UNHELPED_W = 50
 # So long the support waits for a vehicle that cannot be released; late readings alone take less.
 UNUSED_S = 60
 # So long late readings or a storage that only follows slowly can look like too little power.
@@ -23,7 +26,7 @@ class PVSupport:
         self.reset()
 
     def reset(self):
-        self.since = self.last = self.import_since = self.deficit_since = None
+        self.since = self.last = self.import_since = self.deficit_since = self.unhelped_since = None
         self.short_since = self.unused_since = None
         self.active = False
         self.session = False
@@ -61,11 +64,14 @@ class PVSupport:
         return True
 
     def update(self, *, enabled, eligible, soc, floor, wait, clock, surplus,
-               minimum, required, capacity, grid, threshold, pv_balance, running,
+               minimum, required, capacity, grid, discharge, threshold, pv_balance, running, grid_rest=0,
                charging=False, started=None):
-        """``charging``: the vehicle is released, since the time ``started`` at the latest start."""
+        """``charging``: the vehicle is released, since the time ``started`` at the latest start.
+
+        ``grid_rest`` is the power in W that may come from the grid once the storage gives all it can.
+        """
         stopped, self.charging = self.charging and not charging, charging
-        policy = (enabled, floor, wait, threshold)
+        policy = (enabled, floor, wait, threshold, grid_rest)
         if self.last is not None and not 0 <= clock-self.last <= 45:
             self.reset()
             return False
@@ -90,12 +96,14 @@ class PVSupport:
         if not valid:
             self.reset()
             return False
+        # The rest only supplements the storage, it does not replace one without any discharge power.
+        enough = required <= capacity+(grid_rest if capacity > 0 else 0)
         if not self.session:
             if running:
                 # Preserve an existing local PV charge through later PV dips.
                 self.session = True
             elif (soc >= floor + 2 and threshold <= surplus < minimum
-                  and 0 < required <= capacity):
+                  and 0 < required and enough):
                 self.since = clock if self.since is None else self.since
                 self.session = clock-self.since >= wait
             else:
@@ -103,7 +111,7 @@ class PVSupport:
         if not self.session:
             return False
         assisting = surplus < minimum
-        if assisting and required > capacity:
+        if assisting and not enough:
             self.short_since = clock if self.short_since is None else self.short_since
             if clock-self.short_since >= SETTLE_S:
                 self.reset()
@@ -119,22 +127,31 @@ class PVSupport:
                 return False
         else:
             self.deficit_since = None
-        if assisting and grid > 100:
+        if assisting and grid > 100+grid_rest:
             self.import_since = clock if self.import_since is None else self.import_since
             if clock-self.import_since >= SETTLE_S:
                 self.reset()
                 return False
         else:
             self.import_since = None
+        if assisting and grid > 100 and discharge <= UNHELPED_W:
+            self.unhelped_since = clock if self.unhelped_since is None else self.unhelped_since
+            if clock-self.unhelped_since >= UNHELPED_S:
+                self.refuse(clock)
+                self.reset()
+                return False
+        else:
+            self.unhelped_since = None
         if not assisting and charging:
             # Before the start the wait goes on: late readings alone would block the storage again and again.
             self.unused_since = None
         self.active = assisting
         # A meter reading older than that of the wallbox can show more PV than the vehicle needs.
         # Nor may a late reading ask the storage for more than it can give, which the storage would refuse: the
-        # vehicle needs its minimum power at most, and a demand above the capacity does not count.
+        # vehicle needs its minimum power at most, and a demand above the capacity does not count. The storage
+        # must give what the grid may not; it may give everything up to its limit.
         if not assisting:
             self.required_w = 0
-        elif required <= capacity:
-            self.required_w = min(minimum, max(0, required))
+        elif enough:
+            self.required_w = max(0, min(minimum, required)-grid_rest)
         return self.active

@@ -14,7 +14,7 @@ export type Section = 'battery' | 'car' | 'calendar' | 'costs' | 'profiles' | 'o
 export type FieldValue = string | number | boolean
 export type Values = Record<string, FieldValue>
 
-export const NUMBER_FIELDS = ['reserve_w', 'regulation_interval_s', 'battery_min_soc', 'battery_max_soc', 'battery_pv_min_soc', 'battery_pv_wait_s', 'battery_pv_surplus_w'] as const
+export const NUMBER_FIELDS = ['reserve_w', 'regulation_interval_s', 'battery_min_soc', 'battery_max_soc', 'battery_pv_min_soc', 'battery_pv_wait_s', 'battery_pv_surplus_w', 'battery_pv_grid_w'] as const
 export const SWITCH_FIELDS = ['battery_pv_support', 'battery_pv_start', 'holiday_catholic'] as const
 export const TEXT_FIELDS = ['holiday_state', 'holiday_locality'] as const
 export const DAILY_FIELDS: readonly string[] = [...NUMBER_FIELDS, ...SWITCH_FIELDS, ...TEXT_FIELDS]
@@ -22,7 +22,7 @@ export const COST_FIELDS = ['pv_price_source', 'pv_price_ct', 'capacity_wh', 'ba
 
 /** Section of each field, to show the first field the backend rejected. */
 const SECTION_OF: Readonly<Record<string, Section>> = {
-  battery_pv_start: 'car', battery_pv_surplus_w: 'car',
+  battery_pv_start: 'car', battery_pv_surplus_w: 'car', battery_pv_grid_w: 'car',
   holiday_state: 'calendar', holiday_locality: 'calendar', holiday_catholic: 'calendar',
   ...Object.fromEntries(COST_FIELDS.map(name => [name, 'costs'])),
 }

@@ -447,7 +447,7 @@ dabei gleich; Verlauf, Statistiken und Automationen bleiben erhalten.
 
 | Entitäten (Schlüssel der eindeutigen ID) | Gerät |
 |---|---|
-| Speicher Laden / Entladen (`battery`), Speicher-Ladeleistung (`battery_charge`), Speicher-Entladeleistung (`battery_discharge`), Speicher-SoC (`battery_soc`), EOS-Speichermodus (`battery_mode`), EOS-Speichergrenzen bestätigt (`battery_limits_confirmed`), Speichersteuerung (`control_battery`), Speicher Mindest-/Maximal-SoC (`battery_min_soc`, `battery_max_soc`), Speicherunterstützung beim PV-Laden (`battery_pv_support`), Speichergestützter PV-Ladestart (`battery_pv_start`), Hausspeicher-Untergrenze, Überschusswartezeit und Schwelle für den PV-Ladestart (`battery_pv_min_soc`, `battery_pv_wait_s`, `battery_pv_surplus_w`) | der Speicher; bei mehreren Speichern EOS Energiezentrale, weil die Werte die ganze Speichergruppe beschreiben |
+| Speicher Laden / Entladen (`battery`), Speicher-Ladeleistung (`battery_charge`), Speicher-Entladeleistung (`battery_discharge`), Speicher-SoC (`battery_soc`), EOS-Speichermodus (`battery_mode`), EOS-Speichergrenzen bestätigt (`battery_limits_confirmed`), Speichersteuerung (`control_battery`), Speicher Mindest-/Maximal-SoC (`battery_min_soc`, `battery_max_soc`), Speicherunterstützung beim PV-Laden (`battery_pv_support`), Speichergestützter PV-Ladestart (`battery_pv_start`), Hausspeicher-Untergrenze, Überschusswartezeit, Schwelle und erlaubter Rest aus dem Netz für den PV-Ladestart (`battery_pv_min_soc`, `battery_pv_wait_s`, `battery_pv_surplus_w`, `battery_pv_grid_w`) | der Speicher; bei mehreren Speichern EOS Energiezentrale, weil die Werte die ganze Speichergruppe beschreiben |
 | Ladeleistung (`car`), SoC (`car_soc`), SoC-Faktor (`car_soc_factor`), EOS-Modus (`car_mode`), Ladestatus (`car_status`), E-Auto-Ladesteuerung (`control_vehicle`) | das Fahrzeug der einzigen Wallbox; mit Fahrzeugliste EOS Energiezentrale, weil sie dann alle Fahrzeuge zusammenfassen |
 | Standard-/Schnelllade-Ziel-SoC (`target_soc`), PV-Ziel-SoC (`pv_target_soc`), PV-Überschussladen (`pv`), Schnellladen (`fast`), Phasenautomatik (`phase_auto`), Abfahrtsplanung (`schedule`), Einmalige und Wiederkehrende Abfahrt (`departure`, `departure_time`) | das Fahrzeug der einzigen Wallbox; mit Fahrzeugliste das erste Fahrzeug mit Wallbox, dessen Einstellungen sie ändern |
 | Je Fahrzeug der Fahrzeugliste: Ladeleistung, SoC, SoC-Faktor, EOS-Modus, Ladestatus (`vehicle_<id>_<schlüssel>`) | dieses Fahrzeug |
@@ -471,8 +471,8 @@ Entity-IDs ändern sich dadurch nicht; nur neu angelegte Entitäten erhalten die
 
 Auf der Geräteseite stehen selten geänderte Einstellungen unter **Konfiguration**: Speicher Mindest-
 und Maximal-SoC, Speicherunterstützung beim PV-Laden, Speichergestützter PV-Ladestart mit
-Untergrenze, Wartezeit und Schwelle, PV-Einspeisereserve, Regelintervall und Phasenautomatik,
-bei Haushaltsgeräten Verbrauch je Lauf und Laufzeit.
+Untergrenze, Wartezeit, Schwelle und Rest aus dem Netz, PV-Einspeisereserve, Regelintervall und
+Phasenautomatik, bei Haushaltsgeräten Verbrauch je Lauf und Laufzeit.
 Technische Zustände stehen unter **Diagnose**: EOS-Speichergrenzen bestätigt, Gerätefreigabe
 ausstehend, EOS-Plan aktuell und der SoC-Faktor für einen EOS-Eingang. Energiesteuerung, Speicher-
 und E-Auto-Ladesteuerung, Ziel-SoC, PV-Ziel-SoC, PV-Überschussladen, Schnellladen und die Abfahrt

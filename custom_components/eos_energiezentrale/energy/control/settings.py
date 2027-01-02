@@ -27,7 +27,7 @@ DAILY = {"schedule": "off", "departure": "", "departure_time": "07:30",
          "phase_auto": True, "fixed_phases": None, "regulation_interval_s": None,
          "battery_min_soc": 20, "battery_max_soc": 100,
          "battery_pv_start": False, "battery_pv_min_soc": 50, "battery_pv_wait_s": 60,
-         "battery_pv_surplus_w": 150, "charge_plans": None,
+         "battery_pv_surplus_w": 150, "battery_pv_grid_w": 0, "charge_plans": None,
          "holiday_state": "", "holiday_locality": "", "holiday_catholic": False}
 
 
@@ -115,7 +115,7 @@ def daily_settings(raw, interval):
                            ("reserve_w", 0, 500), ("regulation_interval_s", 5, 120),
                            ("battery_min_soc", 0, 99), ("battery_max_soc", 1, 100),
                            ("battery_pv_min_soc", 0, 98), ("battery_pv_wait_s", 10, 600),
-                           ("battery_pv_surplus_w", 1, 5000)):
+                           ("battery_pv_surplus_w", 1, 5000), ("battery_pv_grid_w", 0, 5000)):
         if type(values[key]) is not int or not low <= values[key] <= high:
             raise BackendError(f"Ungültiger Bereich: {key}", reason='out_of_range', fields=(key,))
     if values["battery_min_soc"] >= values["battery_max_soc"]:

@@ -4164,6 +4164,9 @@
       "battery_pv_surplus_w": {
         "name": "Umbral de excedente y déficit de la asistencia de carga PV"
       },
+      "battery_pv_grid_w": {
+        "name": "Asistencia de carga PV: resto de la red, como máximo"
+      },
       "battery_pv_min_soc": {
         "name": "SoC mínimo de la batería doméstica para iniciar cargas PV"
       },

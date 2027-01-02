@@ -4164,6 +4164,9 @@
       "battery_pv_surplus_w": {
         "name": "PV charging assistance surplus and deficit threshold"
       },
+      "battery_pv_grid_w": {
+        "name": "PV charging assistance rest from the grid, at most"
+      },
       "battery_pv_min_soc": {
         "name": "Home battery minimum SoC for PV charging starts"
       },

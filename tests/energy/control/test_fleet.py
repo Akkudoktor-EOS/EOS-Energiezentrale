@@ -192,13 +192,15 @@ class FleetRequirements(FleetCase):
                     'departure':(NOW+timedelta(hours=4)).isoformat()}
         app.change_vehicle_settings('first',{'charge_plans':[goal('work',65)]})
         app.change_vehicle_settings('second',{'charge_plans':[goal('trip',90)]})
-        app.config.update({**app.config.daily,'holiday_state':'BY','holiday_locality':'augsburg','reserve_w':100})
+        app.config.update({**app.config.daily,'holiday_state':'BY','holiday_locality':'augsburg','reserve_w':100,
+                           'battery_pv_grid_w':640})
         app.share_general_settings()
         app.persist_primary_settings()
         self.assertEqual([child.goal_target(NOW) for _,child,_ in app.controllers],[65,90])
         for _,child,_ in app.controllers:
             self.assertEqual(child.config.daily['holiday_locality'],'augsburg')
             self.assertEqual(child.config.daily['reserve_w'],100)
+            self.assertEqual(child.config.daily['battery_pv_grid_w'],640)
         restored=create_controller(ha,opts,directory)
         self.assertEqual([child.goal_target(NOW) for _,child,_ in restored.controllers],[65,90])
         app.tick(NOW,0)

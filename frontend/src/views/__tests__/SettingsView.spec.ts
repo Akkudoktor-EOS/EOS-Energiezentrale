@@ -20,7 +20,7 @@ afterEach(() => root.remove())
 
 const settings = {
   schedule: [], battery_min_soc: 10, battery_max_soc: 90, battery_pv_support: true, reserve_w: 100, regulation_interval_s: 10,
-  battery_pv_min_soc: 30, battery_pv_wait_s: 60, battery_pv_start: false, battery_pv_surplus_w: 500,
+  battery_pv_min_soc: 30, battery_pv_wait_s: 60, battery_pv_start: false, battery_pv_surplus_w: 500, battery_pv_grid_w: 0,
   holiday_state: 'BY', holiday_locality: 'augsburg', holiday_catholic: true,
 }
 const costs = { settings: { pv_price_source: 'eos', pv_price_ct: 7, capacity_wh: 10000, base_price_eur_month: 12, efficiency_source: 'eos', charge_efficiency: 0.95, discharge_efficiency: 0.95, initial_price_ct: null, co2_factor_g: 380 },
@@ -119,6 +119,16 @@ describe('settings', () => {
     await click('#savebar .btn.primary')
     const writes = calls.filter(([action, values]) => action === 'accounting' && values['settings'])
     expect(writes).toHaveLength(1)
+  })
+
+  it('save the rest that may come from the grid as a number', async () => {
+    const { $, set, click, calls } = open({})
+    await flush()
+    const field = $<HTMLInputElement>('[name="battery_pv_grid_w"]')
+    expect([field?.value, field?.min, field?.max]).toEqual(['0', '0', '5000'])
+    await set('battery_pv_grid_w', '640')
+    await click('#savebar .btn.primary')
+    expect(calls.find(([action]) => action === 'settings')?.[1]).toMatchObject({ battery_pv_grid_w: 640 })
   })
 
   it('mark the fields the backend rejected and show the first one', async () => {

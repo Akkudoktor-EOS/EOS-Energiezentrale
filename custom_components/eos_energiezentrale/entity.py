@@ -15,7 +15,7 @@ from .energy.sdk.failures import BackendError
 # "Diagnostic". Daily controls (control, target SoC, departure, PV and fast charging) stay controls.
 CATEGORIES = {
     **dict.fromkeys(('battery_min_soc', 'battery_max_soc', 'battery_pv_support', 'battery_pv_start',
-                     'battery_pv_min_soc', 'battery_pv_wait_s', 'battery_pv_surplus_w', 'reserve_w',
+                     'battery_pv_min_soc', 'battery_pv_wait_s', 'battery_pv_surplus_w', 'battery_pv_grid_w', 'reserve_w',
                      'regulation_interval_s', 'phase_auto'), EntityCategory.CONFIG),
     **dict.fromkeys(('battery_limits_confirmed', 'release_pending', 'plan_current', 'car_soc_factor',
                      'shadow_battery', 'shadow_vehicle'), EntityCategory.DIAGNOSTIC),
